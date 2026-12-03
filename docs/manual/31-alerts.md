@@ -24,7 +24,7 @@ its settings, it has to be tested again.
 | Problem | When |
 |---|---|
 | Mailbox stopped working | The mailbox fails to sync 3 times in a row, or has had no successful sync for 15 minutes while failing |
-| Sign-in revoked or expired | A Gmail/Microsoft mailbox's sign-in no longer works — reconnect it in Settings > Mailboxes |
+| Sign-in revoked or expired | A Gmail/Microsoft mailbox's sign-in no longer works — reconnect it in Settings > Accounts |
 | Sending keeps failing | 3 or more messages failed to send within an hour |
 | Mail storage unreachable | The storage bucket does not answer (administrators) |
 | Backups failing or overdue | The last backup failed, or none has completed for too long (administrators) |

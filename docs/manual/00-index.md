@@ -1,12 +1,12 @@
 # Seamless manual — start here
 
 Each page says what a feature is, how to set it up step by step, how to use it every day, and what its limits are.
-In Settings, the **?** at the top right of each tab opens the matching page.
+Open **Help & manual** from the top-right menu to read this manual in a new tab. The **?** in Settings opens the chapter for that settings page.
 
 ## Set up my mail
 - [Getting started](01-getting-started.md)
 - [Sending & receiving mail](25-sending-receiving.md) — what Seamless can and can't do, with a recipe for every kind of account
-- [Accounts & providers](05-accounts-providers.md) — IMAP, Gmail, Microsoft, POP3, SendGrid, Brevo, SES, Mailgun, Postmark, Cloudflare
+- [Accounts & providers](05-accounts-providers.md) — IMAP, Gmail Takeout, Microsoft, POP3, SendGrid, Brevo, SES, Mailgun, Postmark, Cloudflare
 - [MXroute](24-mxroute.md)
 - [Fetching, syncing & pagination](09-syncing-pagination.md)
 - [Devices & contacts](08-devices-contacts.md) — use your phone or desktop mail app with Seamless

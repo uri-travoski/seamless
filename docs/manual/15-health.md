@@ -7,7 +7,7 @@ worth a look, red means something needs fixing. The page refreshes itself every 
 
 - **Mailboxes** — for each mailbox: connected, paused or can't connect; when it last synced; how many messages arrived in the
   last 24 hours. **Re-sync** restarts that mailbox's connection. If a Gmail or Microsoft mailbox's sign-in has stopped working
-  it says so — reconnect it in **Settings > Mailboxes**.
+  it says so — reconnect it in **Settings > Accounts**.
 - **Sending** — failed sends in the last 24 hours and 7 days, messages scheduled for later, and messages being held for Undo.
 - **Background tasks** — undo-send, snooze and reminder timers run as small background tasks. This shows how many are waiting,
   and lists any that failed with the reason, so you can **Retry** or **Dismiss** them. A task more than five minutes late turns

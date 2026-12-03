@@ -1665,3 +1665,48 @@ mark[data-ai-pending], mark[data-unknown-var] { outline: 1px dashed var(--md-bor
 :root[data-theme="simply"] .login-card .brand .app-name {
   font-family: "Fraunces", Georgia, "Times New Roman", serif; font-weight: 700; color: #1E293B;
 }
+
+/* Attached images in the reading pane. */
+.att-tile.image-thumb {
+  display: grid; gap: 6px; width: min(180px, 100%); padding: 6px;
+  text-align: left; cursor: zoom-in; font-family: inherit;
+}
+.image-thumb img {
+  display: block; width: 100%; height: 110px; object-fit: contain;
+  border-radius: var(--md-radius-sm); background: var(--md-bg);
+}
+.image-thumb-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 4px 2px; }
+.image-lightbox {
+  border: 0; margin: auto; padding: 0; background: transparent; color: var(--md-text);
+  max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px);
+}
+.image-lightbox::backdrop { background: rgb(0 0 0 / 78%); }
+.image-lightbox-panel {
+  display: grid; gap: 8px; background: var(--md-bg); padding: 10px;
+  border: 1px solid var(--md-border); border-radius: var(--md-radius-sm);
+}
+.image-lightbox-panel header { display: flex; gap: 8px; align-items: center; }
+.image-lightbox-panel h2 {
+  flex: 1; min-width: 0; margin: 0; font-size: 14px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.image-lightbox-panel > img {
+  display: block; max-width: 100%; max-height: calc(100dvh - 100px); object-fit: contain;
+}
+
+/* Manual in its own browser tab. */
+.help-manual { display: flex; flex-direction: column; height: 100%; }
+.help-manual-header {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  padding: 10px 16px; border-bottom: 1px solid var(--md-border);
+}
+.help-manual-header h1 { margin: 0; font-size: 18px; }
+.help-manual-layout { display: flex; flex: 1; min-height: 0; }
+.help-manual .settings-nav { width: clamp(190px, 24vw, 280px); overflow-y: auto; }
+.help-manual .help-content { max-width: 1000px; }
+.help-manual a.side-item, .app-menu a.side-item { text-decoration: none; }
+@media (max-width: 640px) {
+  .help-manual-layout { flex-direction: column; }
+  .help-manual .settings-nav { width: 100%; max-height: 28vh; border-right: 0; border-bottom: 1px solid var(--md-border); }
+  .help-manual .help-content { padding: 16px; }
+}

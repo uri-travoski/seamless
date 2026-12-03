@@ -107,13 +107,13 @@ export default function Settings({ tab }: { tab: string }) {
         ))}
         <div className="settings-nav-foot">
           <button className="side-item" onClick={() => void logout()}><LogoutIcon className="glyph" /><span className="name">Log out</span></button>
-          <button className="icon-btn" title="Help — the user manual" aria-label="Help" onClick={() => useUi.getState().set({ helpOpen: true })}><HelpIcon size={18} /></button>
+          <a className="icon-btn" title="Help — the user manual" aria-label="Help" href="/help" target="_blank" rel="noopener noreferrer"><HelpIcon size={18} /></a>
           <button className="icon-btn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts" onClick={() => useUi.getState().set({ shortcutsOpen: true })}><KeyboardIcon size={18} /></button>
         </div>
       </nav>
       <div className="settings-content">
-        <button className="icon-btn settings-help-btn" title={`Help for ${current.name}`} aria-label={`Help for ${current.name}`}
-          onClick={() => useUi.getState().set({ helpPage: TAB_HELP[current.id] ?? null, helpOpen: true })}><HelpIcon size={18} /></button>
+        <a className="icon-btn settings-help-btn" title={`Help for ${current.name}`} aria-label={`Help for ${current.name}`}
+          href={TAB_HELP[current.id] ? `/help/${TAB_HELP[current.id]}` : '/help'} target="_blank" rel="noopener noreferrer"><HelpIcon size={18} /></a>
         <current.C />
       </div>
     </section>

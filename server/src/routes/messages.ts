@@ -5,6 +5,7 @@ import { getEmailBody, getParsed, getTracking } from '../mail/body.ts';
 import { buildOriginalPage } from '../mail/original.ts';
 import { getMsgRow, setNote } from '../mail/store.ts';
 import { broadcast } from '../ws.ts';
+import { hasImagePreview, imageThumbnail } from '../mail/imagePreview.ts';
 import { uid } from './util.ts';
 import { openReport } from '../mail/tracking.ts';
 
@@ -35,9 +36,21 @@ export function register(app: FastifyInstance): void {
     const parsed = await getParsed(Number(String(id).replace(/^m/, '')) || 0, uid(req));
     const att = parsed?.attachments[Number(partId)];
     if (!att) return reply.code(404).send({ error: 'not found' });
-    const download = (req.query as any).download === '1';
+    const { download, thumbnail } = req.query as { download?: string; thumbnail?: string };
+    if (thumbnail === '1' && download !== '1') {
+      if (!(await hasImagePreview(att.contentType, att.content))) {
+        return reply.code(404).send({ error: 'No image thumbnail' });
+      }
+      try {
+        const preview = await imageThumbnail(att.content);
+        return reply.type('image/webp').header('Cache-Control', 'private, max-age=86400').send(preview);
+      } catch {
+        return reply.code(404).send({ error: 'Image thumbnail could not be loaded' });
+      }
+    }
+    const asDownload = download === '1';
     reply.header('Content-Type', att.contentType || 'application/octet-stream');
-    reply.header('Content-Disposition', `${download ? 'attachment' : 'inline'}; filename="${encodeURIComponent(att.filename ?? 'attachment')}"`);
+    reply.header('Content-Disposition', `${asDownload ? 'attachment' : 'inline'}; filename="${encodeURIComponent(att.filename ?? 'attachment')}"`);
     reply.header('Cache-Control', 'private, max-age=86400');
     return reply.send(att.content);
   });

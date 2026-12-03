@@ -46,7 +46,7 @@ Removes the person with their mailboxes, mail cache and settings. The mail at th
 2. The usual *Add a mailbox* steps appear (address, provider, incoming, outgoing, test). A line at the top says whose mailbox it is.
 3. When you save, the mailbox belongs to **that person**, not to you. Its passwords are stored encrypted like any other. It is written to the Audit log as "account.add_for_user".
 
-Members can still add their own mailboxes in **Settings → Mailboxes**. Only admins can add one for somebody else.
+Members can still add their own mailboxes in **Settings → Accounts**. Only admins can add one for somebody else.
 
 ## Storage limits
 

@@ -12,6 +12,7 @@
  *   /notifications?status=&types=&...
  *   /leads?business=&status=&service=&tab=stats&lead=<id>
  *   /settings/<tab>
+ *   /help/<chapter>
  */
 import { create } from 'zustand';
 
@@ -21,11 +22,13 @@ export type Route =
   | { page: 'opens'; emailId: string }
   | { page: 'notifications'; params: Record<string, string> }
   | { page: 'leads'; params: Record<string, string> }
-  | { page: 'settings'; tab: string };
+  | { page: 'settings'; tab: string }
+  | { page: 'help'; chapter?: string };
 
 export function parsePath(pathname: string, search: string): Route {
   const parts = pathname.split('/').filter(Boolean).map(decodeURIComponent);
   const qs = Object.fromEntries(new URLSearchParams(search));
+  if (parts[0] === 'help') return { page: 'help', chapter: parts[1] };
   if (parts[0] === 'settings') return { page: 'settings', tab: parts[1] || 'general' };
   if (parts[0] === 'notifications') return { page: 'notifications', params: qs };
   if (parts[0] === 'leads') return { page: 'leads', params: qs };
@@ -44,6 +47,7 @@ export function parsePath(pathname: string, search: string): Route {
 
 export function routePath(r: Route): string {
   switch (r.page) {
+    case 'help': return r.chapter ? `/help/${encodeURIComponent(r.chapter)}` : '/help';
     case 'settings': return `/settings/${r.tab}`;
     case 'notifications': {
       const qs = new URLSearchParams(Object.entries(r.params).filter(([, v]) => v !== '' && v != null)).toString();

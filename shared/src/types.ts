@@ -164,6 +164,7 @@ export interface ApiAttachmentMeta {
   size: number;
   cid: string | null;
   inline: boolean;
+  imagePreview?: boolean;
 }
 
 export interface TrackingOpen {

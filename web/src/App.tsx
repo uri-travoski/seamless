@@ -26,7 +26,7 @@ import { AlertsSetup } from './components/settings/AlertsSettings.tsx';
 import { ComposeIcon } from './icons.tsx';
 
 const Settings = lazy(() => import('./components/settings/Settings.tsx'));
-const HelpModal = lazy(() => import('./components/HelpModal.tsx'));
+const HelpManual = lazy(() => import('./components/HelpManual.tsx'));
 const NotificationsPage = lazy(() => import('./components/NotificationsPage.tsx'));
 const LeadsPage = lazy(() => import('./components/LeadsPage.tsx'));
 const OpenReport = lazy(() => import('./components/OpenReport.tsx'));
@@ -155,10 +155,8 @@ export default function App() {
   const mustChangePassword = useSession((s) => s.mustChangePassword);
   const alertsSetupRequired = useSession((s) => s.alertsSetupRequired);
   const route = useRouter((s) => s.route);
-  const helpOpen = useUi((s) => s.helpOpen);
   const shortcutsOpen = useUi((s) => s.shortcutsOpen);
   const setUi = useUi((s) => s.set);
-  const setHelpOpen = (v: boolean) => setUi({ helpOpen: v });
   const setShortcutsOpen = (v: boolean) => setUi({ shortcutsOpen: v });
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const selectedId = useMail((s) => s.selectedId);
@@ -208,6 +206,10 @@ export default function App() {
   if (mustChangePassword) return <ForcePasswordChange />;
   if (alertsSetupRequired) return <AlertsSetup />;
 
+  if (route.page === 'help') {
+    return <Suspense fallback={<p role="status">Loading manual…</p>}><HelpManual chapter={route.chapter} /></Suspense>;
+  }
+
   const addLabel = () => { sessionStorage.setItem('seamless-new-label', '1'); navigate({ page: 'settings', tab: 'labels' }); };
   const isMail = route.page === 'mail' && route.folder !== 'templates';
 
@@ -231,8 +233,7 @@ export default function App() {
       </div>
       {isMail && !selectedId && <button className="mobile-compose-fab" aria-label="Compose" onClick={() => useCompose.getState().openBlank()}><ComposeIcon size={24} /></button>}
       <ComposeDock />
-      <GettingStarted openSettings={(tab) => navigate({ page: 'settings', tab: tab === 'accounts' ? 'mailboxes' : tab })} openHelp={() => setHelpOpen(true)} />
-      {helpOpen && <Suspense fallback={null}><HelpModal onClose={() => setHelpOpen(false)} /></Suspense>}
+      <GettingStarted openSettings={(tab) => navigate({ page: 'settings', tab: tab === 'accounts' ? 'mailboxes' : tab })} />
       <SnoozePopup />
       {shortcutsOpen && <ShortcutsHelp onClose={() => setShortcutsOpen(false)} />}
       <div className="toast-wrap" role="status" aria-live="polite">

@@ -432,7 +432,7 @@ export async function openPgpMessage(userId: number, raw: Buffer, parsed: Parsed
       if (sp[0]) status = { ...status, ...(await verifyDetached(sp[0], sigBody.match(/-----BEGIN PGP SIGNATURE-----[\s\S]*?-----END PGP SIGNATURE-----/)?.[0] ?? '', ring.pub)) };
     }
     const full = Buffer.concat([Buffer.from(['MIME-Version: 1.0', ...outerHeaders].join(CRLF) + CRLF), entity]);
-    return { status, parsed: await simpleParser(full) };
+    return { status, parsed: await simpleParser(full, { skipImageLinks: true }) };
   }
 
   // PGP/MIME signed

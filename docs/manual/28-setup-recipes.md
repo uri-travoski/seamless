@@ -56,7 +56,7 @@ Scheduled (send-later) mail is not delayed. More: [Composing & sending](04-compo
 3. When writing, pick the identity in **From**; the signature changes with it. See [Businesses](18-businesses.md).
 
 ## Shared inbox
-1. **Settings → Mailboxes**, find the mailbox and press **Share with…**.
+1. **Settings → Accounts**, find the mailbox and press **Share with…**.
 2. Choose the person and a role (viewer, responder or manager).
 3. They see it in their mailbox switcher under **Shared**. Assign and set status from the thread — [Shared mailboxes](19-shared-inbox.md).
 
@@ -106,7 +106,7 @@ See [Backup and restore](11-backup-restore.md) for what is included and what is 
 
 ## Disposable addresses on a catch-all mailbox
 1. At your email provider, set the domain's catch-all to deliver to one dedicated mailbox (MX records pointing at the provider).
-2. Settings → Mailboxes → add that mailbox (IMAP or POP3) and run the test.
+2. Settings → Accounts → add that mailbox (IMAP or POP3) and run the test.
 3. Settings → Disposable → **+ Add a catch-all domain** → choose provider, mailbox, domain, and what happens to each message after saving.
 4. On the mailbox card press **Send a test mail** and wait for “Works”.
 5. **+ New address** to create your first disposable address. Details in [Disposable addresses](16-disposable.md).

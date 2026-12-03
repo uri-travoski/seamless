@@ -466,7 +466,7 @@ export async function openSmimeMessage(userId: number, raw: Buffer, parsed: Pars
       const content = inner ? octets(inner) : null;
       if (!content) return { status: { encrypted: false, decrypted: false, signature: 'unverified', error: 'No signed content' } };
       const status = await verifySigned(userId, null, der, from);
-      return { status, parsed: await simpleParser(Buffer.concat([Buffer.from(['MIME-Version: 1.0', ...outerHeaders].join(CRLF) + CRLF), content])) };
+      return { status, parsed: await simpleParser(Buffer.concat([Buffer.from(['MIME-Version: 1.0', ...outerHeaders].join(CRLF) + CRLF), content]), { skipImageLinks: true }) };
     } catch { return { status: { encrypted: false, decrypted: false, signature: 'bad', error: 'Damaged signature' } }; }
   }
   if (ci.contentType !== OID.envelopedData) return { status: { encrypted: false, decrypted: false, signature: 'none', error: 'Unsupported S/MIME content' } };
@@ -486,5 +486,5 @@ export async function openSmimeMessage(userId: number, raw: Buffer, parsed: Pars
       status = { ...status, ...(await verifySigned(userId, sp[0], decodeBody(sig.body, scte), from)), encrypted: true, decrypted: true };
     }
   }
-  return { status, parsed: await simpleParser(Buffer.concat([Buffer.from(['MIME-Version: 1.0', ...outerHeaders].join(CRLF) + CRLF), dec])) };
+  return { status, parsed: await simpleParser(Buffer.concat([Buffer.from(['MIME-Version: 1.0', ...outerHeaders].join(CRLF) + CRLF), dec]), { skipImageLinks: true }) };
 }

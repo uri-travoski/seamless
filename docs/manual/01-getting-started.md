@@ -8,7 +8,7 @@ The very first account you create becomes the **admin**. Pick an email and passw
 
 ## Connect your first account
 
-Nothing shows up until you connect a mailbox. Open **Settings > Mailboxes > Add mailbox** and enter your IMAP/SMTP details, or connect **Gmail** or **Microsoft** with OAuth. See **Accounts & providers** for the full walkthrough. Once connected, Seamless syncs in the background and mail appears within seconds.
+Nothing shows up until you connect a mailbox. Open **Settings > Accounts > Add mailbox** and enter your IMAP/SMTP details, or connect **Gmail** or **Microsoft** with OAuth. Choose **Import Gmail Takeout** to open a Gmail archive, or **Add POP3 mailbox** to download mail from a POP3 provider. See [Accounts & providers](05-accounts-providers.md) for the full walkthrough. Once connected, Seamless syncs in the background and mail appears within seconds.
 
 ## The layout
 
@@ -48,7 +48,7 @@ Administrator pages live inside **Settings** (the tabs marked admin), not in thi
   - **Space used** by whatever the switcher shows — just the size, e.g. *23GB* or *1.4TB*, at the far left of the footer. Hover it for the message count.
   - **Show/hide sidebar** — shrinks the sidebar to icons.
 
-**Help** (this manual) and the **keyboard shortcuts** list are in **Settings**, next to **Log out** at the bottom of the settings menu. Press **?** anywhere for the shortcuts.
+Open the top-right menu and select **Help & manual** to read this manual in a new tab. Choose **Keyboard shortcuts** from the same menu or press **?**.
 
 ## The philosophy
 

@@ -12,7 +12,7 @@
 - Check the connection indicator says **Live**. If it says Offline, the connection is reconnecting.
 - Open the **menu** (top-right, right of the bell) and choose **Check all mailboxes for new mail**.
 - Check the dot in the top bar: green means the browser is connected live; amber means it is reconnecting.
-- Confirm the account is enabled under Settings > Mailboxes (its card shows a status pill — OK, Syncing, Error or Paused — and the last error).
+- Confirm the account is enabled under Settings > Accounts (its card shows a status pill — OK, Syncing, Error or Paused — and the last error).
 
 ## Images are not loading
 

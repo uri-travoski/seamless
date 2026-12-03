@@ -4,7 +4,7 @@ A mailbox (a connected email account) can be **shared** with other people who ha
 Everyone works from the one mailbox; the mail stays with its owner.
 
 ## Sharing a mailbox
-Settings → Mailboxes → pick a mailbox → **Share with…**. Choose a person and a role. Only the owner (or an admin) can
+Settings → Accounts → pick a mailbox → **Share with…**. Choose a person and a role. Only the owner (or an admin) can
 change sharing. Removing someone, or changing their role, takes effect straight away.
 
 | Role | Can do |
@@ -51,7 +51,7 @@ Labels are personal by default. The owner of a mailbox can offer their labels to
 decides for themselves.
 
 **If you own the mailbox (offering):**
-1. Settings → **Mailboxes**, find the mailbox and click **Share with…**.
+1. Settings → **Accounts**, find the mailbox and click **Share with…**.
 2. When adding a person, tick **Also share my labels with this person** and click **Share**. For someone you already share
    with, tick the same box under their name.
 3. By default all your labels are offered. To offer only some, click **Pick labels** next to their name and tick the ones you want
@@ -73,7 +73,7 @@ decides for themselves.
 Your own labels stay personal and still cannot be used on shared mail.
 
 ## Team settings: snooze and round robin
-Settings → Mailboxes → **Share with…** → **Team settings** (owner or a manager). Both are off until you turn them on, per mailbox.
+Settings → Accounts → **Share with…** → **Team settings** (owner or a manager). Both are off until you turn them on, per mailbox.
 
 - **Allow snoozing.** When on, responders and managers can snooze a thread of this mailbox. It is hidden **for everyone** until the
   time (a team decision) and the thread shows "Snoozed by <name> until …". It comes back as unread when the time is up. Anyone who
@@ -82,7 +82,7 @@ Settings → Mailboxes → **Share with…** → **Team settings** (owner or a m
 - **Round robin.** Tick "Hand out new threads in turn" and choose who takes part (owner, responders, managers). Each **new** thread
   that arrives live is assigned to the next person in the pool, who gets a notification. Replies to existing threads, old mail
   fetched when a mailbox is first connected, and mail in other folders are never assigned. `assigned:me` finds your threads.
-  Settings → Mailboxes shows a **Round robin** box where you can tick "I'm away" for a mailbox: you are skipped until you untick it.
+  Settings → Accounts shows a **Round robin** box where you can tick "I'm away" for a mailbox: you are skipped until you untick it.
   If nobody is available, the thread stays unassigned. The order carries on fairly after a restart; people removed from the
   mailbox are skipped. Changes to these settings are written to the audit log.
 

@@ -90,9 +90,9 @@ export default function AppMenu() {
           <button className="side-item" role="menuitem" onClick={go(() => useUi.getState().set({ shortcutsOpen: true }))}>
             <KeyboardIcon size={17} /><span className="name">Keyboard shortcuts</span>
           </button>
-          <button className="side-item" role="menuitem" onClick={go(() => useUi.getState().set({ helpPage: null, helpOpen: true }))}>
+          <a className="side-item" role="menuitem" href="/help" target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)}>
             <HelpIcon size={17} /><span className="name">Help &amp; manual</span>
-          </button>
+          </a>
           <div className="menu-sep" />
           <button className="side-item" role="menuitem" onClick={go(() => void useSession.getState().logout())}>
             <LogoutIcon size={17} /><span className="name">Log out</span>

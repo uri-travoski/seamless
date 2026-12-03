@@ -6,13 +6,13 @@ stop it without touching your real address. Mail reaches Seamless by one of two 
 | Route | How it works | Set up in |
 | --- | --- | --- |
 | **Catch-all mailbox** | Your email provider (MXroute, Migadu, Fastmail, cPanel/DirectAdmin…) delivers *every* address of the domain into one mailbox. Seamless reads that mailbox by IMAP (new mail arrives at once) or POP3 (checked every 2 minutes) and routes each message. | Settings → Disposable → **Add a catch-all domain** |
-| **Cloudflare route** | Cloudflare Email Routing hands each message to a small Worker that posts it to Seamless. See [Accounts & providers](05-accounts-providers.md). | Settings → Mailboxes → *Own domain (Cloudflare Email Routing)* |
+| **Cloudflare route** | Cloudflare Email Routing hands each message to a small Worker that posts it to Seamless. See [Accounts & providers](05-accounts-providers.md). | Settings → Accounts → *Own domain (Cloudflare Email Routing)* |
 
 ## Set up a catch-all mailbox, step by step
 1. **At your provider**, add the domain and make its catch-all (also called default address, wildcard alias or “*@domain”)
    deliver to **one dedicated mailbox**. Point the domain's MX records at the provider. Use a mailbox that holds nothing
    else: Seamless takes it over and no longer lists it as a normal mailbox.
-2. In Seamless add that mailbox in **Settings → Mailboxes** (IMAP, or POP3 if IMAP is not offered) and run its connection test.
+2. In Seamless add that mailbox in **Settings → Accounts** (IMAP, or POP3 if IMAP is not offered) and run its connection test.
 3. **Settings → Disposable → + Add a catch-all domain.** Pick your provider (the screen shows its steps), the mailbox, the
    domain, and what to do with each message after it is saved:
    - **Move it to “Seamless processed”** (IMAP only, the default; the folder is cleaned after 14 days — change it on the mailbox card),

@@ -29,6 +29,7 @@ import {
 import { IconContext } from '@phosphor-icons/react';
 import SharedThread from './SharedThread.tsx';
 import InviteCard from './InviteCard.tsx';
+import ImageLightbox, { type ImagePreview } from './ImageLightbox.tsx';
 
 function fmtSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -49,7 +50,9 @@ function clientName(ua: string): string {
 }
 
 /** Sandboxed iframe (no scripts) with auto-height for HTML mail. */
-function HtmlBody({ html, fontSize, fontFamily, blockLinks = false }: { html: string; fontSize: number; fontFamily: string; blockLinks?: boolean }) {
+function HtmlBody({ html, fontSize, fontFamily, blockLinks = false, onPreview }: {
+  html: string; fontSize: number; fontFamily: string; blockLinks?: boolean; onPreview: (image: ImagePreview) => void;
+}) {
   const ref = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(120);
 
@@ -63,6 +66,12 @@ function HtmlBody({ html, fontSize, fontFamily, blockLinks = false }: { html: st
     body { margin: 0; padding: 2px 4px; font-family: ${stack}; background: #ffffff;
       font-size: ${fontSize}px; line-height: 1.55; color: #23282e; word-wrap: break-word; }
     img { max-width: 100%; height: auto; }
+    img[data-preview-filename] {
+      width: auto !important; height: auto !important;
+      max-width: min(100%, 240px) !important; max-height: 180px !important;
+      cursor: zoom-in;
+    }
+    img[data-preview-filename]:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
     img.md-blocked-img { min-width: 60px; min-height: 24px; background: #f0f2f4 url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><text y="15" font-size="14">🖼</text></svg>') center no-repeat; border: 1px dashed #cdd4da; }
     blockquote { border-left: 3px solid #cdd4da; margin: 0.4em 0; padding-left: 12px; color: #5b6570; }
     pre { white-space: pre-wrap; }
@@ -83,7 +92,29 @@ function HtmlBody({ html, fontSize, fontFamily, blockLinks = false }: { html: st
     return () => { iframe.removeEventListener('load', measure); clearTimeout(t1); clearTimeout(t2); };
   }, [doc, height]);
 
-  return <iframe ref={ref} sandbox={blockLinks ? 'allow-same-origin' : 'allow-same-origin allow-popups'} srcDoc={doc} style={{ height }} title="Message" />;
+  const bindImagePreviews = () => {
+    const images = ref.current?.contentDocument?.querySelectorAll<HTMLImageElement>('img[data-preview-filename]');
+    for (const image of images ?? []) {
+      const thumbnail = image.getAttribute('src');
+      if (!thumbnail || !/^\/api\/blob\/m\d+\/\d+\?thumbnail=1$/.test(thumbnail)) continue;
+      const url = thumbnail.split('?')[0];
+      const filename = image.dataset.previewFilename || 'Inline image';
+      image.tabIndex = 0;
+      image.setAttribute('role', 'button');
+      image.setAttribute('aria-label', `Preview ${filename}`);
+      if (image.complete && !image.naturalWidth) image.src = url;
+      image.onerror = () => { if (image.getAttribute('src') === thumbnail) image.src = url; };
+      const activate = (event: Event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        onPreview({ url, filename });
+      };
+      image.onclick = activate;
+      image.onkeydown = (event) => { if (event.key === 'Enter' || event.key === ' ') activate(event); };
+    }
+  };
+
+  return <iframe ref={ref} onLoad={bindImagePreviews} sandbox={blockLinks ? 'allow-same-origin' : 'allow-same-origin allow-popups'} srcDoc={doc} style={{ height }} title="Message" />;
 }
 
 /** Which disposable address this mail came in on: Stop / Start, and the one-week countdown with Keep. */
@@ -283,6 +314,8 @@ function MessageCard({ email, expanded, onToggle }: { email: ApiEmail; expanded:
   const patchEmail = useMail((s) => s.patchEmail);
   const [body, setBody] = useState<ApiEmailBody | null>(null);
   const [remoteLoaded, setRemoteLoaded] = useState(false);
+  const [imagePreview, setImagePreview] = useState<ImagePreview | null>(null);
+  const [failedThumbnails, setFailedThumbnails] = useState<Set<string>>(() => new Set());
   const [linksOn, setLinksOn] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -438,18 +471,32 @@ function MessageCard({ email, expanded, onToggle }: { email: ApiEmail; expanded:
           <div className="msg-body">
             {!body && <div style={{ color: 'var(--md-text-faint)', fontSize: 13 }}>Loading…</div>}
             {body && (body.html
-              ? <HtmlBody html={body.html} fontSize={settings.fontSize} fontFamily={settings.fontFamily} blockLinks={email.risk?.level === 'high' && !linksOn} />
+              ? <HtmlBody html={body.html} fontSize={settings.fontSize} fontFamily={settings.fontFamily} blockLinks={email.risk?.level === 'high' && !linksOn} onPreview={setImagePreview} />
               : <div className="plain">{body.text ?? '(empty message)'}</div>)}
           </div>
           {body && body.attachments.length > 0 && (
             <div className="att-strip">
-              {body.attachments.map((a) => (
-                <a key={a.partId} className="att-tile" href={`/api/blob/${email.id}/${a.partId}?download=1`}>
-                  <AttachIcon size={14} /> {a.filename} <span className="size">{fmtSize(a.size)}</span>
-                </a>
-              ))}
+              {body.attachments.map((a) => {
+                const url = `/api/blob/${email.id}/${a.partId}`;
+                if (a.imagePreview && !failedThumbnails.has(a.partId)) {
+                  return (
+                    <button key={a.partId} className="att-tile image-thumb" type="button" aria-label={`Preview ${a.filename}`}
+                      onClick={() => setImagePreview({ url, filename: a.filename })}>
+                      <img src={url + '?thumbnail=1'} alt="" loading="lazy"
+                        onError={() => setFailedThumbnails((old) => new Set(old).add(a.partId))} />
+                      <span className="image-thumb-name">{a.filename}</span>
+                    </button>
+                  );
+                }
+                return (
+                  <a key={a.partId} className="att-tile" href={url + '?download=1'}>
+                    <AttachIcon size={14} /> {a.filename} <span className="size">{fmtSize(a.size)}</span>
+                  </a>
+                );
+              })}
             </div>
           )}
+          {imagePreview && <ImageLightbox image={imagePreview} onClose={() => setImagePreview(null)} />}
           {!email.keywords.$draft && <QuickReplies email={email} />}
           <div className="card-actions">
             {email.keywords.$draft ? (

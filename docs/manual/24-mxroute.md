@@ -14,7 +14,7 @@ You need, from your MXroute welcome email or control panel:
 
 ## Receive and send with one mailbox
 
-1. **Settings → Mailboxes → Add mailbox.**
+1. **Settings → Accounts → Add mailbox.**
 2. *Address:* type the full MXroute address (`sam@yourdomain.com`), pick a colour, **Next**.
 3. *Provider:* click **Other (IMAP/SMTP)**.
 4. *Incoming:* keep **IMAP** and fill in

@@ -22,7 +22,7 @@ Each row shows, left to right:
 
 ### Account color dots
 
-Each account you connect gets its own color, set in **Settings > Mailboxes** (the same dot appears next to the account in the sidebar). In the unified inbox — where every account's mail is merged together — the colored dot at the very start of each row tells you at a glance which account a message arrived on. Hover the dot to see the account's email address.
+Each account you connect gets its own color, set in **Settings > Accounts** (the same dot appears next to the account in the sidebar). In the unified inbox — where every account's mail is merged together — the colored dot at the very start of each row tells you at a glance which account a message arrived on. Hover the dot to see the account's email address.
 
 ![Blue and purple account color dots marking two accounts in the message list](/manual/account-color-dots.png)
 
@@ -45,7 +45,7 @@ Tick one or more checkboxes and a bulk toolbar appears: mark read/unread, move, 
 
 Opening a message shows the whole **conversation**: older messages are collapsed, click to expand. Each message has its own star, a **Reply** / **Forward** row, and a **Download .eml** button for the raw original.
 
-- **Attachments** appear as tiles under the message — click to download.
+- **Attachments** appear under the message. JPEG, PNG, GIF, WebP and AVIF images wider or taller than 500 pixels appear as thumbnails, including images embedded in the email. Click a thumbnail to view the full-size image, choose **Download** to save the original, or press **Esc** to close the preview. Other attachment tiles download the file directly.
 - **Summarize** (top right) uses AI to condense a long thread into a few bullets.
 - **Why this label?** (next to the sender) shows which tier applied the label and how confident it was.
 
@@ -91,7 +91,7 @@ Archive, Delete, Spam and Move show an **Undo** for 5 seconds (bulk actions too)
 
 The button in the top-right shows where you are — **Unified**, a category (**Work**, **Personal**, **Disposable**, or your own) or a single mailbox — with its unread count. Click it (or press **Ctrl+K**) for the list: categories first, then every mailbox A–Z. Type to filter, use the arrow keys and Enter. Shortcuts: **g u** Unified, **g w** Work, **g p** Personal, **g d** Disposable.
 
-Everything follows the scope: the list, folder counts, label counts, Starred and search. The choice is remembered and is part of the address (`/mail/work/inbox`), so a reload keeps it. Assign mailboxes to categories in **Settings > Mailboxes > Categories** (drag a mailbox onto a category; one mailbox can be in several).
+Everything follows the scope: the list, folder counts, label counts, Starred and search. The choice is remembered and is part of the address (`/mail/work/inbox`), so a reload keeps it. Assign mailboxes to categories in **Settings > Accounts > Categories** (drag a mailbox onto a category; one mailbox can be in several).
 
 ## Sidebar
 

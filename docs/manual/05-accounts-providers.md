@@ -1,6 +1,6 @@
 # Accounts & providers
 
-Add and manage mailboxes under **Settings > Mailboxes**. Each mailbox syncs independently and merges into your unified inbox. **Add mailbox** opens a short wizard: address and colour → provider (detected from the address) → incoming → outgoing → **Test** (separate *Test incoming* and *Test outgoing* buttons that show each step: DNS, connect, TLS, sign-in, folders) → categories → identity (signature, aliases, Sent copy). A wrong password fails clearly at the *Sign in* step.
+Add and manage mailboxes under **Settings > Accounts**. Each mailbox syncs independently and merges into your unified inbox. **Add mailbox** opens a short wizard: address and colour → provider (detected from the address) → incoming → outgoing → **Test** (separate *Test incoming* and *Test outgoing* buttons that show each step: DNS, connect, TLS, sign-in, folders) → categories → identity (signature, aliases, Sent copy). A wrong password fails clearly at the *Sign in* step.
 
 ## IMAP / SMTP accounts
 
@@ -31,7 +31,7 @@ Choose the mode: move to the origin's **Trash** (default — a second safety net
 By default a mailbox sends through its own SMTP server. Under **Settings > Sending** you can add a *provider* instead: **SendGrid**, **Brevo**, **Amazon SES**, **Mailgun**, **Postmark**, or any **SMTP relay** (with presets for Gmail, Outlook, iCloud, Zoho, Fastmail and the SMTP side of the API providers). Each form asks only for what that provider needs (an API key, a region, a sending domain…). Keys are stored encrypted and are never shown again; leave the field blank when editing to keep the stored one.
 
 - **Test** checks the key with a call that sends nothing (for example SendGrid's scopes or Mailgun's domain lookup) and shows each step. Amazon SES and relay tests check the sign-in.
-- To use a provider, open **Settings > Mailboxes**, edit the mailbox and choose **Send through** on the last step. Choose “This mailbox's own SMTP” to go back.
+- To use a provider, open **Settings > Accounts**, edit the mailbox and choose **Send through** on the last step. Choose “This mailbox's own SMTP” to go back.
 - **Fallback:** pick another provider to try once if this one is rate-limited (HTTP 429), down, or unreachable. A `send.failed` notification tells you the fallback was used. Rejections such as a bad address or unverified sender are *not* retried, because a second provider would reject them too.
 - The sending address (or its domain) must be verified at the provider.
 - A copy still goes into the mailbox's Sent folder when “Save a copy in Sent” is on.
@@ -63,11 +63,11 @@ Each row shows what was found and what was expected. DNS changes can take a whil
 
 ## POP3 mailboxes
 
-For providers that only offer POP3: **Settings → Mailboxes → Add a mailbox**, then on the *Incoming* step choose **POP3**. Fill in the server, port, security, username and password (presets for Gmail POP and Outlook POP are there too), and use **Test incoming** on the Test step to see each stage: name lookup, connection, security, sign-in, and how many messages are waiting.
+Choose **Settings → Accounts → Add POP3 mailbox**. Leave SMTP blank for a receive-only mailbox. POP3 downloads only the mail your provider exposes. Use **Import Gmail Takeout** for a Gmail archive with labels and folder state. Fill in the server, port, security, username and password (presets for Gmail POP and Outlook POP are there too), and use **Test incoming** on the Test step to see each stage: name lookup, connection, security, sign-in, and how many messages are waiting.
 
 - **Check every N minutes** controls how often Seamless polls (default 5).
 - **Leave messages on the server** (default on) keeps your provider's copy. Optionally set **Delete from server after N days**: Seamless then deletes only messages it has already stored and can read back, and only once they are older than N days. Switch "leave on server" off and each message is deleted from the server right after Seamless has stored it.
-- POP3 has no folders on the server, so Inbox, Sent, Drafts, Trash, Junk and Archive live only in Seamless. Moving or deleting a message never touches the provider.
+- POP3 does not expose provider folders. Inbox, Sent, Drafts, Trash, Junk and Archive are managed locally in Seamless. Moving or deleting a message never touches the provider.
 - New mail goes through the same filters, risk checks and notifications as IMAP mail. Mail you send from a POP3 mailbox is kept in its local Sent folder.
 - The Health page shows the time of the last poll and any error (for example a wrong password) for each POP3 mailbox.
 - Choose how POP3 mailboxes send under **Sending** (the mailbox's own SMTP or a sending service).
@@ -79,7 +79,7 @@ If your domain's DNS is on Cloudflare you can receive its mail in Seamless witho
 Cloudflare Email Routing hands every message to a small Worker (in the repo: `workers/inbound/`), which posts it,
 signed, to your Seamless server.
 
-1. **Settings → Mailboxes → Own domain (Cloudflare Email Routing).** Enter a name, your main address, the domain(s)
+1. **Settings → Accounts → Own domain (Cloudflare Email Routing).** Enter a name, your main address, the domain(s)
    and the outbound transport to send with (see *Sending through a provider*).
 2. Seamless shows the **endpoint, token and secret**. The secret is displayed **once** — copy it. *Rotate secret*
    (on the mailbox's *Cloudflare setup* button) issues a new one; update the Worker afterwards.
@@ -115,7 +115,3 @@ Edit an account any time, disable it to pause syncing, or remove it. Removing an
 In **Settings → Accounts**, choose **Import Gmail Takeout**. Enter the original Gmail address and the name you want to see in the mailbox switcher. Select a Google Takeout ZIP containing Gmail or an extracted MBOX file. Keep the tab open while the file uploads. When it finishes, the importer shows the saved and duplicate counts.
 
 Use the same address and archive mailbox name for each part of a multi-part export or to retry an interrupted import. Messages already present are skipped and any additional labels are added. The archive is local to Seamless and retains the raw email and attachments, Gmail labels, read and starred status, and the corresponding Inbox, Sent, Drafts, Archive, Spam, and Trash folders. Imported Trash is retained by the archive.
-
-## Receive mail via POP3
-
-Choose **Settings → Accounts → Add POP3 mailbox**. Enter the provider's POP3 host, port, username, and password, then use **Test incoming**. Leave SMTP blank if you only want to receive mail. **Leave mail on server** is on by default. POP3 can only download the messages your provider exposes via POP3. Use Gmail Takeout for a full Gmail archive with labels and folder state.

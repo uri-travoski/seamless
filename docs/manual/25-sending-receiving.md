@@ -21,7 +21,7 @@ DNS (MX, SPF, DKIM, DMARC) always belongs to whoever receives or sends the mail.
 
 ## Recipe 1 — Gmail or Microsoft account
 
-1. **Settings → Mailboxes → Add mailbox.** The wizard has seven steps: Address, Provider, Incoming, Outgoing, Test,
+1. **Settings → Accounts → Add mailbox.** The wizard has seven steps: Address, Provider, Incoming, Outgoing, Test,
    Categories, Identity. Move with **Next** and **Back**.
 2. *Address:* type the address and pick a colour, then **Next**. The provider is detected from the address.
 3. *Provider:* choose **Gmail / Google Workspace** or **Outlook / Microsoft 365**.
@@ -32,7 +32,7 @@ DNS (MX, SPF, DKIM, DMARC) always belongs to whoever receives or sends the mail.
 
 ## Recipe 2 — Any IMAP mailbox (Fastmail, iCloud, your host…)
 
-1. **Settings → Mailboxes → Add mailbox**, enter the address, **Next**.
+1. **Settings → Accounts → Add mailbox**, enter the address, **Next**.
 2. *Provider:* click your provider's card, or **Other (IMAP/SMTP)** to type the servers yourself.
 3. *Incoming:* keep **IMAP** and fill **IMAP server**, **Port** (usually 993), **Security** (SSL/TLS), **Username** and
    **Password**. iCloud, Yahoo and Gmail-with-2FA need an *app-specific password*.
@@ -50,7 +50,7 @@ Use this when the mailbox's own SMTP is limited, or you want several mailboxes t
    Amazon SES SMTP, Mailgun SMTP) or *Custom* and fill **Host**, **Port**, **User name**, **Password**; tick **Use TLS
    from the start (port 465)** for port 465.
 3. Give it a **Name**, then **Save**, then press **Test** next to it.
-4. **Settings → Mailboxes →** edit the mailbox → **Send through** → choose the provider → **Save changes**.
+4. **Settings → Accounts →** edit the mailbox → **Send through** → choose the provider → **Save changes**.
 
 ## Recipe 4 — SendGrid, Brevo, Amazon SES, Mailgun, Postmark
 
@@ -72,7 +72,7 @@ provider. Optionally choose a fallback provider under **If this fails (rate limi
 
 For receiving a domain whose DNS is on Cloudflare, with no mail server.
 
-1. **Settings → Mailboxes → Own domain (Cloudflare Email Routing).**
+1. **Settings → Accounts → Own domain (Cloudflare Email Routing).**
 2. Enter a **Name**, the main address, the domain(s), and the transport to send with (Recipe 3 or 4 first).
 3. Copy the **endpoint, token and secret** shown — the secret appears once.
 4. Follow the on-screen steps to deploy the Worker (`workers/inbound/` in the repo) and set Cloudflare's catch-all
@@ -83,8 +83,7 @@ Needs your Seamless to be reachable from the internet at its public address. Ful
 
 ## Recipe 6 — POP3
 
-**Settings → Mailboxes → Add mailbox → POP3** and fill server, port, security, username, password. POP3 has no folders
-on the server, so Inbox/Sent/Trash exist only inside Seamless. See [Accounts & providers](05-accounts-providers.md).
+Choose **Settings → Accounts → Add POP3 mailbox** and enter the server, port, security, username and password. POP3 downloads mail into the local Inbox and does not expose the folders at your provider. See [Accounts & providers](05-accounts-providers.md).
 
 ## Everyday checks
 

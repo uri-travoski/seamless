@@ -8,10 +8,7 @@ interface WizardStatus { accounts: number; rules: number; aiReady: boolean; devi
 const DISMISS_KEY = 'seamless-wizard-dismissed';
 
 /** First-run checklist shown over the empty reading pane until the basics are wired up. */
-export default function GettingStarted({ openSettings, openHelp }: {
-  openSettings: (tab: string) => void;
-  openHelp: () => void;
-}) {
+export default function GettingStarted({ openSettings }: { openSettings: (tab: string) => void }) {
   const [status, setStatus] = useState<WizardStatus | null>(null);
   const [dismissed, setDismissed] = useState(() => localStorage.getItem(DISMISS_KEY) === '1');
 
@@ -36,7 +33,7 @@ export default function GettingStarted({ openSettings, openHelp }: {
       </button>
       <h3>Set up Seamless</h3>
       <p className="settings-desc" style={{ marginTop: 2 }}>
-        Four steps to a self-cleaning mailbox. The <button className="linklike" onClick={openHelp}>manual</button> walks through each one.
+        Four steps to a self-cleaning mailbox. The <a href="/help" target="_blank" rel="noopener noreferrer">manual</a> walks through each one.
       </p>
       {steps.map((s) => (
         <button key={s.tab} className={`wizard-step ${s.done ? 'done' : ''}`} onClick={() => openSettings(s.tab)}>
