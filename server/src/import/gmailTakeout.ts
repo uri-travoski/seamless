@@ -92,7 +92,7 @@ export function takeoutMetadata(raw: Buffer) {
     }
   }
   const system = new Set([...labels].map((name) => name.toLowerCase()));
-  const role = system.has('trash') || system.has('deleted') ? 'trash'
+  const role = system.has('trash') || system.has('deleted') || system.has('bin') ? 'trash'
     : system.has('spam') ? 'junk'
     : system.has('draft') || system.has('drafts') ? 'drafts'
     : system.has('inbox') ? 'inbox'

@@ -4,12 +4,14 @@ import JSZip from 'jszip';
 import { Readable } from 'node:stream';
 import { blobStore, makeUser, resetDb, TEST_USER } from './helpers.ts';
 import { login, makeApp } from './app.ts';
-import { one, q, run } from '../src/db.ts';
+import { one, pool, q, run } from '../src/db.ts';
 import { categoryOverview } from '../src/mail/categories.ts';
-import { queryEmails } from '../src/mail/store.ts';
+import { listMailboxes, moveEmail, queryEmails } from '../src/mail/store.ts';
 import { readMbox, takeoutMetadata } from '../src/import/gmailTakeout.ts';
 import { sweepRetention } from '../src/classify/retention.ts';
 import { setUserSetting } from '../src/classify/settings.ts';
+import { setStoredMode } from '../src/mode.ts';
+import { dumpDatabase, replayDump } from '../src/backup/engine.ts';
 
 const endpoint = '/api/accounts/gmail-takeout';
 const name = 'OCRU-Gmail 2026 Backup';
@@ -89,6 +91,66 @@ it('imports the entire ZIP into a local archive, preserves flags, labels, attach
   await run('UPDATE messages SET trashed_at = 1 WHERE id = ?', [records[4].id]);
   await sweepRetention();
   expect(await one('SELECT id FROM messages WHERE id = ?', [records[4].id])).toBeDefined();
+});
+
+it.each(['live', 'viewing'] as const)('uses Gmail system labels as overlapping folder memberships in %s mode', async (mode) => {
+  await setStoredMode(mode);
+  try {
+    const first = await upload('initial.mbox', message('overlap', 'Inbox,Sent,Starred,Unread,Work')
+      + message('draft', 'Drafts,Work') + message('bin', 'Bin'));
+    expect(first).toMatchObject({ status: 'done', imported: 3 });
+    expect(await upload('more-labels.mbox', message('overlap', 'Archived,Follow up'))).toMatchObject({
+      status: 'done', imported: 0, duplicates: 1, accountId: first.accountId,
+    });
+    const scope = `account:${first.accountId}`;
+    const mailboxes = await listMailboxes(TEST_USER, scope);
+    const overlap = await one<{ id: number }>("SELECT id FROM messages WHERE subject = 'overlap'");
+    const id = `m${overlap!.id}`;
+    for (const role of ['inbox', 'sent', 'archive', 'drafts', 'trash']) {
+      const unified = mailboxes.find((box) => box.id === `u:${role}`)!;
+      const account = mailboxes.find((box) => box.accountId === first.accountId && box.role === role)!;
+      expect(unified.totalEmails).toBe(1);
+      expect(account.totalEmails).toBe(1);
+      for (const inMailbox of [unified.id, account.id]) {
+        const result = await queryEmails(TEST_USER, { filter: { scope, inMailbox }, position: 0, limit: 20 });
+        expect(result.total).toBe(1);
+        if (['inbox', 'sent', 'archive'].includes(role)) expect(result.ids).toEqual([id]);
+      }
+    }
+    expect((await queryEmails(TEST_USER, { filter: { scope, text: 'in:sent is:starred' }, position: 0, limit: 20 })).ids).toEqual([id]);
+    expect((await queryEmails(TEST_USER, { filter: { scope, text: 'subject:bin' }, position: 0, limit: 20 })).ids).toEqual([]);
+    expect(await one('SELECT COUNT(*) AS n FROM messages WHERE account_id = ?', [first.accountId])).toEqual({ n: 3 });
+    expect((await categoryOverview(TEST_USER)).unifiedUnread).toBe(1);
+
+    // A deliberate local move replaces the original folder memberships, even when the target is the backing folder.
+    await moveEmail(TEST_USER, id, 'u:inbox');
+    expect((await queryEmails(TEST_USER, { filter: { scope, inMailbox: 'u:sent' }, position: 0, limit: 20 })).total).toBe(0);
+  } finally {
+    await setStoredMode('live');
+  }
+});
+
+it('reconstructs folder membership when restoring a backup made before folder memberships were stored', async () => {
+  const state = await upload('before.mbox', message('legacy', 'Inbox,Sent'));
+  expect(state.status).toBe('done');
+  const { text } = await dumpDatabase();
+  let removed = -1;
+  const legacy = text.trimEnd().split('\n').map((line) => {
+    if (line.startsWith('{"__table"')) {
+      const header = JSON.parse(line) as { __table: string; cols: string[] };
+      removed = header.__table === 'messages' ? header.cols.indexOf('gmail_folder_roles') : -1;
+      if (removed < 0) return line;
+      header.cols.splice(removed, 1);
+      return JSON.stringify(header);
+    }
+    if (removed < 0) return line;
+    const values = JSON.parse(line) as unknown[];
+    values.splice(removed, 1);
+    return JSON.stringify(values);
+  });
+  await replayDump(pool, legacy);
+  expect(await one("SELECT gmail_folder_roles FROM messages WHERE subject = 'legacy'"))
+    .toEqual({ gmail_folder_roles: ['inbox', 'sent'] });
 });
 
 it('reports invalid files and keeps jobs private', async () => {

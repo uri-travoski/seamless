@@ -10,6 +10,8 @@ import { snoozeAllowedFor } from './team.ts';
 import { acceptedLabelIds, SHARED_LABEL_VISIBLE_SQL } from './sharedLabels.ts';
 import { accessibleAccountIds, roleFor, canSendRole, Forbidden, type AccessRole } from '../auth/access.ts';
 
+const MESSAGE_ROLES = 'COALESCE(m.gmail_folder_roles, ARRAY[mb.role])';
+
 const UNIFIED_ROLES: MailboxRole[] = ['inbox', 'drafts', 'sent', 'scheduled', 'archive', 'junk', 'trash'];
 const UNIFIED_NAMES: Record<string, string> = {
   inbox: 'Inbox', drafts: 'Drafts', sent: 'Sent', scheduled: 'Scheduled', archive: 'Archive', junk: 'Junk', trash: 'Trash',
@@ -23,10 +25,19 @@ export async function listMailboxes(userId: number, scope?: string): Promise<Api
   const accIds = access.map((a) => a.id);
   const roleOf = new Map(access.map((a) => [a.id, a.role]));
   const counts = await q<{ mailbox_id: number; total: number; unread: number }>(`
-    SELECT m.mailbox_id, COUNT(*) AS total,
-           COUNT(*) FILTER (WHERE m.unread AND NOT m.read_later AND (m.snoozed_until IS NULL OR m.snoozed_until <= ?)) AS unread
-    FROM messages m WHERE m.account_id = ANY(?::int[]) GROUP BY m.mailbox_id
-  `, [Date.now(), accIds]);
+    SELECT membership.mailbox_id, COUNT(*) AS total,
+           COUNT(*) FILTER (WHERE membership.unread AND NOT membership.read_later
+             AND (membership.snoozed_until IS NULL OR membership.snoozed_until <= ?)) AS unread
+    FROM (
+      SELECT m.mailbox_id, m.unread, m.read_later, m.snoozed_until FROM messages m
+      WHERE m.account_id = ANY(?::int[]) AND m.gmail_folder_roles IS NULL
+      UNION ALL
+      SELECT mb.id AS mailbox_id, m.unread, m.read_later, m.snoozed_until FROM messages m
+      JOIN mailboxes mb ON mb.account_id = m.account_id AND mb.role = ANY(m.gmail_folder_roles)
+      WHERE m.account_id = ANY(?::int[]) AND m.gmail_folder_roles IS NOT NULL
+    ) membership
+    GROUP BY membership.mailbox_id
+  `, [Date.now(), accIds, accIds]);
   const byId = new Map(counts.map((c) => [c.mailbox_id, c]));
 
   const rows = await q(`
@@ -64,6 +75,7 @@ export async function listMailboxes(userId: number, scope?: string): Promise<Api
 
 export interface MsgRow {
   id: number; user_id: number; account_id: number; mailbox_id: number; uid: number; thread_id: string;
+  gmail_folder_roles: string[] | null;
   subject: string; snippet: string; from_name: string; from_addr: string;
   to_json: string; cc_json: string; reply_to_json: string; delivered_to: string | null;
   date: number; size: number; unread: boolean; flagged: boolean; answered: boolean; draft: boolean;
@@ -77,7 +89,7 @@ export interface MsgRow {
 }
 
 const BASE_SELECT = `
-  SELECT m.*, a.email AS account_email, a.color AS account_color, mb.role AS mailbox_role
+  SELECT m.*, a.email AS account_email, a.color AS account_color, COALESCE(m.gmail_folder_roles[1], mb.role) AS mailbox_role
   FROM messages m
   JOIN accounts a ON a.id = m.account_id
   JOIN mailboxes mb ON mb.id = m.mailbox_id
@@ -134,6 +146,7 @@ export async function rowToApi(r: MsgRow, viewerId: number = r.user_id): Promise
     accountEmail: r.account_email,
     accountColor: r.account_color,
     mailboxId: `mb:${r.mailbox_id}`,
+    ...(r.gmail_folder_roles ? { mailboxRoles: r.gmail_folder_roles as MailboxRole[] } : {}),
     mailboxRole: r.mailbox_role as MailboxRole,
     keywords: {
       ...(r.unread ? {} : { $seen: true }),
@@ -253,14 +266,19 @@ export async function queryEmails(userId: number, req: EmailQueryRequest): Promi
   const scoped = await scopeAccountIds(userId, f.scope);
   if (scoped !== null) { where.push('m.account_id = ANY(?::int[])'); params.push(scoped); }
 
-  if (f.inMailbox) {
-    if (f.inMailbox.startsWith('mb:')) {
-      where.push('m.mailbox_id = ?');
-      params.push(Number(f.inMailbox.slice(3)));
-    } else if (f.inMailbox.startsWith('u:')) {
-      where.push('mb.role = ?');
-      params.push(f.inMailbox.slice(2));
-    }
+  let folderRole: string | null = null;
+  if (f.inMailbox?.startsWith('mb:')) {
+    const id = Number(f.inMailbox.slice(3));
+    const folder = await one<{ account_id: number; role: string | null }>(
+      'SELECT account_id, role FROM mailboxes WHERE id = ?', [id]);
+    folderRole = folder?.role ?? null;
+    where.push(`((m.gmail_folder_roles IS NULL AND m.mailbox_id = ?)
+      OR (m.account_id = ? AND ? = ANY(m.gmail_folder_roles)))`);
+    params.push(id, folder?.account_id ?? null, folderRole);
+  } else if (f.inMailbox?.startsWith('u:')) {
+    folderRole = f.inMailbox.slice(2);
+    where.push(`? = ANY(${MESSAGE_ROLES})`);
+    params.push(folderRole);
   }
   if (f.accountId) { where.push('m.account_id = ?'); params.push(f.accountId); }
   if (f.label) {
@@ -278,10 +296,10 @@ export async function queryEmails(userId: number, req: EmailQueryRequest): Promi
     where.push("m.read_later = true AND (mb.role IS NULL OR mb.role NOT IN ('trash','junk'))");
   } else if (f.snoozed) {
     where.push('m.snoozed_until > ?'); params.push(Date.now());
-  } else if (f.inMailbox) {
-    // snoozed mail is out of the Inbox until it wakes; Read later mail only shows in Read later (T6.3)
-    where.push("NOT (mb.role = 'inbox' AND COALESCE(m.snoozed_until, 0) > ?)"); params.push(Date.now());
-    where.push("NOT (mb.role = 'inbox' AND m.read_later)");
+  } else if (folderRole === 'inbox') {
+    // Snoozed and Read later mail stay out of Inbox until they return.
+    where.push('COALESCE(m.snoozed_until, 0) <= ? AND NOT m.read_later');
+    params.push(Date.now());
   }
 
   if (f.text) {
@@ -312,7 +330,7 @@ export async function queryEmails(userId: number, req: EmailQueryRequest): Promi
       where.push(`EXISTS (SELECT 1 FROM message_labels ml JOIN labels l ON l.id = ml.label_id WHERE ml.message_id = m.id AND lower(l.name) = lower(?) AND ${SHARED_LABEL_VISIBLE_SQL})`);
       params.push(p.label, userId, userId);
     }
-    if (p.inRole) { where.push('mb.role = ?'); params.push(p.inRole); }
+    if (p.inRole) { where.push(`? = ANY(${MESSAGE_ROLES})`); params.push(p.inRole); }
     if (p.category) {
       const cid = await categoryIdByName(userId, p.category);
       const ids = cid ? await scopeAccountIds(userId, { kind: 'category', id: cid }) : [];
@@ -365,7 +383,7 @@ export async function queryEmails(userId: number, req: EmailQueryRequest): Promi
     if (p.before !== null) { where.push('m.date < ?'); params.push(p.before); }
     if (p.after !== null) { where.push('m.date >= ?'); params.push(p.after); }
     // search excludes trash/junk unless explicitly requested
-    if (!p.inRole && !f.inMailbox) where.push("(mb.role IS NULL OR mb.role NOT IN ('trash','junk'))");
+    if (!p.inRole && !f.inMailbox) where.push(`NOT (${MESSAGE_ROLES} && ARRAY['trash', 'junk'])`);
   }
 
   const whereSql = 'WHERE ' + where.join(' AND ');
@@ -406,7 +424,7 @@ async function attachmentMatchSnippets(text: string | undefined, rowIds: number[
 export async function getThreadEmailIds(userId: number, threadId: string): Promise<string[]> {
   const rows = await q<{ id: number }>(`
     SELECT m.id FROM messages m JOIN mailboxes mb ON mb.id = m.mailbox_id
-    WHERE m.account_id = ANY(?::int[]) AND m.thread_id = ? AND (mb.role IS NULL OR mb.role NOT IN ('trash','junk'))
+    WHERE m.account_id = ANY(?::int[]) AND m.thread_id = ? AND NOT (${MESSAGE_ROLES} && ARRAY['trash', 'junk'])
     ORDER BY m.date ASC
   `, [(await accessibleAccountIds(userId)).map((a) => a.id), threadId]);
   return rows.map((r) => `m${r.id}`);
@@ -513,12 +531,12 @@ export async function moveEmail(userId: number, emailId: string, target: string)
     if (!tmb) return;
     targetMailboxId = tmb.id;
   }
-  if (!targetMailboxId || targetMailboxId === row.mailbox_id) return;
+  if (!targetMailboxId || (targetMailboxId === row.mailbox_id && !row.gmail_folder_roles)) return;
 
   const targetRoleRow = await one<{ role: string | null }>('SELECT role FROM mailboxes WHERE id = ?', [targetMailboxId]);
   const realUid = row.uid;
   // optimistic local move: placeholder uid until the next sync reconciles
-  await run('UPDATE messages SET mailbox_id = ?, uid = ? WHERE id = ?', [targetMailboxId, -row.id, row.id]);
+  await run('UPDATE messages SET mailbox_id = ?, uid = ?, gmail_folder_roles = NULL WHERE id = ?', [targetMailboxId, -row.id, row.id]);
   if (targetRoleRow?.role === 'trash') {
     await run('UPDATE messages SET trashed_at = COALESCE(trashed_at, ?) WHERE id = ?', [Date.now(), row.id]);
   } else if (row.mailbox_role === 'trash') {

@@ -1696,6 +1696,37 @@ ALTER TABLE messages ADD COLUMN gmail_takeout_key TEXT;
 CREATE UNIQUE INDEX gmail_takeout_message ON messages(account_id, gmail_takeout_key) WHERE gmail_takeout_key IS NOT NULL;
 `,
   },
+  {
+    id: 55,
+    sql: `
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS gmail_folder_roles TEXT[];
+
+CREATE OR REPLACE FUNCTION gmail_takeout_roles(labels TEXT[]) RETURNS TEXT[]
+LANGUAGE SQL IMMUTABLE AS $$
+  WITH names AS (SELECT ARRAY(SELECT lower(name) FROM unnest(labels) AS name) AS labels),
+  memberships AS (
+    SELECT array_remove(ARRAY[
+      CASE WHEN labels && ARRAY['trash', 'deleted', 'bin'] THEN 'trash' END,
+      CASE WHEN 'spam' = ANY(labels) THEN 'junk' END,
+      CASE WHEN labels && ARRAY['draft', 'drafts'] THEN 'drafts' END,
+      CASE WHEN 'inbox' = ANY(labels) THEN 'inbox' END,
+      CASE WHEN 'sent' = ANY(labels) THEN 'sent' END,
+      CASE WHEN labels && ARRAY['archive', 'archived'] THEN 'archive' END
+    ], NULL) AS roles FROM names
+  )
+  SELECT CASE WHEN cardinality(roles) = 0 THEN ARRAY['archive'] ELSE roles END FROM memberships
+$$;
+
+CREATE OR REPLACE FUNCTION backfill_gmail_takeout_roles() RETURNS VOID LANGUAGE SQL AS $$
+  UPDATE messages m SET gmail_folder_roles = gmail_takeout_roles(ARRAY(
+    SELECT l.name FROM message_labels ml JOIN labels l ON l.id = ml.label_id WHERE ml.message_id = m.id
+  )) WHERE m.gmail_takeout_key IS NOT NULL AND m.gmail_folder_roles IS NULL AND m.uid > 0
+    AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = m.account_id AND a.gmail_takeout)
+$$;
+
+SELECT backfill_gmail_takeout_roles();
+`,
+  },
 ];
 
 /** Run `fn` in one transaction. Events emitted through the client are only turned into

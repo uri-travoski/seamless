@@ -158,7 +158,7 @@ export async function ingestMessage(args: IngestArgs): Promise<IngestResult | nu
       if (!row) return 0;
       await clientQuery(client, insertFts, [row.id, ...ftsParams]);
       await clientQuery(client, `
-        UPDATE messages SET gmail_takeout_key = ?, classify_state = 'classified',
+        UPDATE messages SET gmail_takeout_key = ?, gmail_folder_roles = '{}', classify_state = 'classified',
           disposition = 'keep', keep_reason = 'archived' WHERE id = ?
       `, [archive.key, row.id]);
       await attachTakeoutLabels(client, userId, row.id, archive.labels);
@@ -268,15 +268,21 @@ export async function deleteMessageRow(rowId: number): Promise<void> {
 
 
 export async function attachTakeoutLabels(client: PoolClient, userId: number, messageId: number, labels: string[]): Promise<void> {
-  if (labels.length === 0) return;
+  if (labels.length) {
+    await clientQuery(client, `
+      INSERT INTO labels(user_id, name, color)
+      SELECT ?, name, '#61758a' FROM unnest(?::text[]) AS name ORDER BY name
+      ON CONFLICT (user_id, name) DO NOTHING
+    `, [userId, labels]);
+    await clientQuery(client, `
+      INSERT INTO message_labels(message_id, label_id)
+      SELECT ?, id FROM labels WHERE user_id = ? AND name = ANY(?)
+      ON CONFLICT DO NOTHING
+    `, [messageId, userId, labels]);
+  }
   await clientQuery(client, `
-    INSERT INTO labels(user_id, name, color)
-    SELECT ?, name, '#61758a' FROM unnest(?::text[]) AS name ORDER BY name
-    ON CONFLICT (user_id, name) DO NOTHING
-  `, [userId, labels]);
-  await clientQuery(client, `
-    INSERT INTO message_labels(message_id, label_id)
-    SELECT ?, id FROM labels WHERE user_id = ? AND name = ANY(?)
-    ON CONFLICT DO NOTHING
-  `, [messageId, userId, labels]);
+    UPDATE messages m SET gmail_folder_roles = gmail_takeout_roles(ARRAY(
+      SELECT l.name FROM message_labels ml JOIN labels l ON l.id = ml.label_id WHERE ml.message_id = m.id
+    )) WHERE m.id = ? AND m.gmail_folder_roles IS NOT NULL
+  `, [messageId]);
 }

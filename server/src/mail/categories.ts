@@ -75,7 +75,7 @@ export async function categoryOverview(userId: number): Promise<ApiCategoryOverv
   // inbox unread per account (what the badges count)
   const unreadRows = await q<{ account_id: number; c: number }>(`
     SELECT m.account_id, COUNT(*) AS c FROM messages m JOIN mailboxes mb ON mb.id = m.mailbox_id
-    WHERE m.account_id = ANY(?::int[]) AND mb.role = 'inbox' AND m.unread = true GROUP BY m.account_id`,
+    WHERE m.account_id = ANY(?::int[]) AND 'inbox' = ANY(COALESCE(m.gmail_folder_roles, ARRAY[mb.role])) AND m.unread = true GROUP BY m.account_id`,
     [(await accessibleAccountIds(userId)).map((a) => a.id)]);
   const unread = new Map(unreadRows.map((r) => [r.account_id, r.c]));
   const accounts = await q<any>('SELECT id, name, email, color, enabled FROM accounts WHERE user_id = ? ORDER BY lower(coalesce(nullif(name, \'\'), email)), id', [userId]);

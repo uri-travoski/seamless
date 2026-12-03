@@ -315,6 +315,7 @@ export async function replayDump(db: pg.Pool, lines: string[], opts: { transform
     let cols: string[] = [];
     let keep: number[] = [];   // indexes of dump columns that still exist in the live schema
     let batch: unknown[][] = [];
+    let legacyGmailFolderRoles = false;
     let arrayCols = new Set<string>();   // real Postgres array columns (text[], int[]) keep a JS array
 
     const flush = async () => {
@@ -341,6 +342,7 @@ export async function replayDump(db: pg.Pool, lines: string[], opts: { transform
         const head = JSON.parse(line) as { __table: string; cols: string[] };
         table = live.has(head.__table) ? head.__table : '';
         cols = head.cols;
+        if (table === 'messages') legacyGmailFolderRoles = cols.includes('gmail_takeout_key') && !cols.includes('gmail_folder_roles');
         keep = [];
         if (table) {
           const arr: { column_name: string }[] = await dbq(
@@ -362,6 +364,7 @@ export async function replayDump(db: pg.Pool, lines: string[], opts: { transform
       if (batch.length >= INSERT_CHUNK) await flush();
     }
     await flush();
+    if (legacyGmailFolderRoles) await client.query('SELECT backfill_gmail_takeout_roles()');
 
     // TRUNCATE ... RESTART IDENTITY rewound every sequence to 1, and the rows went back
     // in with explicit ids — without this the next insert collides on the PK. Only tables

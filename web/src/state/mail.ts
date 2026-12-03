@@ -9,6 +9,14 @@ export const PAGINATE_AT = 20_000;
 /** One bulk action touches at most this many messages (the server caps it too). */
 export const BULK_MAX = 20_000;
 
+function mailboxContainsEmail(mailbox: ApiMailbox, email: ApiEmail): boolean {
+  if (email.mailboxRoles) {
+    return mailbox.role !== null && email.mailboxRoles.includes(mailbox.role)
+      && (mailbox.accountId === null || mailbox.accountId === email.accountId);
+  }
+  return mailbox.id === email.mailboxId || (mailbox.accountId === null && mailbox.role === email.mailboxRole);
+}
+
 export interface View {
   kind: 'mailbox' | 'label' | 'search' | 'review' | 'snoozed' | 'waiting' | 'readlater';
   mailboxId?: string;
@@ -349,7 +357,7 @@ export const useMail = create<MailState>((set, get) => ({
     // optimistic unread count on mailboxes
     set({
       mailboxes: get().mailboxes.map((mb) =>
-        mb.id === email.mailboxId || (mb.role && mb.role === email.mailboxRole && mb.accountId === null)
+        mailboxContainsEmail(mb, email)
           ? { ...mb, unreadEmails: Math.max(0, mb.unreadEmails + (read ? -1 : 1)) }
           : mb),
     });
@@ -422,7 +430,7 @@ export const useMail = create<MailState>((set, get) => ({
       mailboxes: get().mailboxes.map((mb) => {
         const delta = ids.filter((id) => {
           const e = get().emails[id];
-          return e && (mb.id === e.mailboxId || (mb.accountId === null && mb.role === e.mailboxRole));
+          return e && mailboxContainsEmail(mb, e);
         }).length;
         return delta ? { ...mb, unreadEmails: Math.max(0, mb.unreadEmails + (read ? -delta : delta)) } : mb;
       }),

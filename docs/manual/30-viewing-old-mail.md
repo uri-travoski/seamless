@@ -97,9 +97,11 @@ FACADE_SMTP_PORT=1588
 
 If you use Docker, `stack/docker-compose.viewer.yml` starts the app and its own Postgres from that file: `docker compose -f stack/docker-compose.viewer.yml up -d`.
 
+For one Compose project on the same host, define separate live and viewer app services and give each its own database, storage bucket, secret and data directory. Route the viewer through a separate hostname such as `seamless-viewer.example.com`. A link or redirect from `seamless.example.com/viewer` can make it easy to find. Serving both apps from paths on the same hostname would share browser storage and would require changes to asset, API, WebSocket, service-worker, and cookie paths.
+
 **(c) First login.** Open `http://localhost:4902`. It is a brand-new app, so it asks you to create the first administrator. Choose any email and password (they do not have to match your live app). You will see the Viewing mode bar straight away.
 
-**(d) Bring the archives in.** **Settings → Archives → Attach a bucket**, fill in the bucket that holds your archives (a read-only key is enough), **Test and attach**, tick the archives and press **Import**. Or upload a `.zip`. See [Settings → Archives](#settings--archives-administrators-only) above.
+**(d) Bring the archives in.** **Settings → Archives → Attach a bucket**, fill in the bucket that holds your archives (a read-only key is enough), **Test and attach**, tick the archives and press **Import**. Or upload a Seamless archive `.zip`. For a Google Takeout ZIP or MBOX file, use **Settings → Accounts → Import Gmail Takeout**. See [Settings → Archives](#settings--archives-administrators-only) above.
 
 **(e) Browse and search.** Each archived mailbox appears as "Archive — name@example.com (2012–2020)". Search with the normal search box and every operator (`from:`, `before:`, `attachment:`…). Labels, saved views and templates that came with the archive are ready to use.
 

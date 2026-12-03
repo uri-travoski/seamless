@@ -119,6 +119,7 @@ export interface ApiEmail {
   accountEmail: string;
   accountColor: string;
   mailboxId: string;
+  mailboxRoles?: MailboxRole[]; // Gmail archive folder memberships
   mailboxRole: MailboxRole;
   keywords: Record<string, boolean>; // $seen, $flagged, $answered, $draft
   labelIds: number[];
