@@ -225,7 +225,8 @@ describe('F-23 pollPop3', () => {
       expect(result.statusCode, result.body).toBe(200);
       id = result.json().id as number;
       const accountId = id;
-      await vi.waitFor(async () => expect(await count(accountId)).toBe(3), { timeout: 6000 });
+      await vi.waitFor(() => expect(syncManager.status(accountId).state).toBe('ok'), { timeout: 6000 });
+      expect(await count(accountId)).toBe(3);
       expect(server.dele).toEqual([]);
       expect((await listIdentities(TEST_USER)).some((identity) => identity.accountId === accountId)).toBe(false);
     } finally {
