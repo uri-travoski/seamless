@@ -11,6 +11,7 @@ const POLL_MS = 45_000;
 const BATCH = 50;
 
 export interface AccountRow {
+  gmail_takeout?: boolean;
   id: number; user_id: number; kind: string; name: string; email: string; aliases: string;
   imap_host: string; imap_port: number; imap_secure: boolean; imap_user: string; imap_pass_enc: string;
   smtp_host: string; smtp_port: number; smtp_secure: boolean; smtp_user: string; smtp_pass_enc: string;

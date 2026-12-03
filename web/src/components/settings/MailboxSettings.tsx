@@ -3,12 +3,13 @@
  * and the add/edit wizard. Tab 2: the category manager (rename, recolour, reorder, drag
  * mailboxes between categories).
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { TestStep, ApiCategory, ApiTransport } from '@seamless/shared';
 import { api } from '../../api/client.ts';
 import { toast } from '../../toast.ts';
 import { useMail } from '../../state/mail.ts';
 import { useCompose } from '../../state/compose.ts';
+import GmailTakeoutSettings from './GmailTakeoutSettings.tsx';
 import PushInboxSetup, { PushPanel } from './PushInboxSetup.tsx';
 import { SharePanel } from './SharePanel.tsx';
 import { AwaySwitch } from './AwaySwitch.tsx';
@@ -113,8 +114,8 @@ export function Wizard({ initial, categories, onDone }: { initial: Form; categor
     setF((x) => ({
       ...x,
       imapHost: p ? p.imap[0] : (x.imapHost || (domain ? `mail.${domain}` : '')), imapPort: p ? p.imap[1] : x.imapPort, imapSecure: p ? p.imap[2] : x.imapSecure,
-      smtpHost: p ? p.smtp[0] : (x.smtpHost || (domain ? `mail.${domain}` : '')), smtpPort: p ? p.smtp[1] : x.smtpPort, smtpSecure: p ? p.smtp[2] : x.smtpSecure,
-      imapUser: x.imapUser || local, smtpUser: x.smtpUser || local,
+      smtpHost: x.inboundKind === 'pop3' ? x.smtpHost : (p ? p.smtp[0] : (x.smtpHost || (domain ? `mail.${domain}` : ''))), smtpPort: p ? p.smtp[1] : x.smtpPort, smtpSecure: p ? p.smtp[2] : x.smtpSecure,
+      imapUser: x.imapUser || local, smtpUser: x.smtpUser || local, pop3User: x.pop3User || local,
     }));
   };
 
@@ -140,7 +141,11 @@ export function Wizard({ initial, categories, onDone }: { initial: Form; categor
 
   const save = async () => {
     if (!/^[^@\s]+@[^@\s]+$/.test(f.email)) { toast('Enter a valid email address', 'error'); setStep(0); return; }
-    if ((f.inboundKind === 'pop3' ? !f.pop3Host : !f.imapHost) || !f.smtpHost) { toast('Fill in the incoming and outgoing servers', 'error'); setStep(2); return; }
+    if (f.inboundKind === 'pop3' ? !f.pop3Host || !f.pop3User : !f.imapHost || !f.smtpHost) {
+      toast(f.inboundKind === 'pop3' ? 'Enter the POP3 host and username' : 'Fill in the incoming and outgoing servers', 'error');
+      setStep(2);
+      return;
+    }
     setBusy(true);
     try {
       if (f.id) await api.put(`/api/accounts/${f.id}`, body());
@@ -250,6 +255,7 @@ export function Wizard({ initial, categories, onDone }: { initial: Form; categor
 
         {step === 3 && (
           <>
+            {f.inboundKind === 'pop3' && <p className="settings-desc">Leave the SMTP server blank for a receive-only mailbox.</p>}
             <div className="seg" role="group" aria-label="How mail leaves">
               <button className="seg-btn on">SMTP server</button>
             </div>
@@ -282,12 +288,12 @@ export function Wizard({ initial, categories, onDone }: { initial: Form; categor
                 <button className="btn" disabled={inTest.busy} onClick={() => void testIn()}>Test incoming</button></div>
               <TestResult {...inTest} />
             </div>
-            <div className="test-panel">
+            {(f.inboundKind !== 'pop3' || f.smtpHost) && <div className="test-panel">
               <div className="test-panel-head"><strong>Outgoing</strong><span className="dim">{f.smtpHost}:{f.smtpPort}</span>
                 <button className="btn" disabled={outTest.busy} onClick={() => void testOut()}>Test outgoing</button></div>
               <label className="checkbox-line"><input type="checkbox" checked={sendTest} onChange={(e) => setSendTest(e.target.checked)} /> Also send a test message to {f.email || 'this address'}</label>
               <TestResult {...outTest} />
-            </div>
+            </div>}
           </div>
         )}
 
@@ -469,18 +475,23 @@ export default function MailboxSettings() {
   const [panel, setPanel] = useState<{ kind: 'safe' | 'learn' | 'push' | 'share'; id: number } | null>(null);
   const [pushSetup, setPushSetup] = useState(false);
 
-  const load = () => {
+  const load = useCallback(() => {
     void api.get<any[]>('/api/accounts').then(setAccounts).catch(() => {});
     void useMail.getState().refreshCategories();
-  };
+  }, []);
+  const onImported = useCallback(() => {
+    load();
+    void useMail.getState().boot();
+  }, [load]);
+  const [showTakeout, setShowTakeout] = useState(false);
   useEffect(load, []);
   // status pills follow the live sync state
   useEffect(() => { const t = setInterval(() => void api.get<any[]>('/api/accounts').then(setAccounts).catch(() => {}), 10_000); return () => clearInterval(t); }, []);
 
   const categories = overview?.categories ?? [];
 
-  const edit = (a?: any) => {
-    if (!a) { setForm({ ...BLANK }); return; }
+  const edit = (a?: any, inboundKind: Form['inboundKind'] = 'imap') => {
+    if (!a) { setForm({ ...BLANK, inboundKind }); return; }
     setForm({
       ...BLANK, id: a.id, kind: a.kind, enabled: a.enabled, name: a.name, email: a.email, color: a.color,
       imapHost: a.imapHost, imapPort: a.imapPort, imapSecure: a.imapSecure, imapUser: a.imapUser,
@@ -516,7 +527,7 @@ export default function MailboxSettings() {
 
   return (
     <div>
-      <h2>Mailboxes</h2>
+      <h2>Accounts</h2>
       <div className="tabs" role="tablist">
         <button role="tab" className={`tab ${tab === 'mailboxes' ? 'on' : ''}`} onClick={() => setTab('mailboxes')}>Mailboxes</button>
         <button role="tab" className={`tab ${tab === 'categories' ? 'on' : ''}`} onClick={() => setTab('categories')}>Categories</button>
@@ -527,12 +538,12 @@ export default function MailboxSettings() {
           <p className="settings-desc">Each connected email account is a mailbox. Group them into categories (Work, Personal, Disposable…) and switch between them from the top-right.</p>
           <div className="mbx-cards">
             {accounts.map((a) => {
-              const [label, cls] = STATUS[a.status] ?? STATUS.paused;
+              const [label, cls] = a.gmailTakeout ? ['Gmail archive', ''] : STATUS[a.status] ?? STATUS.paused;
               return (
                 <div key={a.id} className="mbx-card" style={{ borderLeftColor: a.color }}>
                   <div className="mbx-main">
                     <div className="mbx-title"><strong>{a.name || a.email}</strong><span className={`pill ${cls}`} title={a.lastError || undefined}>{label}</span></div>
-                    <div className="dim">{a.email} · {providerName(a)}</div>
+                    <div className="dim">{a.email}{!a.gmailTakeout && ` · ${providerName(a)}`}</div>
                     <div className="mbx-cats">
                       {(a.categoryIds ?? []).map((id: number) => {
                         const c = categories.find((x) => x.id === id);
@@ -541,13 +552,13 @@ export default function MailboxSettings() {
                       {!(a.categoryIds ?? []).length && <span className="dim">No category</span>}
                     </div>
                     {a.status === 'error' && a.lastError && <div className="mbx-error"><WarningIcon size={13} /> {a.lastError}</div>}
-                    <div className="dim small">Last sync {ago(a.lastSyncAt)}</div>
+                    {!a.gmailTakeout && <div className="dim small">Last sync {ago(a.lastSyncAt)}</div>}
                   </div>
                   <div className="mbx-actions">
-                    <button className="btn" onClick={() => edit(a)}>Edit</button>
+                    {!a.gmailTakeout && <button className="btn" onClick={() => edit(a)}>Edit</button>}
                     {a.inboundKind === 'push' && <button className="btn ghost" onClick={() => setPanel(panel?.kind === 'push' && panel.id === a.id ? null : { kind: 'push', id: a.id })}>Cloudflare setup</button>}
                     <button className="btn ghost" onClick={() => setPanel(panel?.kind === 'share' && panel.id === a.id ? null : { kind: 'share', id: a.id })}>Share with…</button>
-                    <button className="btn ghost" onClick={() => setPanel(panel?.kind === 'safe' && panel.id === a.id ? null : { kind: 'safe', id: a.id })}>Safe delete</button>
+                    {!a.gmailTakeout && <button className="btn ghost" onClick={() => setPanel(panel?.kind === 'safe' && panel.id === a.id ? null : { kind: 'safe', id: a.id })}>Safe delete</button>}
                     {a.kind === 'gmail' && <button className="btn ghost" onClick={() => setPanel(panel?.kind === 'learn' && panel.id === a.id ? null : { kind: 'learn', id: a.id })}>Learn</button>}
                     <button className="btn ghost danger" onClick={() => void remove(a)}>Remove</button>
                   </div>
@@ -562,7 +573,10 @@ export default function MailboxSettings() {
             <AwaySwitch />
           </div>
           <button className="btn primary" onClick={() => edit()}><PlusSimpleIcon size={15} /> Add mailbox</button>{' '}
+          <button className="btn" onClick={() => edit(undefined, 'pop3')}>Add POP3 mailbox</button>{' '}
+          <button className="btn" aria-expanded={showTakeout} onClick={() => setShowTakeout((show) => !show)}>Import Gmail Takeout</button>{' '}
           <button className="btn" onClick={() => setPushSetup(true)}>Own domain (Cloudflare Email Routing)</button>
+          {showTakeout && <GmailTakeoutSettings onImported={onImported} />}
         </>
       )}
     </div>

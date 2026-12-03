@@ -15,6 +15,7 @@ import { register as classify } from './classify.ts';
 import { register as aiMemory } from './aimemory.ts';
 import { register as oauth } from './oauth.ts';
 import { register as gmailLearn } from './gmailLearn.ts';
+import { register as gmailTakeout } from './gmailTakeout.ts';
 import { register as devices } from './devices.ts';
 import { register as contacts } from './contacts.ts';
 import { register as logs } from './logs.ts';
@@ -170,6 +171,7 @@ export function registerRoutes(app: FastifyInstance): void {
   aiMemory(app);
   oauth(app);
   gmailLearn(app);
+  gmailTakeout(app);
   devices(app);
   contacts(app);
   logs(app);

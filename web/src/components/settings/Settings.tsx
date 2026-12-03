@@ -42,7 +42,7 @@ type Tab = { id: string; name: string; group: string; Icon: ComponentType<{ clas
 /** Order here = order in the menu; `group` makes the section headings. */
 const TABS: Tab[] = [
   { id: 'general', name: 'General', group: 'Mail', Icon: SettingsIcon, C: GeneralSettings },
-  { id: 'mailboxes', name: 'Mailboxes', group: 'Mail', Icon: MailboxIcon, C: MailboxSettings },
+  { id: 'mailboxes', name: 'Accounts', group: 'Mail', Icon: MailboxIcon, C: MailboxSettings },
   { id: 'sending', name: 'Sending', group: 'Mail', Icon: SentIcon, C: SendingSettings },
   { id: 'disposable', name: 'Disposable', group: 'Mail', Icon: TimerIcon, C: DisposableSettings },
   { id: 'businesses', name: 'Businesses', group: 'Business', Icon: ContactsIcon, C: BusinessSettings },

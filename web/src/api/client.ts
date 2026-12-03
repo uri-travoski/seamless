@@ -98,6 +98,14 @@ export const saveDraftApi = (payload: ComposePayload) => api.post<{ ok: boolean 
 export const scheduleMail = (payload: ComposePayload, sendAt: number) =>
   api.post<{ ok: boolean; id: number; sendAt: number }>('/api/schedule', { ...payload, sendAt });
 
+export function uploadGmailTakeout<T>(name: string, email: string, file: File): Promise<T> {
+  const data = new FormData();
+  data.append('name', name);
+  data.append('email', email);
+  data.append('file', file);
+  return req('/api/accounts/gmail-takeout', { method: 'POST', body: data });
+}
+
 export async function uploadFile(file: File): Promise<{ id: string; filename: string; size: number }> {
   const fd = new FormData();
   fd.append('file', file);

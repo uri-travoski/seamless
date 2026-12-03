@@ -1687,6 +1687,15 @@ ALTER TABLE tracking_opens ADD COLUMN n INTEGER NOT NULL DEFAULT 1;
 CREATE INDEX tracking_opens_ts ON tracking_opens(ts);
 `,
   },
+  {
+    id: 54,
+    sql: `
+ALTER TABLE accounts ADD COLUMN gmail_takeout BOOLEAN NOT NULL DEFAULT false;
+CREATE UNIQUE INDEX gmail_takeout_account ON accounts(user_id, lower(email), name) WHERE gmail_takeout;
+ALTER TABLE messages ADD COLUMN gmail_takeout_key TEXT;
+CREATE UNIQUE INDEX gmail_takeout_message ON messages(account_id, gmail_takeout_key) WHERE gmail_takeout_key IS NOT NULL;
+`,
+  },
 ];
 
 /** Run `fn` in one transaction. Events emitted through the client are only turned into

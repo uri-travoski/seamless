@@ -208,6 +208,32 @@ describe('F-23 pollPop3', () => {
     expect((await app.inject({ method: 'POST', url: '/api/accounts/test/pop3', headers: { cookie: ck }, payload: { accountId: acctB, pop3Host: '127.0.0.1', pop3Port: server.port, pop3User: 'bob' } })).statusCode).toBe(404);
   });
 
+  it('downloads into a receive-only account and leaves mail on the POP3 server by default', async () => {
+    const { makeApp, login } = await import('./app.ts');
+    const { listIdentities } = await import('../src/jmap/api.ts');
+    const app = await makeApp();
+    const cookie = await login(app);
+    const payload = {
+      inboundKind: 'pop3', email: 'bob@demo.test', pop3Host: '127.0.0.1', pop3Port: server.port,
+      pop3Secure: false, pop3User: 'bob', pop3Pass: 'secret',
+    };
+    let id: number | undefined;
+    try {
+      const test = await app.inject({ method: 'POST', url: '/api/accounts/test/pop3', headers: { cookie }, payload });
+      expect(test.json().ok).toBe(true);
+      const result = await app.inject({ method: 'POST', url: '/api/accounts', headers: { cookie }, payload });
+      expect(result.statusCode, result.body).toBe(200);
+      id = result.json().id as number;
+      const accountId = id;
+      await vi.waitFor(async () => expect(await count(accountId)).toBe(3), { timeout: 6000 });
+      expect(server.dele).toEqual([]);
+      expect((await listIdentities(TEST_USER)).some((identity) => identity.accountId === accountId)).toBe(false);
+    } finally {
+      if (id !== undefined) syncManager.stopAccount(id);
+      await app.close();
+    }
+  });
+
   it('creating a POP3 account through the API makes the local folders', async () => {
     const { makeApp, login } = await import('./app.ts');
     const app = await makeApp();

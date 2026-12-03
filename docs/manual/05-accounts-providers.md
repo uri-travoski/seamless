@@ -109,3 +109,13 @@ continuously; POP3 is checked every 2 minutes and remembers what it has fetched.
 ## Managing accounts
 
 Edit an account any time, disable it to pause syncing, or remove it. Removing an account stops its sync and deletes its rows from Seamless (your mail stays on the origin server).
+
+## Import a Gmail archive
+
+In **Settings → Accounts**, choose **Import Gmail Takeout**. Enter the original Gmail address and the name you want to see in the mailbox switcher. Select a Google Takeout ZIP containing Gmail or an extracted MBOX file. Keep the tab open while the file uploads. When it finishes, the importer shows the saved and duplicate counts.
+
+Use the same address and archive mailbox name for each part of a multi-part export or to retry an interrupted import. Messages already present are skipped and any additional labels are added. The archive is local to Seamless and retains the raw email and attachments, Gmail labels, read and starred status, and the corresponding Inbox, Sent, Drafts, Archive, Spam, and Trash folders. Imported Trash is retained by the archive.
+
+## Receive mail via POP3
+
+Choose **Settings → Accounts → Add POP3 mailbox**. Enter the provider's POP3 host, port, username, and password, then use **Test incoming**. Leave SMTP blank if you only want to receive mail. **Leave mail on server** is on by default. POP3 can only download the messages your provider exposes via POP3. Use Gmail Takeout for a full Gmail archive with labels and folder state.

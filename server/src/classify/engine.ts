@@ -342,6 +342,7 @@ export async function reclassifyUser(userId: number): Promise<number> {
   const n = await run(`
     UPDATE messages SET classify_state = 'pending'
     WHERE user_id = ? AND classify_state IN ('classified','needs_review')
+      AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = messages.account_id AND a.gmail_takeout)
       AND mailbox_id IN (SELECT id FROM mailboxes WHERE role IN ('inbox','archive') OR role IS NULL)
   `, [userId]);
   await plog(userId, 'classify', `reclassification queued for ${n} messages`);

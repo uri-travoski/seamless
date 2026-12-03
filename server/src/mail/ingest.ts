@@ -1,6 +1,7 @@
+import type { PoolClient } from 'pg';
 import { simpleParser, type ParsedMail, type AddressObject } from 'mailparser';
 import type { ApiAddress, ApiAttachmentMeta } from '@seamless/shared';
-import { one, run, insertId, bumpState } from '../db.ts';
+import { one, run, insertId, bumpState, withTransaction, clientQuery } from '../db.ts';
 import { sha256 } from '../crypto.ts';
 import { putBlob } from '../s3.ts';
 import { waitIfPaused } from '../storage/pause.ts';
@@ -61,6 +62,7 @@ export interface IngestArgs {
   flags: Set<string>;
   internalDate: Date | null;
   deliveredTo?: string | null; // envelope recipient when the transport knows it (push inbound)
+  gmailTakeout?: { key: string; labels: string[] };
   isLive: boolean; // true for freshly arrived mail (filters + AI apply), false for backfill
 }
 
@@ -112,7 +114,7 @@ export async function ingestMessage(args: IngestArgs): Promise<IngestResult | nu
     if (v !== undefined) keyHeaders[h] = typeof v === 'string' ? v : JSON.stringify(v);
   }
 
-  const rowId = await insertId(`
+  const insertMessage = `
     INSERT INTO messages (
       user_id, account_id, mailbox_id, uid, message_id, in_reply_to, references_ids, thread_id,
       subject, snippet, from_name, from_addr, to_json, cc_json, reply_to_json, delivered_to,
@@ -120,7 +122,8 @@ export async function ingestMessage(args: IngestArgs): Promise<IngestResult | nu
       s3_key, tracking_token, headers_json, created_at, sort_date
     ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
     ON CONFLICT (mailbox_id, uid) DO NOTHING
-  `, [
+  `;
+  const messageParams = [
     userId, args.accountId, args.mailboxId, args.uid, messageId, parsed.inReplyTo ?? null,
     JSON.stringify(references), threadId,
     parsed.subject ?? '', textSnippet(parsed), from.name, from.email,
@@ -133,15 +136,33 @@ export async function ingestMessage(args: IngestArgs): Promise<IngestResult | nu
     args.flags.has('\\Draft') || mailbox.role === 'drafts',
     atts.some((a) => !a.inline),
     JSON.stringify(atts), s3Key, trackingToken, JSON.stringify(keyHeaders), Date.now(), date,
-  ]);
-  if (!rowId) return null; // concurrent sync already inserted this uid
-
-  await run('INSERT INTO message_fts(message_id, subject, body, addrs) VALUES (?,?,?,?)', [
-    rowId,
+  ];
+  const insertFts = 'INSERT INTO message_fts(message_id, subject, body, addrs) VALUES (?,?,?,?)';
+  const ftsParams = [
     parsed.subject ?? '',
     bodyText.slice(0, 200_000),
     `${from.name} ${from.email} ` + [...to, ...cc].map((a) => `${a.name} ${a.email}`).join(' '),
-  ]);
+  ];
+
+  const archive = args.gmailTakeout;
+  if (archive) {
+    const rowId = await withTransaction(async (client) => {
+      const [row] = await clientQuery<{ id: number }>(client, insertMessage + ' RETURNING id', messageParams);
+      if (!row) return 0;
+      await clientQuery(client, insertFts, [row.id, ...ftsParams]);
+      await clientQuery(client, `
+        UPDATE messages SET gmail_takeout_key = ?, classify_state = 'classified',
+          disposition = 'keep', keep_reason = 'archived' WHERE id = ?
+      `, [archive.key, row.id]);
+      await attachTakeoutLabels(client, userId, row.id, archive.labels);
+      return row.id;
+    });
+    return rowId ? { rowId, userId, parsed, filterActions: [], isInboxLive: false } : null;
+  }
+
+  const rowId = await insertId(insertMessage, messageParams);
+  if (!rowId) return null; // concurrent sync already inserted this uid
+  await run(insertFts, [rowId, ...ftsParams]);
 
   // disposable addresses (F-25): link the row; paused/disposed mail leaves the Inbox quietly
   let disposableQuiet = false;
@@ -236,4 +257,19 @@ export function setFlagOpEnqueuer(fn: (accountId: number, payload: unknown) => P
 export async function deleteMessageRow(rowId: number): Promise<void> {
   await run("DELETE FROM email_vectors WHERE message_id = ? AND source = 'local'", [rowId]); // FK dropped in migration 4
   await run('DELETE FROM messages WHERE id = ?', [rowId]); // message_fts + labels cascade
+}
+
+
+export async function attachTakeoutLabels(client: PoolClient, userId: number, messageId: number, labels: string[]): Promise<void> {
+  if (labels.length === 0) return;
+  await clientQuery(client, `
+    INSERT INTO labels(user_id, name, color)
+    SELECT ?, name, '#61758a' FROM unnest(?::text[]) AS name ORDER BY name
+    ON CONFLICT (user_id, name) DO NOTHING
+  `, [userId, labels]);
+  await clientQuery(client, `
+    INSERT INTO message_labels(message_id, label_id)
+    SELECT ?, id FROM labels WHERE user_id = ? AND name = ANY(?)
+    ON CONFLICT DO NOTHING
+  `, [messageId, userId, labels]);
 }

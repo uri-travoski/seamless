@@ -30,6 +30,7 @@ export function register(app: FastifyInstance): void {
       const st = syncManager.status(r.id);
       return {
         ...accountToApi(r),
+        gmailTakeout: !!r.gmail_takeout,
         categoryIds: members.filter((m) => m.account_id === r.id).map((m) => m.category_id),
         status: r.enabled ? (st.state === 'paused' ? 'connecting' : st.state) : 'paused',
         lastSyncAt: st.lastSyncAt,
@@ -82,6 +83,7 @@ export function register(app: FastifyInstance): void {
     const b = req.body as any;
     const existing = await one<AccountRow>('SELECT * FROM accounts WHERE id = ? AND user_id = ?', [id, uid(req)]);
     if (!existing) return reply.code(404).send({ error: 'not found' });
+    if (existing.gmail_takeout) return reply.code(409).send({ error: 'Gmail Takeout archives have fixed account settings.' });
     if (existing.inbound_kind === 'pop3') {
       await run(`UPDATE accounts SET pop3_host=?, pop3_port=?, pop3_secure=?, pop3_user=?, pop3_pass_enc=?, pop3_interval_min=?, pop3_leave_on_server=?, pop3_delete_after_days=? WHERE id=?`, [
         b.pop3Host ?? existing.pop3_host, Number(b.pop3Port) || existing.pop3_port, b.pop3Secure === undefined ? !!existing.pop3_secure : !!b.pop3Secure,

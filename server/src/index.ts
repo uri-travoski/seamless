@@ -174,6 +174,6 @@ startSmtpFacade();
 
 await syncManager.startAll();
 
-await app.listen({ port: config.port, host: '0.0.0.0' });
+await app.listen({ port: config.port, host: process.env.SEAMLESS_BIND_HOST || '0.0.0.0' });
 if (currentMode() === 'viewing') console.log('VIEWING MODE: mail is neither received nor sent');
 console.log(`Seamless server on ${config.publicUrl} (port ${config.port})`);

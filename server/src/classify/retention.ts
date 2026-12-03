@@ -30,6 +30,7 @@ export async function sweepRetention(now = Date.now()): Promise<{ trashed: numbe
       FROM messages m JOIN mailboxes mb ON mb.id = m.mailbox_id
       WHERE m.user_id = ? AND m.disposition = 'delete' AND m.delete_at IS NOT NULL AND m.delete_at < ?
         AND m.user_touched = false
+        AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = m.account_id AND a.gmail_takeout)
         AND NOT EXISTS (SELECT 1 FROM vip_senders v WHERE v.user_id = m.user_id AND (
           (v.kind = 'address' AND lower(v.value) = lower(m.from_addr)) OR (v.kind = 'domain' AND lower(split_part(m.from_addr, '@', 2)) = lower(v.value))))
         AND NOT (m.delete_if_unread AND m.opened_at IS NOT NULL)  -- "delete only if I never read it"
@@ -88,11 +89,13 @@ export async function sweepRetention(now = Date.now()): Promise<{ trashed: numbe
     // start it now, so it goes after the same number of days.
     if (!dryRun) {
       await run(`UPDATE messages SET trashed_at = ? WHERE user_id = ? AND trashed_at IS NULL
-                 AND mailbox_id IN (SELECT id FROM mailboxes WHERE role = 'trash')`, [now, u.id]);
+                 AND mailbox_id IN (SELECT mb.id FROM mailboxes mb JOIN accounts a ON a.id = mb.account_id
+                                    WHERE mb.role = 'trash' AND NOT a.gmail_takeout)`, [now, u.id]);
     }
     const purgeable = await q<{ id: number; subject: string }>(`
       SELECT m.id, m.subject FROM messages m JOIN mailboxes mb ON mb.id = m.mailbox_id
-      WHERE m.user_id = ? AND mb.role = 'trash' AND m.trashed_at IS NOT NULL AND m.trashed_at < ?
+      WHERE m.user_id = ? AND mb.role = 'trash'
+        AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = m.account_id AND a.gmail_takeout) AND m.trashed_at IS NOT NULL AND m.trashed_at < ?
       LIMIT 500
     `, [u.id, now - trashDays * 86_400_000]);
     for (const p of purgeable) {

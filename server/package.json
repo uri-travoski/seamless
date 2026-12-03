@@ -19,6 +19,7 @@
     "@fastify/websocket": "^11.0.0",
     "@seamless/shared": "*",
     "asn1js": "^3.1.0",
+    "crc-32": "^1.2.2",
     "exceljs": "^4.4.0",
     "fastify": "^5.0.0",
     "ical.js": "^2.2.1",
@@ -36,7 +37,8 @@
     "sanitize-html": "^2.13.0",
     "smtp-server": "^3.19.2",
     "tsx": "^4.19.0",
-    "web-push": "^3.6.7"
+    "web-push": "^3.6.7",
+    "yauzl": "^3.4.0"
   },
   "devDependencies": {
     "@types/mailparser": "^3.4.5",
@@ -48,6 +50,7 @@
     "@types/smtp-server": "^3.5.13",
     "@types/web-push": "^3.6.3",
     "@types/ws": "^8.18.1",
+    "@types/yauzl": "^3.4.0",
     "typescript": "^5.5.0",
     "vitest": "^3.0.0"
   }
