@@ -28,6 +28,22 @@ describe('manual pages', () => {
     for (const p of pages) expect(p.title.length).toBeGreaterThan(0);
   });
 
+  it('searches manual text and ranks a chapter title match first', async () => {
+    const headers = { cookie: ck };
+    const title = await app.inject({ url: '/api/help/search?q=SEAMLESS-Viewer', headers });
+    expect(title.statusCode).toBe(200);
+    expect(title.json()[0]).toMatchObject({ id: '30-viewing-old-mail', title: 'Seamless-Viewer' });
+
+    const body = await app.inject({ url: '/api/help/search?q=extracted%20MBOX', headers });
+    expect(body.statusCode).toBe(200);
+    expect(body.json()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: '05-accounts-providers', snippet: expect.stringMatching(/MBOX/) }),
+    ]));
+
+    const empty = await app.inject({ url: '/api/help/search?q=nonexistentmanualterm', headers });
+    expect(empty.json()).toEqual([]);
+  });
+
   it('every page is served and has real content', async () => {
     for (const f of files) {
       const res = await app.inject({ method: 'GET', url: `/api/help/${f.replace(/\.md$/, '')}`, headers: { cookie: ck } });

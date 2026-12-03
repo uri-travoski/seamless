@@ -1,17 +1,27 @@
-# Viewing old mail (open an archive in another copy of the app)
+# Seamless-Viewer
 
-You can keep years of old mail out of your everyday app (see [Archive old mail](11-backup-restore.md)) and still read and search it later, in this app or in a second copy of it. This page explains the idea, the **import** step, **Viewing mode**, and a step-by-step recipe for a dedicated second copy.
+Seamless-Viewer is a copy of Seamless running in **Viewing mode** for browsing and searching historical email. Use it to give old mail its own address, sign-in and storage while keeping it available for reference. You can open messages and attachments, follow threads, filter by mailbox or folder, and search by sender, date or attachment. The viewer reads its own imported copies, so you can browse successfully imported mail after the source mailbox or archive bucket is disconnected.
 
-## Two ways to bring old mail into an app
+Viewing mode applies to the whole instance. It disables sending, receiving and live mailbox connections. Imported mail remains searchable and can be organised, exported or manually deleted by users with access. A dedicated viewer uses its own database and message storage so those changes affect the viewer's copy.
 
-| You want | Use | What you get |
-|---|---|---|
-| Browse and search **old mail** in an app that has its own, different mail | **Settings → Archives → Import** (this page) | The archived mail, as read-only "Archive — you@example.com (2012–2020)" mailboxes, plus (optionally) your labels, rules, filters, saved views, templates, contacts, businesses and more, merged with what is already there |
-| A **complete clone** of another app (users, settings, everything) | **Settings → Backup → Restore** of a full backup | Everything arrives exactly as it was; this **replaces** the data of the app you restore into |
+## Choose an import method
 
-Use **Archives → Import** when you only want to read old mail. Use a full **Restore** when you are building a copy of the whole app.
+- **Gmail Takeout ZIP or Gmail MBOX** → **Settings → Accounts → Import Gmail Takeout**. This creates a local Gmail archive mailbox.
+- **Seamless archive in an S3-compatible bucket, as a ZIP or in a server folder** → **Settings → Archives**. This adds selected archived mailboxes and can merge selected settings.
+- **Full Seamless backup** → **Settings → Backup → Restore**. This replaces the viewer's data, including users and settings. Set the destination to Viewing mode before restoring and back up its current data if you need to keep it.
 
-## Settings → Archives (administrators only)
+## Import Google Takeout email
+
+1. In Google Takeout, select **Mail** for the Gmail account you want to archive. Include all Mail data or choose the labels you need. Create the export and download the ZIP files.
+2. In Seamless-Viewer, open **Settings → Accounts → Import Gmail Takeout**.
+3. Enter an **Archive mailbox name** such as “Work Gmail 2015–2025” and the original **Gmail address**. The name appears in the mailbox switcher.
+4. In **Takeout ZIP or MBOX**, choose a Takeout ZIP containing Gmail or an extracted Gmail `.mbox`. Select **Import Gmail archive** and keep the tab open during upload.
+5. Watch the saved and already-present counts. Open the archive from the mailbox switcher when the import finishes. For multiple files, wait for each import to finish, then use the same Gmail address and archive name for the next file.
+6. If an import is interrupted, submit the same file with the same address and name. Existing messages are skipped, and additional folder memberships or labels are added when encountered.
+
+The import keeps original email and attachments, Gmail labels, read and starred state, and the corresponding Inbox, Sent, Drafts, Archive, Spam and Trash folders. A message with both Inbox and Sent labels appears in both folders and is stored once. Gmail's Bin label maps to Trash, where imported messages are retained by the archive. The archive needs the original address for identification. It requires no Gmail password or OAuth connection.
+
+## Import Seamless archives (administrators only)
 
 ### Attach a bucket
 1. **Settings → Archives → Attach a bucket**. Give the endpoint, region, bucket, the **folder (prefix)** that holds the archives, an access key and secret key. A **read-only key is enough**: the app never writes to this bucket.
@@ -101,10 +111,19 @@ For one Compose project on the same host, define separate live and viewer app se
 
 **(c) First login.** Open `http://localhost:4902`. It is a brand-new app, so it asks you to create the first administrator. Choose any email and password (they do not have to match your live app). You will see the Viewing mode bar straight away.
 
-**(d) Bring the archives in.** **Settings → Archives → Attach a bucket**, fill in the bucket that holds your archives (a read-only key is enough), **Test and attach**, tick the archives and press **Import**. Or upload a Seamless archive `.zip`. For a Google Takeout ZIP or MBOX file, use **Settings → Accounts → Import Gmail Takeout**. See [Settings → Archives](#settings--archives-administrators-only) above.
+**(d) Bring the archives in.** **Settings → Archives → Attach a bucket**, fill in the bucket that holds your archives (a read-only key is enough), **Test and attach**, tick the archives and press **Import**. Or upload a Seamless archive `.zip`. For a Google Takeout ZIP or MBOX file, use **Settings → Accounts → Import Gmail Takeout**. Use the import steps above for each format.
 
 **(e) Browse and search.** Each archived mailbox appears as "Archive — name@example.com (2012–2020)". Search with the normal search box and every operator (`from:`, `before:`, `attachment:`…). Labels, saved views and templates that came with the archive are ready to use.
 
 **(f) Add more later.** When your live app archives another batch, come back to **Settings → Archives**, press **Find archives** and import the new ones. Mail already imported is skipped, so nothing is duplicated.
 
 **(g) What you cannot do.** Send or reply to mail, receive new mail, test mailbox connections, or add mailboxes that connect to a server. Everything else works, including exports and backups of the viewer itself. To use the copy as a live app instead, switch it to Live (only possible when `SEAMLESS_MODE` is not set) and read the warning first.
+
+
+## Browse, verify and troubleshoot
+
+- Select the imported mailbox and check the oldest and newest dates, a few folders or labels, and a message with an attachment. Check the import counts or failed-item list if anything is missing.
+- Use mail search in the viewer to find imported messages. Try a sender with `from:`, a date range with `after:` and `before:`, or a filename with `attachment:`. See [Searching](03-searching.md) for more operators.
+- If an archive bucket cannot be attached, check the endpoint, region, bucket, prefix and read permissions. If the archive needs a newer Seamless version, update the viewer before importing it.
+- If a Takeout ZIP has no Gmail messages, check that the export included **Mail**, or extract and import the Gmail MBOX inside it. For large files, check the viewer's free disk space and any reverse proxy upload limits.
+- To preserve the viewer's imported mail and metadata, keep the viewer's own backups. See [Backup and restore](11-backup-restore.md) for recovery and [Storage](17-storage.md) for bucket settings.

@@ -1,7 +1,7 @@
 # Seamless manual — start here
 
 Each page says what a feature is, how to set it up step by step, how to use it every day, and what its limits are.
-Open **Help & manual** from the top-right menu to read this manual in a new tab. The **?** in Settings opens the chapter for that settings page.
+Open **Help & manual** from the top-right menu to read this manual in a new tab. The **?** in Settings opens the chapter for that settings page. Use **Search the manual** to find words in chapter titles and text.
 
 ## Set up my mail
 - [Getting started](01-getting-started.md)
@@ -39,7 +39,7 @@ Open **Help & manual** from the top-right menu to read this manual in a new tab.
 - [Encryption](23-encryption.md)
 - [Audit log](22-audit-log.md)
 - [Administrator tools & storage limits](29-administrator.md) — users, password reset, mailbox for a user, quotas
-- [Viewing old mail](30-viewing-old-mail.md) — attach a bucket of archives, import old mail, Viewing mode and a second view-only copy
+- [Seamless-Viewer](30-viewing-old-mail.md) — set up a reference instance, import Gmail Takeout or Seamless archives, and browse old mail
 - [Backup and restore](11-backup-restore.md)
 - [Storage](17-storage.md)
 - [Health](15-health.md)

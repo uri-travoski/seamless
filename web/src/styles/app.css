@@ -1701,6 +1701,17 @@ mark[data-ai-pending], mark[data-unknown-var] { outline: 1px dashed var(--md-bor
   padding: 10px 16px; border-bottom: 1px solid var(--md-border);
 }
 .help-manual-header h1 { margin: 0; font-size: 18px; }
+.help-manual-search {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+  padding: 10px 16px; border-bottom: 1px solid var(--md-border);
+}
+.help-manual-search input {
+  flex: 1; min-width: 140px; max-width: 420px; padding: 7px 10px;
+  color: inherit; background: transparent; border: 1px solid var(--md-border); border-radius: 6px;
+}
+.help-search-results { padding-inline-start: 20px; }
+.help-search-results li + li { margin-top: 16px; }
+.help-search-results p { margin: 4px 0 0; }
 .help-manual-layout { display: flex; flex: 1; min-height: 0; }
 .help-manual .settings-nav { width: clamp(190px, 24vw, 280px); overflow-y: auto; }
 .help-manual .help-content { max-width: 1000px; }

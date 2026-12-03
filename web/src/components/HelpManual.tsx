@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../api/client.ts';
 import { BackIcon } from '../icons.tsx';
 import { navigate } from '../router.ts';
@@ -61,6 +61,10 @@ export default function HelpManual({ chapter }: { chapter?: string }) {
   const [pages, setPages] = useState<{ id: string; title: string }[]>([]);
   const [html, setHtml] = useState('');
   const [error, setError] = useState('');
+  const [query, setQuery] = useState('');
+  const [search, setSearch] = useState<{ query: string; results: { id: string; title: string; snippet: string }[]; failed?: boolean }>();
+  const content = useRef<HTMLElement>(null);
+  const term = query.trim();
   const page = pages.find((entry) => entry.id === chapter) ?? pages[0];
 
   useEffect(() => {
@@ -85,28 +89,79 @@ export default function HelpManual({ chapter }: { chapter?: string }) {
     return () => controller.abort();
   }, [page]);
 
+  useEffect(() => {
+    if (!term) {
+      setSearch(undefined);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      void fetch(`/api/help/search?q=${encodeURIComponent(term)}`, { signal: controller.signal })
+        .then((response) => {
+          if (!response.ok) throw new Error('Manual search failed.');
+          return response.json();
+        })
+        .then((results) => { if (!controller.signal.aborted) setSearch({ query: term, results }); })
+        .catch(() => {
+          if (!controller.signal.aborted) setSearch({ query: term, results: [], failed: true });
+        });
+    }, 200);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [term]);
+
+  function openChapter(event: React.MouseEvent<HTMLAnchorElement>, id: string) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    setQuery('');
+    content.current?.scrollTo(0, 0);
+    navigate({ page: 'help', chapter: id });
+  }
+
   return (
     <div className="help-manual">
       <header className="help-manual-header">
         <h1>Seamless Help &amp; manual</h1>
         <a className="btn" href="/"><BackIcon size={16} /> Back to mail</a>
       </header>
+      <div className="help-manual-search" role="search" aria-label="Help manual">
+        <label htmlFor="manual-search">Search the manual</label>
+        <input id="manual-search" type="search" value={query} maxLength={160}
+          onChange={(event) => setQuery(event.target.value)} />
+        {query && <button className="btn" type="button" onClick={() => setQuery('')}>Clear</button>}
+      </div>
       <div className="help-manual-layout">
         <nav className="settings-nav" aria-label="Manual chapters">
           {pages.map((entry) => (
             <a key={entry.id} href={`/help/${entry.id}`} className={`side-item ${page?.id === entry.id ? 'active' : ''}`}
               aria-current={page?.id === entry.id ? 'page' : undefined}
-              onClick={(event) => {
-                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                event.preventDefault();
-                navigate({ page: 'help', chapter: entry.id });
-              }}>
+              onClick={(event) => openChapter(event, entry.id)}>
               <span className="name">{entry.title}</span>
             </a>
           ))}
         </nav>
-        <main className="settings-content help-content" key={page?.id}>
-          {error ? <p role="alert">{error}</p> : html
+        <main className="settings-content help-content" key={page?.id} ref={content}>
+          {term ? (
+            <>
+              <h2>Search results</h2>
+              <p role="status">{search?.query !== term ? 'Searching…'
+                : search.failed ? 'The manual could not be searched. Clear the search and try again.'
+                  : search.results.length === 0 ? 'No matching chapters.'
+                    : `${search.results.length} matching ${search.results.length === 1 ? 'chapter' : 'chapters'}.`}</p>
+              {search?.query === term && search.results.length > 0 && (
+                <ul className="help-search-results">
+                  {search.results.map((result) => (
+                    <li key={result.id}>
+                      <a href={`/help/${result.id}`} onClick={(event) => openChapter(event, result.id)}>{result.title}</a>
+                      {result.snippet && <p>{result.snippet}</p>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          ) : error ? <p role="alert">{error}</p> : html
             ? <div dangerouslySetInnerHTML={{ __html: html }} />
             : <p role="status">Loading manual…</p>}
         </main>

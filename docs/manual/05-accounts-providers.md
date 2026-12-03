@@ -115,3 +115,5 @@ Edit an account any time, disable it to pause syncing, or remove it. Removing an
 In **Settings → Accounts**, choose **Import Gmail Takeout**. Enter the original Gmail address and the name you want to see in the mailbox switcher. Select a Google Takeout ZIP containing Gmail or an extracted MBOX file. Keep the tab open while the file uploads. When it finishes, the importer shows the saved and duplicate counts.
 
 Use the same address and archive mailbox name for each part of a multi-part export or to retry an interrupted import. Messages already present are skipped and any additional labels are added. The archive is local to Seamless and retains the raw email and attachments, Gmail labels, read and starred status, and the corresponding Inbox, Sent, Drafts, Archive, Spam, and Trash folders. A message with both Inbox and Sent labels appears in both folders and is stored once. Gmail’s Bin label appears in Trash, where imported messages are retained by the archive.
+
+See [Seamless-Viewer](30-viewing-old-mail.md) to host and browse Gmail archives in a dedicated reference instance.
