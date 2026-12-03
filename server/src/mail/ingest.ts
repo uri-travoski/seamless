@@ -93,9 +93,15 @@ export async function ingestMessage(args: IngestArgs): Promise<IngestResult | nu
   const to = addressList(parsed.to);
   const cc = addressList(parsed.cc);
   const replyTo = addressList(parsed.replyTo);
-  const references = parsed.references ? (Array.isArray(parsed.references) ? parsed.references : [parsed.references]) : [];
-  const messageId = parsed.messageId ?? null;
-  const threadId = await assignThreadId(userId, { messageId, inReplyTo: parsed.inReplyTo ?? null, references });
+  // A decoded MIME part can contain NUL bytes. Postgres cannot store them in text;
+  // clean only the indexed representation and keep the original EML intact.
+  const indexText = (value: string) => value.replaceAll('\0', '');
+  const references = parsed.references
+    ? (Array.isArray(parsed.references) ? parsed.references : [parsed.references]).map(indexText)
+    : [];
+  const messageId = parsed.messageId ? indexText(parsed.messageId) || null : null;
+  const inReplyTo = parsed.inReplyTo ? indexText(parsed.inReplyTo) || null : null;
+  const threadId = await assignThreadId(userId, { messageId, inReplyTo, references });
   const headerText = (name: string): string | null => {
     const v = parsed.headers.get(name) as unknown;
     if (typeof v === 'string') return v;
@@ -123,8 +129,9 @@ export async function ingestMessage(args: IngestArgs): Promise<IngestResult | nu
     ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
     ON CONFLICT (mailbox_id, uid) DO NOTHING
   `;
+  const sanitizeParam = <T>(value: T): T | string => typeof value === 'string' ? indexText(value) : value;
   const messageParams = [
-    userId, args.accountId, args.mailboxId, args.uid, messageId, parsed.inReplyTo ?? null,
+    userId, args.accountId, args.mailboxId, args.uid, messageId, inReplyTo,
     JSON.stringify(references), threadId,
     parsed.subject ?? '', textSnippet(parsed), from.name, from.email,
     JSON.stringify(to), JSON.stringify(cc), JSON.stringify(replyTo),
@@ -136,13 +143,13 @@ export async function ingestMessage(args: IngestArgs): Promise<IngestResult | nu
     args.flags.has('\\Draft') || mailbox.role === 'drafts',
     atts.some((a) => !a.inline),
     JSON.stringify(atts), s3Key, trackingToken, JSON.stringify(keyHeaders), Date.now(), date,
-  ];
+  ].map(sanitizeParam);
   const insertFts = 'INSERT INTO message_fts(message_id, subject, body, addrs) VALUES (?,?,?,?)';
   const ftsParams = [
     parsed.subject ?? '',
     bodyText.slice(0, 200_000),
     `${from.name} ${from.email} ` + [...to, ...cc].map((a) => `${a.name} ${a.email}`).join(' '),
-  ];
+  ].map(indexText);
 
   const archive = args.gmailTakeout;
   if (archive) {

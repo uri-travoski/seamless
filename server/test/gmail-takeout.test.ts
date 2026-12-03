@@ -118,6 +118,18 @@ it('rejects a corrupt ZIP entry before importing any messages from it', async ()
   });
 });
 
+it('indexes mail with NUL bytes in decoded text and keeps the original message bytes', async () => {
+  const mbox = message('with-nuls', 'Inbox', 'Content-Transfer-Encoding: base64',
+    Buffer.from('A search\0able body').toString('base64'))
+    + message('after-nuls', 'Sent');
+  const result = await upload('nul-byte.mbox', mbox);
+  expect(result).toMatchObject({ status: 'done', imported: 2 });
+  const row = await one<{ body: string; s3_key: string }>(
+    "SELECT f.body, m.s3_key FROM messages m JOIN message_fts f ON f.message_id = m.id WHERE m.subject = 'with-nuls'");
+  expect(row?.body).toContain('A searchable body');
+  expect(blobStore.get(row!.s3_key)).toEqual(Buffer.from(mbox.slice(envelope.length, mbox.indexOf(envelope, envelope.length) - 2)));
+});
+
 it('handles split buffer lines, mboxrd quoting, binary body bytes and an empty body', async () => {
   const input = Buffer.concat([
     Buffer.from(envelope + 'Subject: data\r\n\r\n>From escaped\r\n>>From quoted\r\n'),
