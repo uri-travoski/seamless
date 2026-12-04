@@ -63,7 +63,7 @@ beforeEach(async () => {
   await resetDb(); resetLimiters();
   hits = []; failPaths = new Set(); mails = []; resetStorageProbe();
   for (let i = 1; i <= 40; i++) syncManager.stopAccount(i);   // statuses outlive the DB reset
-  await run("DELETE FROM settings WHERE key IN ('alerts_cfg','alerts_wizard','viewer_alerts_skipped','app_mode') OR key LIKE 'backup_%'");
+  await run("DELETE FROM settings WHERE key IN ('alerts_cfg','alerts_wizard','live_alerts_skipped','viewer_alerts_skipped','app_mode') OR key LIKE 'backup_%'");
   await run('DELETE FROM webhook_allowlist');
   await addAllow(TEST_USER, '127.0.0.1');
   setAlertDepsForTests({ sendMail: async (_u, to, msg, exclude) => { mails.push({ to, subject: msg.title, exclude }); } });
@@ -457,7 +457,6 @@ describe('in-app: red, pinned, read rules', () => {
     const skip = (headers?: { cookie: string }) => app.inject({ method: 'POST', url: '/api/setup/skip-alerts', headers });
     const me = () => app.inject({ method: 'GET', url: '/api/me', headers: { cookie } });
     await setSetting('alerts_wizard', '1');
-    expect((await skip({ cookie })).statusCode).toBe(409);
     await setStoredMode('viewing');
     expect((await skip()).statusCode).toBe(401);
     expect((await me()).json().alertsSetupRequired).toBe(true);
@@ -470,16 +469,27 @@ describe('in-app: red, pinned, read rules', () => {
     expect((await me()).json().alertsSetupRequired).toBe(true);
   });
 
-  it('first-run: the wizard is required until a channel passes its test', async () => {
+  it('first-run: skipping persists across sign-ins while the banner still requires a passing test', async () => {
     await run('DELETE FROM users WHERE id <> 0');
     const r = await app.inject({ method: 'POST', url: '/api/setup', payload: { email: 'first@demo.test', password: 'password123456' } });
     expect(r.statusCode).toBe(200);
-    const c = `smsession=${r.cookies.find((x) => x.name === 'smsession')!.value}`;
-    expect((await app.inject({ method: 'GET', url: '/api/me', headers: { cookie: c } })).json().alertsSetupRequired).toBe(true);
-    const ch = (await app.inject({ method: 'POST', url: '/api/alert-channels', headers: { cookie: c }, payload: { kind: 'telegram', config: tgCfg() } })).json();
-    expect((await app.inject({ method: 'GET', url: '/api/me', headers: { cookie: c } })).json().alertsSetupRequired).toBe(true);
-    await app.inject({ method: 'POST', url: `/api/alert-channels/${ch.id}/test`, headers: { cookie: c } });
-    expect((await app.inject({ method: 'GET', url: '/api/me', headers: { cookie: c } })).json().alertsSetupRequired).toBe(false);
+    const headers = { cookie: `smsession=${r.cookies.find((x) => x.name === 'smsession')!.value}` };
+    const me = async () => (await app.inject({ url: '/api/me', headers })).json();
+    const summary = async () => (await app.inject({ url: '/api/alerts/summary', headers })).json().status;
+    expect(await me()).toMatchObject({ alertsSetupRequired: true, alertsChannelMissing: true });
+    expect((await app.inject({ method: 'POST', url: '/api/setup/skip-alerts', headers })).statusCode).toBe(200);
+    headers.cookie = await login(app, 'first@demo.test', 'password123456');
+    expect(await me()).toMatchObject({ alertsSetupRequired: false, alertsChannelMissing: true });
+    expect(await summary()).toMatchObject({ hasChannel: false });
+    const ch = (await app.inject({ method: 'POST', url: '/api/alert-channels', headers, payload: { kind: 'telegram', config: tgCfg() } })).json();
+    const test = async () => (await app.inject({ method: 'POST', url: `/api/alert-channels/${ch.id}/test`, headers })).json();
+    failPaths.add('/tg/');
+    expect(await test()).toMatchObject({ ok: false });
+    expect(await summary()).toMatchObject({ hasChannel: false });
+    failPaths.clear();
+    expect(await test()).toMatchObject({ ok: true });
+    expect(await me()).toMatchObject({ alertsSetupRequired: false, alertsChannelMissing: false });
+    expect(await summary()).toMatchObject({ hasChannel: true });
   });
 });
 

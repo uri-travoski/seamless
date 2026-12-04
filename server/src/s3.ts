@@ -38,7 +38,9 @@ export function makeStore(cfg: S3Config): Store {
     async ensure() {
       try {
         await client.send(new HeadBucketCommand({ Bucket: cfg.bucket }));
-      } catch {
+      } catch (error) {
+        const status = (error as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
+        if (status !== 404) throw error;
         await client.send(new CreateBucketCommand({ Bucket: cfg.bucket }));
       }
     },

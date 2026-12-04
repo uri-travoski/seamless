@@ -5,12 +5,32 @@ import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { config } from '../config.ts';
 import { importGmailTakeout, type TakeoutProgress } from '../import/gmailTakeout.ts';
+import { TakeoutStorageError } from '../mail/ingest.ts';
 import { broadcast } from '../ws.ts';
 import { uid } from './util.ts';
 
 interface ImportStatus extends TakeoutProgress {
   status: 'uploading' | 'importing' | 'done' | 'failed';
   error?: string;
+}
+
+function importErrorMessage(error: unknown): string {
+  if (!(error instanceof TakeoutStorageError)) {
+    return error instanceof Error ? error.message : 'Gmail import failed.';
+  }
+  const provider = error.cause as { name?: string; message?: string; $metadata?: { httpStatusCode?: number } } | undefined;
+  const code = provider?.$metadata?.httpStatusCode;
+  const detail = [provider?.name, provider?.message].join(' ');
+  if (/invalidaccesskeyid|malformed access key id|signaturedoesnotmatch|expiredtoken/i.test(detail) || code === 401) {
+    return 'The mail storage provider rejected the credentials. Check the mail bucket access key ID and secret key. For Backblaze B2, use the keyID and applicationKey from the same App Key.';
+  }
+  if (code === 403 || /accessdenied/i.test(detail)) {
+    return 'The mail storage key cannot write to the configured bucket. Check the mail bucket and grant the key write access.';
+  }
+  if (code === 404 || /nosuchbucket/i.test(detail)) {
+    return 'The mail storage bucket could not be found. Check the bucket name, endpoint, and region.';
+  }
+  return 'Could not save the original email to mail storage. Check the connection and write access in Settings → Storage.';
 }
 
 export function register(app: FastifyInstance): void {
@@ -58,9 +78,9 @@ export function register(app: FastifyInstance): void {
           await importGmailTakeout(userId, name, email, file, extension === '.zip', job);
           job.status = 'done';
         } catch (error) {
-          req.log.error({ err: error }, 'Gmail Takeout import failed');
           job.status = 'failed';
-          job.error = error instanceof Error ? error.message : 'Gmail import failed.';
+          job.error = importErrorMessage(error);
+          console.error('Gmail Takeout import failed', { saved: job.imported, skipped: job.duplicates, reason: job.error });
         } finally {
           broadcast({ type: 'stateChange' }, userId);
           await rm(directory, { recursive: true, force: true });

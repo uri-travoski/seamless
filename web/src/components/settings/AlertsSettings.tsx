@@ -180,7 +180,7 @@ export function useChannels() {
   return { data, load };
 }
 
-/** First-run alerts setup for administrators. Viewers can skip it. */
+/** First-run alerts setup for administrators. */
 export function AlertsSetup() {
   const { data, load } = useChannels();
   const refresh = useSession((s) => s.init);
@@ -191,7 +191,10 @@ export function AlertsSetup() {
   const logout = useSession((s) => s.logout);
 
   const skipAlerts = async () => {
-    if (!window.confirm('Skip alerts setup for this archive viewer? You can set up alerts later in Settings → Alerts.')) return;
+    const message = viewing
+      ? 'Skip alerts setup for this archive viewer? You can set up alerts later in Settings → Alerts.'
+      : 'Skip alerts setup for now? A banner will remind you to set up a channel in Settings → Alerts.';
+    if (!window.confirm(message)) return;
     setSkipping(true);
     setSkipError('');
     try {
@@ -215,7 +218,7 @@ export function AlertsSetup() {
         ) : (
           <>
             <p>Seamless runs your mail. If a mailbox stops working you need to hear about it <strong>fast</strong>, and not only by email (the email may be exactly what is broken).</p>
-            <p><strong>Set up at least one way to be told</strong> — a text message, a Telegram message, or an email to another address — and send a test. This step cannot be skipped until a test has worked. You can add more later in Settings → Alerts.</p>
+            <p>Add an alert channel and send a test, or skip setup for now. A red banner stays above your mail until a channel passes its test.</p>
           </>
         )}
         {data.items.filter((c) => c.mine).map((c) => <div key={c.id} className={`alert-chan ${c.verifiedAt ? 'ok' : ''}`}><strong>{c.name}</strong> — {c.verifiedAt ? 'test passed ✓' : <span>not tested yet{c.lastError ? `: ${c.lastError}` : ''}</span>}</div>)}
@@ -229,7 +232,9 @@ export function AlertsSetup() {
         )}
         {skipError && <div className="alert-error" role="alert">{skipError}</div>}
         <div className="field-row">
-          {viewing && !done && <button className="btn" disabled={skipping} onClick={() => void skipAlerts()}>This is an archive viewer, I do not need alerts</button>}
+          {!done && <button className="btn" disabled={skipping} onClick={() => void skipAlerts()}>
+            {viewing ? 'This is an archive viewer, I do not need alerts' : 'Skip for now'}
+          </button>}
           <button className="link-btn" onClick={() => void logout()}>Sign out</button>
         </div>
       </div>

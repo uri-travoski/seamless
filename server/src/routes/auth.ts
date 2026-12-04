@@ -17,7 +17,7 @@ import { audit } from '../audit/log.ts';
 /** Minimum length for new passwords. (The plan asks for 12; kept at 8 so existing logins and
  *  the owner's standard password still work — see PASSWORD_MIN in the tier notes.) */
 export const PASSWORD_MIN = 8;
-const VIEWER_ALERTS_SKIPPED = 'viewer_alerts_skipped';
+const ALERTS_SKIPPED = { live: 'live_alerts_skipped', viewing: 'viewer_alerts_skipped' };
 
 /** Count an attempt against both the IP and the email; true if either is over the limit. */
 function throttled(req: FastifyRequest, email: string): boolean {
@@ -49,7 +49,7 @@ export function register(app: FastifyInstance): void {
       // admin switched on "require 2FA" and this user has none yet: the UI forces enrolment
       mustChangePassword: !!user?.must_change_password,
       alertsSetupRequired: user?.role === 'admin' && !hasChannel && (await getSetting('alerts_wizard')) === '1'
-        && (mode.mode !== 'viewing' || (await getSetting(VIEWER_ALERTS_SKIPPED)) !== '1'),
+        && (await getSetting(ALERTS_SKIPPED[mode.mode])) !== '1',
       alertsChannelMissing: !hasChannel,
       mfaEnrollRequired: (await mfaRequiredForAll()) && !(await hasMfa(su.userId)),
     };
@@ -57,8 +57,7 @@ export function register(app: FastifyInstance): void {
 
   app.post('/api/setup/skip-alerts', async (req, reply) => {
     if (!isAdmin(req)) return reply.code(403).send({ error: 'Administrator access required.' });
-    if (currentMode() !== 'viewing') return reply.code(409).send({ error: 'Alerts setup can only be skipped in Viewing mode.' });
-    await setSetting(VIEWER_ALERTS_SKIPPED, '1');
+    await setSetting(ALERTS_SKIPPED[currentMode()], '1');
     return { ok: true };
   });
 
@@ -71,7 +70,7 @@ export function register(app: FastifyInstance): void {
     const userId = await insertId(
       'INSERT INTO users(email, name, password_hash, role, created_at) VALUES (?,?,?,?,?)',
       [email.toLowerCase(), name ?? '', hashPassword(password), 'admin', Date.now()]);
-    // first-run: live mode requires a verified channel. Viewing mode can opt out during setup.
+    // Prompt at first sign-in so the administrator can set up or skip alerts.
     await setSetting('alerts_wizard', '1');
     await makeSession(req, reply, userId);
     return { ok: true };

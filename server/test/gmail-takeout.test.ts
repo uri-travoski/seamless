@@ -13,6 +13,7 @@ import { sweepRetention } from '../src/classify/retention.ts';
 import { setUserSetting } from '../src/classify/settings.ts';
 import { setStoredMode } from '../src/mode.ts';
 import { dumpDatabase, replayDump } from '../src/backup/engine.ts';
+import * as s3 from '../src/s3.ts';
 
 const endpoint = '/api/accounts/gmail-takeout';
 const name = 'OCRU-Gmail 2026 Backup';
@@ -186,6 +187,25 @@ it('reports invalid files and keeps jobs private', async () => {
   const otherCookie = await login(app, 'another@local');
   expect((await app.inject({ url: endpoint, headers: { cookie: otherCookie } })).json()).toBeNull();
   expect((await app.inject({ url: '/api/accounts', headers: { cookie: otherCookie } })).json()).toEqual([]);
+});
+
+it.each(['live', 'viewing'] as const)('reports rejected B2 mail credentials and safely retries in %s mode', async (mode) => {
+  await setStoredMode(mode);
+  const write = vi.spyOn(s3, 'putBlob').mockRejectedValueOnce(new Error('Malformed Access Key Id'));
+  try {
+    const mbox = message('retry', 'Inbox');
+    const failed = await upload('retry.mbox', mbox);
+    expect(failed).toMatchObject({
+      status: 'failed', imported: 0, error: expect.stringContaining('keyID and applicationKey'),
+    });
+    expect(await upload('retry.mbox', mbox)).toMatchObject({
+      status: 'done', imported: 1, duplicates: 0, accountId: failed.accountId,
+    });
+    expect(await one('SELECT COUNT(*) AS n FROM messages')).toEqual({ n: 1 });
+  } finally {
+    write.mockRestore();
+    await setStoredMode('live');
+  }
 });
 
 it('rejects a corrupt ZIP entry before importing any messages from it', async () => {

@@ -74,6 +74,12 @@ export interface IngestResult {
   isInboxLive: boolean;
 }
 
+export class TakeoutStorageError extends Error {
+  constructor(cause: unknown) {
+    super('Could not write the original email to mail storage.', { cause });
+  }
+}
+
 export async function ingestMessage(args: IngestArgs): Promise<IngestResult | null> {
   await waitIfPaused();   // a storage migration is flipping buckets (≤ 30 s)
   const exists = await one('SELECT id FROM messages WHERE mailbox_id = ? AND uid = ?', [args.mailboxId, args.uid]);
@@ -86,7 +92,12 @@ export async function ingestMessage(args: IngestArgs): Promise<IngestResult | nu
 
   const hash = sha256(args.raw);
   const s3Key = `msg/${args.accountId}/${hash}.eml`;
-  await putBlob(s3Key, args.raw);
+  try {
+    await putBlob(s3Key, args.raw);
+  } catch (error) {
+    if (args.gmailTakeout) throw new TakeoutStorageError(error);
+    throw error;
+  }
 
   const parsed = await simpleParser(args.raw);
   const from = addressList(parsed.from)[0] ?? { name: '', email: '' };

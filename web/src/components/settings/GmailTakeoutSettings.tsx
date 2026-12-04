@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { api, uploadGmailTakeout } from '../../api/client.ts';
+import { ApiError, api, uploadGmailTakeout } from '../../api/client.ts';
 
 interface ImportStatus {
   status: 'uploading' | 'importing' | 'done' | 'failed';
@@ -48,7 +48,9 @@ export default function GmailTakeoutSettings({ onImported }: { onImported: () =>
     try {
       setJob(await uploadGmailTakeout<ImportStatus>(name, email, file));
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Upload failed.');
+      setError(e instanceof ApiError && e.status === 413
+        ? 'The upload exceeded the server or proxy limit. Choose a smaller Takeout ZIP or MBOX file.'
+        : e instanceof Error ? e.message : 'Upload failed.');
     } finally {
       setUploading(false);
     }
@@ -76,9 +78,9 @@ export default function GmailTakeoutSettings({ onImported }: { onImported: () =>
         {uploading || job?.status === 'uploading' ? 'Uploading. Keep this tab open until the upload finishes.'
           : job?.status === 'importing' ? `Importing… ${job.imported} saved, ${job.duplicates} already present.`
           : job?.status === 'done' ? `Import complete. ${job.imported} saved, ${job.duplicates} already present.`
-          : job?.status === 'failed' ? `Import interrupted after ${job.imported} saved. Upload the same file again to retry.` : ''}
+          : job?.status === 'failed' ? `Import stopped after saving ${job.imported} messages. After fixing the issue, retry the same file, mailbox name, and Gmail address.` : ''}
       </p>
-      {(error || job?.error) && <p role="alert" className="hint">{error || job?.error}</p>}
+      {(error || job?.error) && <p role="alert" className="alert-error">{error || job?.error}</p>}
     </form>
   );
 }

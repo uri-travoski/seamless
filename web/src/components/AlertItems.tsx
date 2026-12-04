@@ -42,7 +42,7 @@ export function AlertPill() {
   );
 }
 
-/** Existing installs: red until at least one outside channel has passed its test. */
+/** Live mode shows this banner until an alert channel has passed its test. */
 export function NoChannelBanner() {
   const has = useAlerts((s) => s.status.hasChannel);
   const viewing = useSession((s) => s.mode === 'viewing');

@@ -6,15 +6,13 @@ Seamless watches for this and sends a **critical alert** — to your phone, Tele
 
 Open **Settings > Alerts** (under *Security*). Search for "alert", "sms", "twilio" or "telegram" in Settings search to find it.
 
-## You must set up at least one channel
+## Set up an alert channel
 
-When a new installation is set up, the wizard has a step called **Alerts** after you create the administrator account. It cannot be
-skipped until you have added one channel **and its test message arrived**. You can add more later.
+After creating the administrator account, add a channel in the **Alerts** step or choose **Skip for now**. You can add channels later in **Settings → Alerts**.
 
 Why it matters: if the only way you hear about a broken mailbox is an email, the broken mailbox may be the thing that stops the email.
 
-On an existing installation, a red banner reads "No alert channel set up — you will not be told if a mailbox stops working" until a
-channel passes its test. The same banner is shown on the **Health** page.
+In Live mode, a red banner above your mail offers **Set up alerts** until a channel passes its test.
 
 A channel counts as **set up** only after you press **Send test** (or **Save and send test**) and the message was accepted. If you change
 its settings, it has to be tested again.
