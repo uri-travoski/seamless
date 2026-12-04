@@ -9,8 +9,12 @@ server/dist
 # secrets and local state — never ship these
 .env
 .env.*
+credentials.md*
 .git
 .gitignore
+.worktrees
+google-import
+Planning
 server/data
 data
 

@@ -1,54 +1,78 @@
-# Production stack: the published image + its database.
-#
-#   docker compose -f stack/docker-compose.yml pull      # get the latest published image
-#   docker compose -f stack/docker-compose.yml up -d
-#
-# Runs the image from GitHub Container Registry — `latest` always points at the newest
-# release, so `pull` + `up -d` is the whole upgrade. Pin the tag (e.g. :0.25.2) if you would
-# rather upgrade deliberately.
-#
-# Config comes from ../.env (SEAMLESS_SECRET, DATABASE_URL, S3_* for mail, S3_BACKUP_* for
-# backups). Mail blobs and database backups live in object storage, so the only state on
-# this box is the Postgres volume below — and that is exactly what Settings > Backup backs up.
-
 name: seamless
 
 services:
   postgres:
     image: pgvector/pgvector:pg17
     restart: unless-stopped
-    ports:
-      - "5460:5432"
     environment:
       POSTGRES_USER: seamless
-      POSTGRES_PASSWORD: seamless
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.seamless}
       POSTGRES_DB: seamless
     volumes:
-      - seamless-pg:/var/lib/postgresql/data
+      - pg-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U seamless"]
+      test: ["CMD", "pg_isready", "-U", "seamless", "-d", "seamless"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  minio:
+    profiles: [local-storage]
+    image: docker.io/bitnamilegacy/minio@sha256:451fe6858cb770cc9d0e77ba811ce287420f781c7c1b806a386f6896471a349c
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:?Set S3_ACCESS_KEY in .env.seamless}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:?Set S3_SECRET_KEY in .env.seamless}
+    volumes:
+      - object-data:/bitnami/minio/data
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:9000/minio/health/ready"]
       interval: 5s
       timeout: 3s
       retries: 10
 
   app:
-    image: ghcr.io/uri-travoski/seamless:latest
-    pull_policy: always
+    image: ${SEAMLESS_IMAGE:-ghcr.io/uri-travoski/seamless:2.10.4}
     restart: unless-stopped
-    # Host networking on purpose: the IMAP/SMTP facades serve real mail clients on the LAN,
-    # and accounts stored as "localhost" (a mail server on this machine) must stay reachable.
-    # It also means DATABASE_URL=...@localhost:5460 in .env works unchanged.
-    # Ports served: 4900 (web + API), 1143 (IMAP facade), 1587 (SMTP submission).
-    network_mode: host
-    env_file:
-      - ../.env
+    env_file: ../.env.seamless
+    environment:
+      SEAMLESS_MODE: live
+      SEAMLESS_BIND_HOST: 0.0.0.0
+      PORT: "4900"
+      DATA_DIR: /app/data
+      DATABASE_URL: postgres://seamless:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.seamless}@postgres:5432/seamless
+      S3_ENDPOINT: ${S3_ENDPOINT:-http://minio:9000}
+      S3_BUCKET: ${S3_BUCKET:-seamless}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?Set S3_ACCESS_KEY in .env.seamless}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?Set S3_SECRET_KEY in .env.seamless}
+    ports:
+      - "${SEAMLESS_HOST_BIND:-127.0.0.1}:${SEAMLESS_WEB_PORT:-4900}:4900"
+      - "${SEAMLESS_HOST_BIND:-127.0.0.1}:1143:1143"
+      - "${SEAMLESS_HOST_BIND:-127.0.0.1}:1587:1587"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
-      # scratch only (upload staging) — nothing here is precious; mail is in object storage
-      - ../data:/app/data
+      - app-data:/app/data
     depends_on:
       postgres:
         condition: service_healthy
+      minio:
+        condition: service_healthy
+        required: false
+
+  greenmail:
+    image: greenmail/standalone:2.1.3
+    profiles: [demo]
+    ports:
+      - "127.0.0.1:3026:3025"
+    environment:
+      GREENMAIL_OPTS: >-
+        -Dgreenmail.setup.test.smtp
+        -Dgreenmail.setup.test.imap
+        -Dgreenmail.hostname=0.0.0.0
+        -Dgreenmail.users=alice:alicepw@demo.test,support:supportpw@demo.test,bob:bobpw@demo.test
 
 volumes:
-  # the existing volume, so `up -d` adopts the running database rather than starting an empty one
-  seamless-pg:
+  pg-data:
+  object-data:
+  app-data:

@@ -70,28 +70,25 @@ Messages sync from IMAP → parsed → raw stored in S3, metadata + FTS in Postg
 
 ## Quick start (local demo)
 
-Requires Node 20+ and Docker.
+Requires Docker. Node 20+ is needed for the optional demo seed script.
 
 ```bash
-npm install
-cp .env.example .env         # then set SEAMLESS_SECRET to any long random string
-docker compose -f stack/docker-compose.dev.yml -p seamless up -d   # Postgres + MinIO + GreenMail
-npm run seed                 # seed demo mail into GreenMail
-npm run ai-stub              # optional: local OpenAI-compatible stub on :4909
-
-npm run dev:server           # API + sync on :4900
-npm run dev:web              # Vite dev server on :5900 (proxies to :4900)
+cp stack/seamless.env.example .env.seamless
+# Set SEAMLESS_SECRET, POSTGRES_PASSWORD, and S3_SECRET_KEY in .env.seamless.
+docker compose --env-file .env.seamless -f stack/docker-compose.yml --profile demo up -d
+npm install                  # optional, for the demo seed script
+npm run seed                 # optional, seed demo mail into GreenMail
 ```
 
-Open http://localhost:5900, create the admin account, then add accounts under Settings → Accounts:
+Open http://localhost:4900, create the admin account, then add accounts under Settings → Accounts:
 
 | Field | Value |
 |-------|-------|
-| IMAP host/port | `localhost` / `3144`, TLS off |
-| SMTP host/port | `localhost` / `3026`, TLS off |
+| IMAP host/port | `greenmail` / `3143`, TLS off |
+| SMTP host/port | `greenmail` / `3025`, TLS off |
 | Users | `alice`/`alicepw`, `support`/`supportpw`, `bob`/`bobpw` (all `@demo.test`) |
 
-For AI in the demo, add a provider with base URL `http://localhost:4909/v1` and enable the tasks.
+See [the Compose guide](stack/README.md) for the two stacks, separate PostgreSQL databases, and local or external S3 storage.
 
 ## Production
 

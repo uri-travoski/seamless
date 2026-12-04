@@ -5,6 +5,7 @@ Open **Help & manual** from the top-right menu to read this manual in a new tab.
 
 ## Set up my mail
 - [Getting started](01-getting-started.md)
+- [Docker startup and storage](35-docker-startup-storage.md) — start Seamless or Viewer and choose MinIO, B2, S3, or R2
 - [Sending & receiving mail](25-sending-receiving.md) — what Seamless can and can't do, with a recipe for every kind of account
 - [Accounts & providers](05-accounts-providers.md) — IMAP, Gmail Takeout, Microsoft, POP3, SendGrid, Brevo, SES, Mailgun, Postmark, Cloudflare
 - [MXroute](24-mxroute.md)

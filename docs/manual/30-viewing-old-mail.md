@@ -92,24 +92,17 @@ This keeps old mail away from your everyday app: a second copy of the app that c
 - Its **own database** (for example `seamless_viewer`) and **own bucket** for what it stores. Do not share the live app's.
 - The archives themselves (a bucket you can read, or a downloaded folder or `.zip`).
 
-**(b) Configure it.** Copy `stack/viewer.env.example` to `.env.viewer`. The important lines:
+**(b) Configure it.** Copy `stack/viewer.env.example` to `.env.viewer`. Fill in `SEAMLESS_SECRET`, `POSTGRES_PASSWORD`, and `S3_SECRET_KEY` with separate random values. Set `PUBLIC_URL` to the address users will open. The Docker stack runs Viewer in Viewing mode with its own PostgreSQL and MinIO.
 
-```
-SEAMLESS_MODE=viewing
-SEAMLESS_SECRET=<a long random string, its own>
-PORT=4902
-PUBLIC_URL=http://localhost:4902
-DATABASE_URL=postgres://seamless:seamless@localhost:5461/seamless_viewer
-S3_BUCKET=seamless-viewer
-FACADE_IMAP_PORT=1144
-FACADE_SMTP_PORT=1588
+```bash
+docker compose --env-file .env.viewer -f stack/docker-compose.viewer.yml up -d
 ```
 
-If you use Docker, `stack/docker-compose.viewer.yml` starts the app and its own Postgres from that file: `docker compose -f stack/docker-compose.viewer.yml up -d`.
+For B2, S3, or R2 storage, see [Docker startup and storage](35-docker-startup-storage.md).
 
 For one Compose project on the same host, define separate live and viewer app services and give each its own database, storage bucket, secret and data directory. Route the viewer through a separate hostname such as `seamless-viewer.example.com`. A link or redirect from `seamless.example.com/viewer` can make it easy to find. Serving both apps from paths on the same hostname would share browser storage and would require changes to asset, API, WebSocket, service-worker, and cookie paths.
 
-**(c) First login.** Open `http://localhost:4902`. It is a brand-new app, so it asks you to create the first administrator. Choose any email and password (they do not have to match your live app). You will see the Viewing mode bar straight away.
+**(c) First login.** Open `http://127.0.0.1:4902`. A new Viewer asks you to create its first administrator. Choose any email and password. You will see the Viewing mode bar straight away.
 
 **(d) Bring the archives in.** **Settings → Archives → Attach a bucket**, fill in the bucket that holds your archives (a read-only key is enough), **Test and attach**, tick the archives and press **Import**. Or upload a Seamless archive `.zip`. For a Google Takeout ZIP or MBOX file, use **Settings → Accounts → Import Gmail Takeout**. Use the import steps above for each format.
 
