@@ -20,6 +20,7 @@ export default function AppMenu() {
   const hasShared = (overview?.shared?.length ?? 0) > 0 || ownedShared.length > 0;
   const ref = useRef<HTMLDivElement>(null);
   const mode = useSession((x) => x.settings.mode);
+  const serverVersion = useSession((x) => x.serverVersion);
   const saveSettings = useSession((x) => x.saveSettings);
   const go = (fn: () => void) => () => { setOpen(false); fn(); };
 
@@ -97,6 +98,7 @@ export default function AppMenu() {
           <button className="side-item" role="menuitem" onClick={go(() => void useSession.getState().logout())}>
             <LogoutIcon size={17} /><span className="name">Log out</span>
           </button>
+          {serverVersion && <div className="app-menu-version" role="presentation">Version {serverVersion}</div>}
         </div>
       )}
     </div>

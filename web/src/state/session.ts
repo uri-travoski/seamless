@@ -71,6 +71,7 @@ const SYSTEM_STACK = 'var(--font-sans)';
 interface SessionState {
   status: 'loading' | 'setup' | 'login' | 'ready';
   user: ApiUser | null;
+  serverVersion: string | null;
   settings: ClientSettings;
   init: () => Promise<void>;
   /** Resolves to an MFA token when a second factor is required (no session yet). */
@@ -128,16 +129,22 @@ export function cachedAppName(): string {
 export const useSession = create<SessionState>((set, get) => ({
   status: 'loading',
   user: null,
+  serverVersion: null,
   settings: DEFAULTS,
 
   init: async () => {
     try {
-      const me = await api.get<{ needsSetup: boolean; loggedIn: boolean; user?: ApiUser | null; settings: Partial<ClientSettings>; mfaEnrollRequired?: boolean; mustChangePassword?: boolean; alertsSetupRequired?: boolean; mode?: 'live' | 'viewing'; modeLocked?: boolean }>('/api/me');
+      const me = await api.get<{
+        needsSetup: boolean; loggedIn: boolean; user?: ApiUser | null; settings: Partial<ClientSettings>;
+        mfaEnrollRequired?: boolean; mustChangePassword?: boolean; alertsSetupRequired?: boolean;
+        mode?: 'live' | 'viewing'; modeLocked?: boolean; server?: { version?: string };
+      }>('/api/me');
       const settings = { ...DEFAULTS, ...me.settings };
       applyAppearance(settings);
       set({
         status: me.needsSetup ? 'setup' : me.loggedIn ? 'ready' : 'login',
         user: me.user ?? null,
+        serverVersion: me.server?.version ?? null,
         settings,
         mfaEnrollRequired: !!me.mfaEnrollRequired,
         mustChangePassword: !!me.mustChangePassword,
@@ -146,7 +153,7 @@ export const useSession = create<SessionState>((set, get) => ({
         modeLocked: !!me.modeLocked,
       });
     } catch {
-      set({ status: 'login' });
+      set({ status: 'login', serverVersion: null });
     }
   },
 

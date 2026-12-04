@@ -119,7 +119,11 @@ function useRouteSync(ready: boolean): void {
       }
       const scope = slugToScope(route.scope, overview);
       if (!scope) { navigate({ ...route, scope: 'unified' }, { replace: true }); return; }
-      if (route.folder !== 'templates') useMail.getState().show(scope, folderView(route));
+      if (route.folder !== 'templates') useMail.getState().show(scope, {
+        ...folderView(route),
+        search: route.folder === 'search' ? undefined : route.q,
+        quick: route.quick,
+      });
       else if (scope !== useMail.getState().scope) useMail.getState().show(scope, useMail.getState().view);
       if (scope !== useSession.getState().settings.lastScope) useSession.getState().saveSettings({ lastScope: scope });
     } else if (route.page === 'message') {

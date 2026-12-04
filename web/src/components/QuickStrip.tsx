@@ -1,13 +1,13 @@
 /** One scrolling row above the message list: quick filters (All / Unread / Attachments), smart views, then Leads. */
 import { useEffect, useState } from 'react';
-import { useMail, scopeToSlug } from '../state/mail.ts';
+import { useMail, scopeToSlug, type View } from '../state/mail.ts';
 import { useViews } from '../state/views.ts';
 import { useRouter, navigate } from '../router.ts';
 import { api } from '../api/client.ts';
 import { ViewGlyph } from './viewIcons.tsx';
 import { PencilSimple, UserPlus } from '@phosphor-icons/react';
 
-export default function QuickStrip({ view, unread }: { view: { quick?: any }; unread: number }) {
+export default function QuickStrip({ view, unread }: { view: View; unread: number }) {
   const route = useRouter((s) => s.route);
   const overview = useMail((s) => s.overview);
   const views = useViews((s) => s.views);
@@ -25,7 +25,7 @@ export default function QuickStrip({ view, unread }: { view: { quick?: any }; un
     <div className="quick-strip" role="group" aria-label="Quick filters and smart views">
       {([[undefined, 'All'], ['unread', 'Unread'], ['attach', 'Attachments']] as const).map(([q, name]) => (
         <button key={name} className={`quick-pill ${view.quick === q ? 'on' : ''}`}
-          onClick={() => useMail.getState().setView({ ...(view as any), quick: q })}>{name}{q === 'unread' && unread > 0 ? ` (${unread})` : ''}</button>
+          onClick={() => { if (route.page === 'mail') navigate({ ...route, quick: q }); }}>{name}{q === 'unread' && unread > 0 ? ` (${unread})` : ''}</button>
       ))}
       {pinned.length > 0 && <span className="strip-sep" aria-hidden="true" />}
       {pinned.map((v) => (

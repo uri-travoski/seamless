@@ -22,7 +22,9 @@ export default function AppHeader({ onMenu, connected }: { onMenu: () => void; c
   const appName = useSession((s) => s.settings.appName) || 'Seamless';
   const online = useMail((s) => s.online);
   const route = useRouter((s) => s.route);
-  const [search, setSearch] = useState(route.page === 'mail' && route.folder === 'search' ? route.q ?? '' : '');
+  const routeSearch = route.page === 'mail' ? route.q ?? '' : '';
+  const [search, setSearch] = useState(routeSearch);
+  useEffect(() => setSearch(routeSearch), [routeSearch, route]);
 
   // the dot: green = all well; amber = offline, or a mailbox is struggling; red = a mailbox has stopped working.
   // Mailboxes set to "ignore" (Settings → Health or the mailbox's own settings) don't count.
@@ -37,14 +39,16 @@ export default function AppHeader({ onMenu, connected }: { onMenu: () => void; c
   const live = connected && online;
 
   const slug = () => scopeToSlug(useMail.getState().scope, useMail.getState().overview);
-  const runSearch = () => {
-    const q = search.trim();
-    if (q) navigate({ page: 'mail', scope: slug(), folder: 'search', q });
+  const runSearch = (q: string) => {
+    if (route.page === 'mail' && route.folder !== 'templates') navigate({ ...route, scope: slug(), q });
+    else navigate({ page: 'mail', scope: slug(), folder: 'search', q });
   };
   const [advOpen, setAdvOpen] = useState(false);
   const clear = () => {
     setSearch('');
-    if (route.page === 'mail' && route.folder === 'search') navigate({ page: 'mail', scope: slug(), folder: 'inbox' });
+    if (route.page === 'mail' && route.q) {
+      navigate({ ...route, folder: route.folder === 'search' ? 'inbox' : route.folder, q: undefined });
+    }
   };
 
   return (
@@ -63,7 +67,7 @@ export default function AppHeader({ onMenu, connected }: { onMenu: () => void; c
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') runSearch();
+            if (e.key === 'Enter') { if (search.trim()) runSearch(search.trim()); else clear(); }
             if (e.key === 'Escape') { clear(); (e.target as HTMLInputElement).blur(); }
           }}
         />
@@ -75,7 +79,7 @@ export default function AppHeader({ onMenu, connected }: { onMenu: () => void; c
           <>
             <div className="adv-scrim" onMouseDown={() => setAdvOpen(false)} />
             <AdvancedSearch initial={search.trim()} onClose={() => setAdvOpen(false)}
-              onSearch={(q) => { setSearch(q); setAdvOpen(false); navigate({ page: 'mail', scope: slug(), folder: 'search', q }); }} />
+              onSearch={(q) => { setSearch(q); setAdvOpen(false); runSearch(q); }} />
           </>
         )}
       </div>

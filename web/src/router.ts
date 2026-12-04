@@ -16,8 +16,10 @@
  */
 import { create } from 'zustand';
 
+export type QuickFilter = 'unread' | 'attach';
+
 export type Route =
-  | { page: 'mail'; scope: string; folder: string; arg?: string; q?: string }
+  | { page: 'mail'; scope: string; folder: string; arg?: string; q?: string; quick?: QuickFilter }
   | { page: 'message'; emailId: string }
   | { page: 'opens'; emailId: string }
   | { page: 'notifications'; params: Record<string, string> }
@@ -38,9 +40,9 @@ export function parsePath(pathname: string, search: string): Route {
   if (parts[0] === 'mail') {
     const scope = parts[1] || 'unified';
     const folder = parts[2] || 'inbox';
-    if (folder === 'label' || folder === 'folder') return { page: 'mail', scope, folder, arg: parts[3] };
-    if (folder === 'search') return { page: 'mail', scope, folder, q: qs.q ?? '' };
-    return { page: 'mail', scope, folder };
+    const arg = folder === 'label' || folder === 'folder' ? parts[3] : undefined;
+    const quick = qs.quick === 'unread' || qs.quick === 'attach' ? qs.quick : undefined;
+    return { page: 'mail', scope, folder, arg, q: qs.q, quick };
   }
   return { page: 'mail', scope: '', folder: 'inbox' };      // "" = use the remembered scope
 }
@@ -61,9 +63,11 @@ export function routePath(r: Route): string {
     case 'opens': return `/mail/msg/${r.emailId}/opens`;
     case 'mail': {
       const base = `/mail/${encodeURIComponent(r.scope || 'unified')}/${r.folder}`;
-      if (r.folder === 'label' || r.folder === 'folder') return `${base}/${r.arg ?? ''}`;
-      if (r.folder === 'search') return `${base}?q=${encodeURIComponent(r.q ?? '')}`;
-      return base;
+      const path = r.folder === 'label' || r.folder === 'folder' ? `${base}/${encodeURIComponent(r.arg ?? '')}` : base;
+      const params = new URLSearchParams();
+      if (r.q) params.set('q', r.q);
+      if (r.quick) params.set('quick', r.quick);
+      return params.size ? `${path}?${params}` : path;
     }
   }
 }

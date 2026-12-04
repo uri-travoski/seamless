@@ -287,6 +287,7 @@ export async function queryEmails(userId: number, req: EmailQueryRequest): Promi
   }
   if (f.hasKeyword === '$seen') where.push('m.unread = false');
   if (f.notKeyword === '$seen') where.push('m.unread = true');
+  if (f.hasAttachment) where.push('m.has_attachments = true');
   if (f.hasKeyword === '$flagged') where.push('m.flagged = true');
   if (f.messageId) { where.push('m.id = ?'); params.push(f.messageId); }
   if (f.needsReview) where.push("m.classify_state = 'needs_review'");
@@ -383,7 +384,7 @@ export async function queryEmails(userId: number, req: EmailQueryRequest): Promi
     if (p.before !== null) { where.push('m.date < ?'); params.push(p.before); }
     if (p.after !== null) { where.push('m.date >= ?'); params.push(p.after); }
     // Keep Gmail's Starred membership even for a message that is also in Bin or Spam.
-    if (!p.inRole && !f.inMailbox) {
+    if (!p.inRole && !f.inMailbox && !f.label && !f.needsReview && !f.waiting && !f.readLater && !f.snoozed) {
       const excluded = `NOT (${MESSAGE_ROLES} && ARRAY['trash', 'junk'])`;
       where.push(p.starred ? `(${excluded} OR m.gmail_takeout_key IS NOT NULL)` : excluded);
     }

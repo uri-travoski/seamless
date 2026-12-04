@@ -250,6 +250,7 @@ export interface EmailQueryFilter {
   accountId?: number;
   hasKeyword?: string;
   notKeyword?: string;
+  hasAttachment?: boolean;
   needsReview?: boolean;     // the review lane: low-confidence / ai-routed mail
   messageId?: number;        // T4 F-34: restrict to one message row (notify-on-match test)
 }
