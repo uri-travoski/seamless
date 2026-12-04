@@ -1,3 +1,4 @@
+import { provisionTestBucket } from './minio.ts';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { resetDb, makeUser, makeAccount, makeMailbox, rawEmail, ingest, blobStore } from './helpers.ts';
 
@@ -8,7 +9,7 @@ const m = await import('../src/storage/migrate.ts');
 const s3 = await import('../src/s3.ts');
 const real = await vi.importActual<typeof import('../src/s3.ts')>('../src/s3.ts');
 
-const base = { endpoint: 'http://localhost:9100', region: 'us-east-1', accessKey: 'seamless', secretKey: 'seamless-secret', forcePathStyle: true };
+const base = { endpoint: process.env.TEST_MINIO_ENDPOINT ?? 'http://localhost:9100', region: 'us-east-1', accessKey: process.env.TEST_MINIO_ACCESS_KEY ?? 'seamless', secretKey: process.env.TEST_MINIO_SECRET_KEY ?? 'seamless-secret', forcePathStyle: true };
 const A = real.makeStore({ ...base, bucket: 'seamless-test-mig-a' });
 const B = real.makeStore({ ...base, bucket: 'seamless-test-mig-b' });
 const N = 200;
@@ -40,7 +41,9 @@ async function drive(id: number, deps: any, until: string[] = ['completed', 'fai
 beforeEach(async () => {
   await resetDb(); await run('DELETE FROM storage_migrations'); resetLimiters();
   blobStore.clear();
-  await A.ensure(); await B.ensure(); await emptyBucket(A); await emptyBucket(B);
+  await provisionTestBucket({ ...base, bucket: A.bucket });
+  await provisionTestBucket({ ...base, bucket: B.bucket });
+  await emptyBucket(A); await emptyBucket(B);
   accountId = await makeAccount('t@demo.test');
   mailboxId = await makeMailbox(accountId, 'INBOX', 'inbox');
   targetB = await insertTarget({ role: 'mail', provider: 'minio', ...base, bucket: 'seamless-test-mig-b', accessKey: base.accessKey, secretKey: base.secretKey }, false, null);

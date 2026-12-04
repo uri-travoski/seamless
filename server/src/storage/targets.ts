@@ -2,7 +2,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { q, one, run, insertId } from '../db.ts';
 import { encrypt, decrypt } from '../crypto.ts';
-import { makeStore, type S3Config, type Store } from '../s3.ts';
+import { makeStore, validateS3Endpoint, type S3Config, type Store } from '../s3.ts';
 
 export type Role = 'mail' | 'backup' | 'spool';
 export const ROLES: Role[] = ['mail', 'backup', 'spool'];
@@ -126,13 +126,14 @@ export async function testTarget(cfg: S3Config, opts: TestOpts = {}): Promise<Te
   };
 
   await step('reach', 'Reach the server (DNS + TLS)', async () => {
+    const endpoint = validateS3Endpoint(cfg.endpoint);
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), opts.timeoutMs ?? 8000);
     try {
-      const r = await doFetch(cfg.endpoint, { method: 'HEAD', signal: ctl.signal });
+      const r = await doFetch(endpoint, { method: 'HEAD', signal: ctl.signal });
       return `HTTP ${r.status}`;      // any answer (even 403) proves the endpoint is reachable
     } catch (err: any) {
-      throw new Error(`cannot connect to ${cfg.endpoint}: ${err?.cause?.code ?? err?.message ?? err}`);
+      throw new Error(`cannot connect to ${endpoint}: ${err?.cause?.code ?? err?.message ?? err}`);
     } finally { clearTimeout(timer); }
   });
   await step('auth', 'Sign in and find the bucket', async () => { await store.headBucket(); });

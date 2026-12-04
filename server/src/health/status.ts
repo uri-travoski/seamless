@@ -20,6 +20,7 @@ export async function storageProbe(now = Date.now(), force = false): Promise<Non
   if (probe && !force && now - probe.at < 5 * 60_000) return probe;
   const t0 = Date.now();
   try {
+    await mailStore.headBucket();
     const body = Buffer.from(`probe ${t0}`);
     await mailStore.put('health/probe', body, 'text/plain');
     const back = await mailStore.get('health/probe');

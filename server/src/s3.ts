@@ -1,4 +1,4 @@
-import { S3Client, PutObjectCommand, GetObjectCommand, CreateBucketCommand, HeadBucketCommand, DeleteObjectCommand, ListObjectsV2Command, HeadObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, GetObjectCommand, HeadBucketCommand, DeleteObjectCommand, ListObjectsV2Command, HeadObjectCommand } from '@aws-sdk/client-s3';
 import { config } from './config.ts';
 
 /** The blob operations the app needs. S3/R2 in production; the tests swap in an
@@ -21,51 +21,66 @@ export interface S3Config {
   keyPrefix?: string;
 }
 
-export type Store = BlobStore & { bucket: string; ensure(): Promise<void>; headBucket(): Promise<void> };
+export type Store = BlobStore & { bucket: string; headBucket(): Promise<void> };
+
+export function validateS3Endpoint(value: string): string {
+  const endpoint = value.trim();
+  const scheme = endpoint.match(/^https?:\/\//i)?.[0];
+  const url = URL.canParse(endpoint) ? new URL(endpoint) : null;
+  if (!scheme || endpoint.slice(scheme.length).includes('://') ||
+      !url?.hostname || url.username || url.password || url.search || url.hash) {
+    throw new Error('Invalid S3 endpoint. Enter one complete HTTP or HTTPS URL, for example https://s3.us-west-004.backblazeb2.com.');
+  }
+  return endpoint;
+}
 
 export function makeStore(cfg: S3Config): Store {
-  const client = new S3Client({
-    endpoint: cfg.endpoint,
-    region: cfg.region,
-    forcePathStyle: cfg.forcePathStyle,
-    credentials: { accessKeyId: cfg.accessKey, secretAccessKey: cfg.secretKey },
-  });
+  let client: S3Client | undefined;
+  function getClient(): S3Client {
+    if (client) return client;
+    client = new S3Client({
+      endpoint: validateS3Endpoint(cfg.endpoint),
+      region: cfg.region,
+      forcePathStyle: cfg.forcePathStyle,
+      credentials: { accessKeyId: cfg.accessKey, secretAccessKey: cfg.secretKey },
+    });
+    return client;
+  }
 
   const kp = cfg.keyPrefix ?? '';
   const base: Store = {
     bucket: cfg.bucket,
 
-    async ensure() {
+    async headBucket() {
       try {
-        await client.send(new HeadBucketCommand({ Bucket: cfg.bucket }));
-      } catch (error) {
-        const status = (error as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
-        if (status !== 404) throw error;
-        await client.send(new CreateBucketCommand({ Bucket: cfg.bucket }));
+        await getClient().send(new HeadBucketCommand({ Bucket: cfg.bucket }));
+      } catch (cause) {
+        const error = cause as { $metadata?: { httpStatusCode?: number }; code?: string; message?: string };
+        const status = error?.$metadata?.httpStatusCode;
+        let detail = error?.message ?? String(cause);
+        if (status === 404) detail = 'Bucket not found. Check the existing bucket name, endpoint, and region. Backblaze B2 requires the bucket name.';
+        else if (status === 401 || status === 403) detail = 'Access denied. Check the application key and its permissions for this bucket.';
+        else if (error?.code === 'EAI_AGAIN' || error?.code === 'ENOTFOUND') detail = `DNS lookup failed. Check the S3 endpoint and the container’s DNS settings (${detail}).`;
+        throw new Error(`S3 bucket "${cfg.bucket}": ${detail}`, { cause });
       }
     },
 
-    /** Auth + existence check, without creating anything (unlike `ensure`). */
-    async headBucket() {
-      await client.send(new HeadBucketCommand({ Bucket: cfg.bucket }));
-    },
-
     async put(key, body, contentType = 'message/rfc822') {
-      await client.send(new PutObjectCommand({ Bucket: cfg.bucket, Key: key, Body: body, ContentType: contentType }));
+      await getClient().send(new PutObjectCommand({ Bucket: cfg.bucket, Key: key, Body: body, ContentType: contentType }));
     },
 
     async get(key) {
-      const res = await client.send(new GetObjectCommand({ Bucket: cfg.bucket, Key: key }));
+      const res = await getClient().send(new GetObjectCommand({ Bucket: cfg.bucket, Key: key }));
       return Buffer.from(await res.Body!.transformToByteArray());
     },
 
     async del(key) {
-      await client.send(new DeleteObjectCommand({ Bucket: cfg.bucket, Key: key }));
+      await getClient().send(new DeleteObjectCommand({ Bucket: cfg.bucket, Key: key }));
     },
 
     async head(key) {
       try {
-        const r = await client.send(new HeadObjectCommand({ Bucket: cfg.bucket, Key: key }));
+        const r = await getClient().send(new HeadObjectCommand({ Bucket: cfg.bucket, Key: key }));
         return Number(r.ContentLength ?? 0);
       } catch (err: any) {
         if (err?.$metadata?.httpStatusCode === 404 || err?.name === 'NotFound') return null;
@@ -78,7 +93,7 @@ export function makeStore(cfg: S3Config): Store {
       const keys: string[] = [];
       let token: string | undefined;
       do {
-        const res = await client.send(new ListObjectsV2Command({
+        const res = await getClient().send(new ListObjectsV2Command({
           Bucket: cfg.bucket, Prefix: prefix, ContinuationToken: token,
         }));
         for (const o of res.Contents ?? []) if (o.Key) keys.push(o.Key);
@@ -91,7 +106,7 @@ export function makeStore(cfg: S3Config): Store {
       const out: { key: string; size: number; modified: number }[] = [];
       let token: string | undefined;
       do {
-        const res = await client.send(new ListObjectsV2Command({ Bucket: cfg.bucket, Prefix: prefix, ContinuationToken: token }));
+        const res = await getClient().send(new ListObjectsV2Command({ Bucket: cfg.bucket, Prefix: prefix, ContinuationToken: token }));
         for (const o of res.Contents ?? []) if (o.Key) out.push({ key: o.Key, size: Number(o.Size ?? 0), modified: o.LastModified ? o.LastModified.getTime() : Date.now() });
         token = res.IsTruncated ? res.NextContinuationToken : undefined;
       } while (token);
@@ -140,9 +155,9 @@ export function setMailStore(cfg: S3Config): void {
 
 /** Indirect on purpose: every caller below re-reads `mail`, so repointing the store takes
  *  effect immediately for code that imported these helpers at module load. */
-export const mailStore: BlobStore & { bucket: string; ensure(): Promise<void> } = {
+export const mailStore: BlobStore & { bucket: string; headBucket(): Promise<void> } = {
   get bucket() { return mailCfg.bucket; },
-  ensure: () => mail.ensure(),
+  headBucket: () => mail.headBucket(),
   put: (k, b, ct) => mail.put(k, b, ct),
   get: (k) => mail.get(k),
   list: (p) => mail.list(p),
@@ -161,9 +176,9 @@ export function setBackupStore(cfg: S3Config): void {
   backupSharesMailBucket = computeShared();
 }
 
-export const backupStore: BlobStore & { bucket: string; ensure(): Promise<void> } = {
+export const backupStore: BlobStore & { bucket: string; headBucket(): Promise<void> } = {
   get bucket() { return backupCfg.bucket; },
-  ensure: () => backup.ensure(),
+  headBucket: () => backup.headBucket(),
   put: (k, b, ct) => backup.put(k, b, ct),
   get: (k) => backup.get(k),
   list: (p) => backup.list(p),
@@ -174,9 +189,16 @@ const computeShared = () => backupCfg.bucket === mailCfg.bucket && backupCfg.end
 /** Same bucket + endpoint means one store is doing both jobs (the default). */
 export let backupSharesMailBucket = computeShared();
 
-export async function ensureBucket(): Promise<void> {
-  await mailStore.ensure();
-  if (!backupSharesMailBucket) await backupStore.ensure();
+export async function checkStorageBuckets(): Promise<void> {
+  const checks = [{ role: 'Mail', check: mailStore.headBucket() }];
+  if (!backupSharesMailBucket || backupCfg.accessKey !== mailCfg.accessKey || backupCfg.secretKey !== mailCfg.secretKey ||
+      backupCfg.region !== mailCfg.region || backupCfg.forcePathStyle !== mailCfg.forcePathStyle) {
+    checks.push({ role: 'Backup', check: backupStore.headBucket() });
+  }
+  const results = await Promise.allSettled(checks.map(({ check }) => check));
+  results.forEach((result, i) => {
+    if (result.status === 'rejected') console.error(`${checks[i]!.role} storage unavailable: ${result.reason?.message ?? result.reason}`);
+  });
 }
 
 // mail-blob helpers used across ingest/send/safe-delete

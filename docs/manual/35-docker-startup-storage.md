@@ -28,17 +28,17 @@ If your host has the standalone Compose command, use `docker-compose` in place o
 
 ## Choose where email files are stored
 
-PostgreSQL stores the searchable mail index, labels, flags, and app settings. S3-compatible object storage holds the original email files and their attachments. Each app needs a bucket for its own mail.
+PostgreSQL stores the searchable mail index, labels, flags, and app settings. S3-compatible object storage holds the original email files and their attachments. Create the mail bucket and any separate backup bucket before using them. Both apps use existing buckets. Check **Settings → Health → Mail storage** or the container logs if the connection fails.
 
-**Local MinIO.** The environment examples set `COMPOSE_PROFILES=local-storage`. This starts a separate MinIO service inside each Compose project. PostgreSQL and MinIO are reachable from the app over the project's network.
+**Local MinIO.** The environment examples set `COMPOSE_PROFILES=local-storage`. This starts a separate MinIO service inside each Compose project. PostgreSQL and MinIO are reachable from the app over the project's network. Create the bucket named in `S3_BUCKET` using the MinIO console or the `mc` client.
 
 **Backblaze B2, Amazon S3, or Cloudflare R2.** Clear `COMPOSE_PROFILES` in that instance's environment file to run without MinIO. Set these values to match your provider:
 
 | Setting | Value |
 | --- | --- |
-| `S3_ENDPOINT` | The provider's S3-compatible endpoint |
+| `S3_ENDPOINT` | The provider’s full S3-compatible URL, including `https://` for hosted storage |
 | `S3_REGION` | The bucket's region, or `auto` for R2 |
-| `S3_BUCKET` | A bucket dedicated to this instance |
+| `S3_BUCKET` | The existing bucket name dedicated to this instance |
 | `S3_ACCESS_KEY` and `S3_SECRET_KEY` | The bucket credentials |
 | `S3_FORCE_PATH_STYLE` | `true` or `false` to match the provider |
 

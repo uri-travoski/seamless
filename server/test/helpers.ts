@@ -6,7 +6,8 @@ export const blobStore = new Map<string, Buffer>();
 /** key → last-modified (epoch ms) for blobs the test wants to look old; others count as just written */
 export const blobAges = new Map<string, number>();
 
-vi.mock('../src/s3.ts', () => {
+vi.mock('../src/s3.ts', async (importOriginal) => {
+  const { validateS3Endpoint } = await importOriginal<typeof import('../src/s3.ts')>();
   // defined inside the factory: vi.mock is hoisted above every top-level const
   const put = async (key: string, body: Buffer) => { blobStore.set(key, body); };
   const get = async (key: string) => {
@@ -16,7 +17,7 @@ vi.mock('../src/s3.ts', () => {
   };
   const list = async (prefix: string) => [...blobStore.keys()].filter((k) => k.startsWith(prefix)).sort();
   const del = async (key: string) => { blobStore.delete(key); };
-  const store = { put, get, list, del, bucket: 'seamless', ensure: async () => {}, headBucket: async () => {} };
+  const store = { put, get, list, del, bucket: 'seamless', headBucket: async () => {} };
   // the mail store is repointable in production; the tests only need it to remember what it
   // was pointed at, so a restore can adopt the config the backup brought back
   let cfg = {
@@ -30,9 +31,10 @@ vi.mock('../src/s3.ts', () => {
   const mlist = async (p: string) => (await list(mp() + p)).map((k) => k.slice(mp().length));
   const mdel = (k: string) => del(mp() + k);
   const mlistInfo = async (p: string) => (await mlist(p)).map((k) => ({ key: k, size: blobStore.get(mp() + k)?.length ?? 0, modified: blobAges.get(mp() + k) ?? Date.now() }));
-  const mailStore = { put: mput, get: mget, list: mlist, del: mdel, listInfo: mlistInfo, bucket: 'seamless', ensure: async () => {}, headBucket: async () => {} };
+  const mailStore = { put: mput, get: mget, list: mlist, del: mdel, listInfo: mlistInfo, bucket: 'seamless', headBucket: async () => {} };
   return {
-    ensureBucket: async () => {},
+    checkStorageBuckets: async () => {},
+    validateS3Endpoint,
     putBlob: mput, getBlob: mget, listKeys: mlist, deleteBlob: mdel,
     mailStore, backupStore: store, s3Store: mailStore,
     withKeyPrefix: (inner: any, prefix: string) => ({

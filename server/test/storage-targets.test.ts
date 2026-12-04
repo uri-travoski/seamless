@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { provisionTestBucket } from './minio.ts';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { resetDb, makeUser } from './helpers.ts';
 
@@ -10,7 +12,7 @@ const s3 = await import('../src/s3.ts');
 const real = await vi.importActual<typeof import('../src/s3.ts')>('../src/s3.ts');
 
 const A = 'seamless-test-st-a';
-const good = { endpoint: 'http://localhost:9100', region: 'us-east-1', bucket: A, accessKey: 'seamless', secretKey: 'seamless-secret', forcePathStyle: true };
+const good = { endpoint: process.env.TEST_MINIO_ENDPOINT ?? 'http://localhost:9100', region: 'us-east-1', bucket: A, accessKey: process.env.TEST_MINIO_ACCESS_KEY ?? 'seamless', secretKey: process.env.TEST_MINIO_SECRET_KEY ?? 'seamless-secret', forcePathStyle: true };
 const minio = () => real.makeStore(good);
 const body = (extra: any = {}) => ({ role: 'mail', provider: 'minio', ...good, ...extra });
 
@@ -21,10 +23,36 @@ beforeEach(async () => {
   await resetDb(); await run('DELETE FROM storage_targets'); resetLimiters();
   app = await makeApp();
   cookie = await login(app);
-  await minio().ensure();
+  await provisionTestBucket(good);
 });
 
 describe('testTarget against MinIO', () => {
+  it('reports a missing bucket without provisioning it', async () => {
+    const cfg = { ...good, bucket: `seamless-test-${randomUUID()}` };
+    const store = real.makeStore(cfg);
+    const previousMail = real.mailStoreConfig();
+    const previousBackup = real.backupStoreConfig();
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      real.setMailStore(cfg);
+      real.setBackupStore(cfg);
+      await real.checkStorageBuckets();
+      expect(log).toHaveBeenCalledWith(expect.stringContaining('Bucket not found'));
+      const r = await testTarget(cfg, { store });
+      expect(r.ok).toBe(false);
+      expect(r.steps.find((step) => step.id === 'auth')?.detail).toContain('Bucket not found');
+    } finally {
+      real.setMailStore(previousMail);
+      real.setBackupStore(previousBackup);
+      log.mockRestore();
+    }
+  });
+
+  it('reports a duplicated endpoint scheme before attempting DNS', async () => {
+    const store = real.makeStore({ ...good, endpoint: 'https://https://s3.us-west-004.backblazeb2.com' });
+    await expect(store.headBucket()).rejects.toThrow('Invalid S3 endpoint');
+  });
+
   it('good credentials pass every step', async () => {
     const r = await testTarget(good, { store: minio() });
     expect(r.ok).toBe(true);

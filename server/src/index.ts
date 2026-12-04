@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { config } from './config.ts';
 import { loadMode, currentMode } from './mode.ts';
 import { migrate, currentState, one } from './db.ts';
-import { ensureBucket } from './s3.ts';
+import { checkStorageBuckets } from './s3.ts';
 import { registerRoutes, sessionUser } from './routes/index.ts';
 import { syncManager, type NewMailEvent } from './imap/sync.ts';
 import { addClient, broadcast } from './ws.ts';
@@ -143,9 +143,7 @@ const mailSrc = await initMailStore().catch((err) => {
 await applyActiveTargets({ mail: true, backup: backupEnvSet() || config.s3FromEnv }).catch((err) => console.error('storage targets init failed:', err?.message ?? err));
 console.log(`Mail blobs: bucket "${mailSrc.bucket}" (${mailSrc.source === 'restored' ? 'from restored backup' : mailSrc.source === 'target' ? 'from Settings → Storage' : mailSrc.source})`);
 
-await ensureBucket().catch((err) => {
-  console.error('S3 bucket check failed (blob storage unavailable):', err?.message ?? err);
-});
+await checkStorageBuckets();
 await initPush();
 
 // scheduled send: cancel on delete, refresh clients when one fires
