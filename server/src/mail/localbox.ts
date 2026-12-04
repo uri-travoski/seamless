@@ -20,8 +20,11 @@ export async function isLocalAccount(accountId: number): Promise<boolean> {
 }
 
 /** Create the standard folders for a local account (idempotent). */
-export async function ensureLocalMailboxes(accountId: number): Promise<void> {
-  for (const m of LOCAL_ROLES) {
+export async function ensureLocalMailboxes(accountId: number, includeScheduled = false): Promise<void> {
+  const folders = includeScheduled
+    ? [...LOCAL_ROLES, { role: 'scheduled', name: 'Scheduled', path: 'local:Scheduled' }]
+    : LOCAL_ROLES;
+  for (const m of folders) {
     await run(
       `INSERT INTO mailboxes(account_id, path, delimiter, role, name) VALUES (?,?,'/',?,?) ON CONFLICT (account_id, path) DO NOTHING`,
       [accountId, m.path, m.role, m.name]);

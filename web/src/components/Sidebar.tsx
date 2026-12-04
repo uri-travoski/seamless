@@ -146,7 +146,9 @@ export default function Sidebar({ open, onNavigate, onAddLabel }: { open: boolea
           <LabelColorPicker label={l} dotSize={8.91} stop />
           <button className="label-name-btn" onClick={() => go('label', String(l.id))} title={l.name}>
             <span className="name">{l.name}</span>
-            {(l.unread ?? 0) > 0 && <span className="count muted">{l.unread}</span>}
+            {(l.total ?? 0) > 0 && (
+              <span className="count muted" title={`${l.total} messages · ${l.unread ?? 0} unread`}>{l.total}</span>
+            )}
           </button>
         </div>
         {!collapsed && n.children.map((c) => labelNode(c, depth + 1))}

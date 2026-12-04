@@ -132,7 +132,7 @@ export function register(app: FastifyInstance): void {
           `INSERT INTO labels(user_id, name, color, description, sort, retention_days, auto_mark_read)
            VALUES (?,?,?, '', 0, ?, ?)
            ON CONFLICT (user_id, name) DO UPDATE SET retention_days = excluded.retention_days, auto_mark_read = excluded.auto_mark_read`,
-          [userId, String(b.label.name).trim(), b.color ?? '#2f8ed8', b.retentionDays ?? null, !!b.autoRead]);
+          [userId, String(b.label.name).trim(), b.color ?? null, b.retentionDays ?? null, !!b.autoRead]);
       }
       const vecLit = (v: number[]) => '[' + v.map((x) => Number.isFinite(x) ? x.toFixed(6) : '0').join(',') + ']';
       let embedLit: string | null = null; let dim: number | null = null;

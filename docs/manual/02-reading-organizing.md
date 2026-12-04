@@ -45,7 +45,7 @@ Tick one or more checkboxes and a bulk toolbar appears: mark read/unread, move, 
 
 Opening a message shows the whole **conversation**: older messages are collapsed, click to expand. Each message has its own star, a **Reply** / **Forward** row, and a **Download .eml** button for the raw original.
 
-- **Attachments** appear under the message. JPEG, PNG, GIF, WebP and AVIF images wider or taller than 500 pixels appear as thumbnails, including images embedded in the email. Click a thumbnail to view the full-size image, choose **Download** to save the original, or press **Esc** to close the preview. Other attachment tiles download the file directly.
+- **Attachments** appear in rows under the message. Image attachments have thumbnails, as do embedded JPEG, PNG, GIF, WebP and AVIF images wider or taller than 450 pixels. Click an image thumbnail to view it full size or download the original. PDF tiles show a first-page preview when available. Other files have an icon tile. Click a file tile to download it.
 - **Summarize** (top right) uses AI to condense a long thread into a few bullets.
 - **Why this label?** (next to the sender) shows which tier applied the label and how confident it was.
 
@@ -91,7 +91,7 @@ Archive, Delete, Spam and Move show an **Undo** for 5 seconds (bulk actions too)
 
 The button in the top-right shows where you are — **Unified**, a category (**Work**, **Personal**, **Disposable**, or your own) or a single mailbox — with its unread count. Click it (or press **Ctrl+K**) for the list: categories first, then every mailbox A–Z. Type to filter, use the arrow keys and Enter. Shortcuts: **g u** Unified, **g w** Work, **g p** Personal, **g d** Disposable.
 
-Everything follows the scope: the list, folder counts, label counts, Starred and search. The choice is remembered and is part of the address (`/mail/work/inbox`), so a reload keeps it. Assign mailboxes to categories in **Settings > Accounts > Categories** (drag a mailbox onto a category; one mailbox can be in several).
+Everything follows the scope: the list, folder counts, label counts, Starred and search. In the web sidebar, each label badge shows the total number of messages with that label in the selected scope. Hover over it to see how many are unread. The choice is remembered and is part of the address (`/mail/work/inbox`), so a reload keeps it. Assign mailboxes to categories in **Settings > Accounts > Categories** (drag a mailbox onto a category; one mailbox can be in several).
 
 ## Sidebar
 

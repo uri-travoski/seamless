@@ -3,23 +3,23 @@
  * visibility, retention), merge and bulk delete, sidebar sort, and the sidebar layout.
  */
 import { useEffect, useMemo, useState } from 'react';
-import type { ApiLabel } from '@seamless/shared';
+import { AUTOMATIC_LABEL_COLORS, LABEL_COLORS, type ApiLabel } from '@seamless/shared';
 import { api } from '../../api/client.ts';
 import { useMail } from '../../state/mail.ts';
 import { useSession, DEFAULT_SIDEBAR, SIDEBAR_FOLDERS, normaliseSidebar } from '../../state/session.ts';
 import { FOLDER_TITLE } from '../../router.ts';
 import { toast } from '../../toast.ts';
 import { labelTree } from '../Sidebar.tsx';
-import LabelColorPicker, { LABEL_COLORS, DEFAULT_LABEL_COLOR } from '../LabelColorPicker.tsx';
+import LabelColorPicker from '../LabelColorPicker.tsx';
 import { CaretUpIcon, CaretDownIcon } from '../../icons.tsx';
 
 interface Editing {
-  id?: number; name: string; color: string; description: string; parentId: number | null;
+  id?: number; name: string; color: string | null; description: string; parentId: number | null;
   sidebarVisibility: 'always' | 'unread' | 'hidden';
   retentionDays: number | null; keepDefault: boolean; protected: boolean; autoMarkRead: boolean;
 }
 
-const NEW: Editing = { name: '', color: DEFAULT_LABEL_COLOR, description: '', parentId: null, sidebarVisibility: 'always', retentionDays: null, keepDefault: false, protected: false, autoMarkRead: false };
+const NEW: Editing = { name: '', color: null, description: '', parentId: null, sidebarVisibility: 'always', retentionDays: null, keepDefault: false, protected: false, autoMarkRead: false };
 
 function retentionSummary(l: ApiLabel): string {
   if (l.protected) return 'protected';
@@ -132,6 +132,8 @@ export default function LabelSettings() {
   const [editing, setEditing] = useState<Editing | null>(null);
   const [checked, setChecked] = useState<Set<number>>(new Set());
   const [merge, setMerge] = useState<{ sourceId: number; targetId: number } | null>(null);
+  const suggestedColor = AUTOMATIC_LABEL_COLORS.find((color) => !labels.some((label) => !label.shared && label.color.toLowerCase() === color))
+    ?? AUTOMATIC_LABEL_COLORS[0];
 
   useEffect(() => {
     if (sessionStorage.getItem('seamless-new-label')) { sessionStorage.removeItem('seamless-new-label'); setEditing({ ...NEW }); }
@@ -228,8 +230,10 @@ export default function LabelSettings() {
               ))}
             </div>
             <div className="custom-color">
-              <input type="color" value={editing.color} aria-label="Custom colour" onChange={(e) => setEditing({ ...editing, color: e.target.value })} />
-              <span>Custom colour</span><code className={LABEL_COLORS.includes(editing.color) ? '' : 'on'}>{editing.color}</code>
+              <input type="color" value={editing.color ?? suggestedColor} aria-label="Custom colour" onChange={(e) => setEditing({ ...editing, color: e.target.value })} />
+              <span>{editing.color ? 'Custom colour' : 'Automatic colour'}</span>
+              {editing.color && !LABEL_COLORS.includes(editing.color) && <code className="on">{editing.color}</code>}
+              {!editing.id && editing.color && <button className="linklike" onClick={() => setEditing({ ...editing, color: null })}>Use automatic colour</button>}
             </div>
           </div>
           <div className="field"><label>Retention</label>

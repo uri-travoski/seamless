@@ -17,6 +17,7 @@ import { audit } from '../audit/log.ts';
 /** Minimum length for new passwords. (The plan asks for 12; kept at 8 so existing logins and
  *  the owner's standard password still work — see PASSWORD_MIN in the tier notes.) */
 export const PASSWORD_MIN = 8;
+const VIEWER_ALERTS_SKIPPED = 'viewer_alerts_skipped';
 
 /** Count an attempt against both the IP and the email; true if either is over the limit. */
 function throttled(req: FastifyRequest, email: string): boolean {
@@ -38,6 +39,7 @@ export function register(app: FastifyInstance): void {
     if (!su) return { needsSetup: !anyUser, loggedIn: false, settings: {}, ...mode };
     const user = await one<{ id: number; email: string; name: string; role: string; settings_json: string; must_change_password: boolean }>(
       'SELECT id, email, name, role, settings_json, must_change_password FROM users WHERE id = ?', [su.userId]);
+    const hasChannel = await hasVerifiedChannel(su.userId);
     return {
       needsSetup: false,
       loggedIn: true,
@@ -46,10 +48,18 @@ export function register(app: FastifyInstance): void {
       settings: JSON.parse(user?.settings_json ?? '{}'),
       // admin switched on "require 2FA" and this user has none yet: the UI forces enrolment
       mustChangePassword: !!user?.must_change_password,
-      alertsSetupRequired: user?.role === 'admin' && (await getSetting('alerts_wizard')) === '1' && !(await hasVerifiedChannel(su.userId)),
-      alertsChannelMissing: !(await hasVerifiedChannel(su.userId)),
+      alertsSetupRequired: user?.role === 'admin' && !hasChannel && (await getSetting('alerts_wizard')) === '1'
+        && (mode.mode !== 'viewing' || (await getSetting(VIEWER_ALERTS_SKIPPED)) !== '1'),
+      alertsChannelMissing: !hasChannel,
       mfaEnrollRequired: (await mfaRequiredForAll()) && !(await hasMfa(su.userId)),
     };
+  });
+
+  app.post('/api/setup/skip-alerts', async (req, reply) => {
+    if (!isAdmin(req)) return reply.code(403).send({ error: 'Administrator access required.' });
+    if (currentMode() !== 'viewing') return reply.code(409).send({ error: 'Alerts setup can only be skipped in Viewing mode.' });
+    await setSetting(VIEWER_ALERTS_SKIPPED, '1');
+    return { ok: true };
   });
 
   app.post('/api/setup', async (req, reply) => {
@@ -61,7 +71,7 @@ export function register(app: FastifyInstance): void {
     const userId = await insertId(
       'INSERT INTO users(email, name, password_hash, role, created_at) VALUES (?,?,?,?,?)',
       [email.toLowerCase(), name ?? '', hashPassword(password), 'admin', Date.now()]);
-    // first-run: the wizard's "Alerts" step can't be skipped until one outside channel has passed its test
+    // first-run: live mode requires a verified channel. Viewing mode can opt out during setup.
     await setSetting('alerts_wizard', '1');
     await makeSession(req, reply, userId);
     return { ok: true };

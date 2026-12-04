@@ -78,15 +78,14 @@ export async function mergeLabels(userId: number, sourceId: number, targetId: nu
 export function register(app: FastifyInstance): void {
   const changed = async (userId: number) => { await bumpState(); broadcast({ type: 'stateChange' }, userId); };
 
-  /** ?scope= limits the counts to the switcher's current scope. */
+  /** Counts cover the same folders as opening a label, within the switcher's current scope. */
   app.get('/api/labels', async (req) => {
     const userId = uid(req);
     const inScope = await scopeAccountIds(userId, (req.query as any)?.scope);
     const counts = await q<{ label_id: number; total: number; unread: number }>(`
       SELECT ml.label_id, COUNT(*) AS total, COUNT(*) FILTER (WHERE m.unread) AS unread
       FROM message_labels ml JOIN messages m ON m.id = ml.message_id
-      JOIN mailboxes mb ON mb.id = m.mailbox_id
-      WHERE m.user_id = ? AND (mb.role IS NULL OR mb.role NOT IN ('trash','junk'))
+      WHERE m.user_id = ?
         ${inScope ? 'AND m.account_id = ANY(?::int[])' : ''}
       GROUP BY ml.label_id`, inScope ? [userId, inScope] : [userId]);
     const byId = new Map(counts.map((c) => [c.label_id, c]));
@@ -101,8 +100,8 @@ export function register(app: FastifyInstance): void {
     if (!sharedMap.size) return own;
     const sc = await q<{ label_id: number; account_id: number; total: number; unread: number }>(`
       SELECT ml.label_id, m.account_id, COUNT(*) AS total, COUNT(*) FILTER (WHERE m.unread) AS unread
-      FROM message_labels ml JOIN messages m ON m.id = ml.message_id JOIN mailboxes mb ON mb.id = m.mailbox_id
-      WHERE ml.label_id = ANY(?::int[]) AND m.user_id <> ? AND (mb.role IS NULL OR mb.role NOT IN ('trash','junk'))
+      FROM message_labels ml JOIN messages m ON m.id = ml.message_id
+      WHERE ml.label_id = ANY(?::int[]) AND m.user_id <> ?
       GROUP BY ml.label_id, m.account_id`, [[...sharedMap.keys()], userId]);
     const shared = [...sharedMap.entries()].map(([id, l]) => {
       const rows = sc.filter((r) => r.label_id === id && l.accountIds.includes(r.account_id) && (!inScope || inScope.includes(r.account_id)));
@@ -125,7 +124,7 @@ export function register(app: FastifyInstance): void {
     { const bad = await nestingError(userId, null, await validParent(userId, b.parentId)); if (bad) return reply.code(400).send({ error: bad }); }
     const id = await insertId(`INSERT INTO labels(user_id, name, color, description, sort, keep_default, retention_days, protected, auto_mark_read, parent_id, sidebar_visibility)
       VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
-      [userId, String(b.name).trim(), b.color ?? '#e05656', b.description ?? '', b.sort ?? 0,
+      [userId, String(b.name).trim(), b.color ?? null, b.description ?? '', b.sort ?? 0,
        !!b.keepDefault, b.retentionDays ?? null, !!b.protected, !!b.autoMarkRead,
        await validParent(userId, b.parentId), VIS.has(b.sidebarVisibility) ? b.sidebarVisibility : 'always']);
     await changed(userId);

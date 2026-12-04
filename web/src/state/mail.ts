@@ -220,7 +220,7 @@ export const useMail = create<MailState>((set, get) => ({
     try {
       const scope = get().scope;
       const labels = await api.get<ApiLabel[]>(`/api/labels${scope !== 'unified' ? `?scope=${encodeURIComponent(scope)}` : ''}`);
-      set({ labels });
+      if (get().scope === scope) set({ labels });
     } catch { /* offline */ }
   },
 

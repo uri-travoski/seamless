@@ -478,19 +478,30 @@ function MessageCard({ email, expanded, onToggle }: { email: ApiEmail; expanded:
             <div className="att-strip">
               {body.attachments.map((a) => {
                 const url = `/api/blob/${email.id}/${a.partId}`;
-                if (a.imagePreview && !failedThumbnails.has(a.partId)) {
+                const hasThumbnail = (a.imagePreview || a.pdfPreview) && !failedThumbnails.has(a.partId);
+                const tile = (
+                  <>
+                    <span className="att-preview">
+                      {hasThumbnail
+                        ? <img src={url + '?thumbnail=1'} alt="" loading="lazy"
+                            onError={() => setFailedThumbnails((old) => new Set(old).add(a.partId))} />
+                        : <AttachIcon size={27} aria-hidden="true" />}
+                    </span>
+                    <span className="att-file-name">{a.filename}</span>
+                    <span className="size">{fmtSize(a.size)}</span>
+                  </>
+                );
+                if (a.imagePreview) {
                   return (
-                    <button key={a.partId} className="att-tile image-thumb" type="button" aria-label={`Preview ${a.filename}`}
+                    <button key={a.partId} className="att-tile image-thumb" type="button" aria-label={`Preview ${a.filename}`} title={a.filename}
                       onClick={() => setImagePreview({ url, filename: a.filename })}>
-                      <img src={url + '?thumbnail=1'} alt="" loading="lazy"
-                        onError={() => setFailedThumbnails((old) => new Set(old).add(a.partId))} />
-                      <span className="image-thumb-name">{a.filename}</span>
+                      {tile}
                     </button>
                   );
                 }
                 return (
-                  <a key={a.partId} className="att-tile" href={url + '?download=1'}>
-                    <AttachIcon size={14} /> {a.filename} <span className="size">{fmtSize(a.size)}</span>
+                  <a key={a.partId} className="att-tile" href={url + '?download=1'} aria-label={`Download ${a.filename}`} title={a.filename}>
+                    {tile}
                   </a>
                 );
               })}

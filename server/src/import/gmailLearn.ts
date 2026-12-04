@@ -157,7 +157,7 @@ export async function runGmailLearn(userId: number, accountId: number): Promise<
             let lid = labelIds.get(s.label);
             if (lid === undefined) {
               const existing = await one<any>('SELECT id FROM labels WHERE user_id = ? AND lower(name) = lower(?)', [userId, s.label]);
-              lid = existing?.id ?? await insertId('INSERT INTO labels(user_id, name, color) VALUES (?,?,?)', [userId, s.label, '#8a939c']);
+              lid = existing?.id ?? await insertId('INSERT INTO labels(user_id, name) VALUES (?,?)', [userId, s.label]);
               labelIds.set(s.label, lid!);
             }
             const vec = await embedText(embedProvider, `from: ${s.from}\nsubject: ${s.subject}\n${s.snippet}`.slice(0, 1500));
@@ -196,7 +196,7 @@ export async function acceptProposals(userId: number, importId: number, indexes:
     let labelId: number | null = null;
     if (p.kind === 'rule' && p.label) {
       const existing = await one<any>('SELECT id FROM labels WHERE user_id = ? AND lower(name) = lower(?)', [userId, p.label]);
-      labelId = existing?.id ?? await insertId('INSERT INTO labels(user_id, name, color) VALUES (?,?,?)', [userId, p.label, '#8a939c']);
+      labelId = existing?.id ?? await insertId('INSERT INTO labels(user_id, name) VALUES (?,?)', [userId, p.label]);
     }
     const dup = await one('SELECT 1 FROM rules WHERE user_id = ? AND match_field = ? AND lower(match_value) = lower(?)',
       [userId, p.matchField, p.matchValue]);

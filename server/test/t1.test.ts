@@ -4,7 +4,7 @@ import { makeApp, resetLimiters, login } from './app.ts';
 import { q, one, run, insertId } from '../src/db.ts';
 import { queryEmails, listMailboxes } from '../src/mail/store.ts';
 import { categoryOverview, ensureBuiltinCategories, setAccountCategories } from '../src/mail/categories.ts';
-import { renderTemplate, templateQuestions } from '@seamless/shared';
+import { LABEL_COLORS, renderTemplate, templateQuestions } from '@seamless/shared';
 import { createAppPassword } from '../src/facade/auth.ts';
 import { startImapFacade } from '../src/facade/imap.ts';
 import { startSmtpFacade } from '../src/facade/smtp.ts';
@@ -224,6 +224,55 @@ describe('F-11 labels', () => {
     await run('INSERT INTO message_labels(message_id, label_id) VALUES (?,?)', [mid, child]);
     const labels = (await app.inject({ method: 'GET', url: '/api/labels', headers: { cookie } })).json();
     expect(labels.find((l: any) => l.id === child)).toMatchObject({ parentId: parent, sidebarVisibility: 'hidden', total: 1, unread: 1 });
+  });
+
+  it('assigns different palette colors for simultaneous label creation and keeps a custom color', async () => {
+    const cookie = await login(app);
+    const custom = await app.inject({ method: 'POST', url: '/api/labels', headers: { cookie },
+      payload: { name: 'Chosen color', color: '#123456' } });
+    expect(custom.statusCode).toBe(200);
+    const created = await Promise.all(['First automatic', 'Second automatic', 'Third automatic'].map((name) =>
+      app.inject({ method: 'POST', url: '/api/labels', headers: { cookie }, payload: { name } })));
+    expect(created.map((response) => response.statusCode)).toEqual([200, 200, 200]);
+    const colors = await q<{ name: string; color: string }>('SELECT name, color FROM labels WHERE user_id = ?', [TEST_USER]);
+    expect(colors.find((label) => label.name === 'Chosen color')?.color).toBe('#123456');
+    const automatic = colors.filter((label) => label.name.endsWith('automatic')).map((label) => label.color);
+    expect(new Set(automatic).size).toBe(3);
+    expect(automatic.every((color) => LABEL_COLORS.includes(color))).toBe(true);
+  });
+
+  it('matches the label list total across folders and mailbox scopes', async () => {
+    const cookie = await login(app);
+    const opened = await insertId("INSERT INTO labels(user_id, name) VALUES (?, 'Opened')", [TEST_USER]);
+    const other = await insertId("INSERT INTO labels(user_id, name) VALUES (?, 'Other')", [TEST_USER]);
+    const first = await makeAccount('first@x.test');
+    const second = await makeAccount('second@x.test');
+    for (const [account, role, label, unread] of [
+      [first, 'inbox', opened, true],
+      [first, 'archive', opened, false],
+      [first, 'trash', opened, false],
+      [second, 'junk', opened, true],
+      [second, 'junk', other, true],
+    ] as const) {
+      const folder = (await one<{ id: number }>('SELECT id FROM mailboxes WHERE account_id = ? AND role = ?', [account, role]))?.id
+        ?? await makeMailbox(account, role, role);
+      const message = await ingest(account, folder, rawEmail({ from: 'sender@x.test', to: 'first@x.test', subject: `${role} ${label}` }), {
+        flags: unread ? [] : ['\\Seen'],
+      });
+      await run('INSERT INTO message_labels(message_id, label_id) VALUES (?,?)', [message!.rowId, label]);
+    }
+
+    for (const [scope, expected] of [
+      ['unified', [[opened, 4, 2], [other, 1, 1]]],
+      [`account:${first}`, [[opened, 3, 1], [other, 0, 0]]],
+    ] as const) {
+      const labels = (await app.inject({ url: `/api/labels?scope=${scope}`, headers: { cookie } })).json();
+      for (const [label, total, unread] of expected) {
+        const list = await queryEmails(TEST_USER, { filter: { label, scope }, limit: 1, position: 0 });
+        expect(labels.find((l: { id: number }) => l.id === label)).toMatchObject({ total, unread });
+        expect(list.total).toBe(total);
+      }
+    }
   });
 
   it('merge moves messages, rules and filters onto the target and deletes the source', async () => {

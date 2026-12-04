@@ -382,8 +382,11 @@ export async function queryEmails(userId: number, req: EmailQueryRequest): Promi
     if (p.vip) { where.push(VIP_SQL); params.push(userId); }
     if (p.before !== null) { where.push('m.date < ?'); params.push(p.before); }
     if (p.after !== null) { where.push('m.date >= ?'); params.push(p.after); }
-    // search excludes trash/junk unless explicitly requested
-    if (!p.inRole && !f.inMailbox) where.push(`NOT (${MESSAGE_ROLES} && ARRAY['trash', 'junk'])`);
+    // Keep Gmail's Starred membership even for a message that is also in Bin or Spam.
+    if (!p.inRole && !f.inMailbox) {
+      const excluded = `NOT (${MESSAGE_ROLES} && ARRAY['trash', 'junk'])`;
+      where.push(p.starred ? `(${excluded} OR m.gmail_takeout_key IS NOT NULL)` : excluded);
+    }
   }
 
   const whereSql = 'WHERE ' + where.join(' AND ');

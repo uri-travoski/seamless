@@ -5,7 +5,7 @@ import { q, one } from '../db.ts';
 import { getBlob } from '../s3.ts';
 import { config } from '../config.ts';
 import { getMsgRow, getNote } from './store.ts';
-import { hasImagePreview } from './imagePreview.ts';
+import { canPreviewPdf, imagePreviewInfo } from './imagePreview.ts';
 import { attachmentMeta } from './ingest.ts';
 import { roleFor } from '../auth/access.ts';
 import { inviteForMessage } from './invites.ts';
@@ -46,7 +46,7 @@ function holdParsed(rowId: number, p: ParsedMail): void {
 export function sanitizeEmailHtml(html: string, opts: {
   rowId: number;
   cids: Map<string, string>;      // cid -> partId
-  imagePreviews?: Map<string, string>; // partId -> filename
+  galleryParts?: Set<string>;   // image parts displayed in the attachment gallery
   allowRemote: boolean;
   trackingToken: string | null;
 }): { html: string; hasBlockedRemote: boolean } {
@@ -60,7 +60,7 @@ export function sanitizeEmailHtml(html: string, opts: {
     allowedAttributes: {
       '*': ['style', 'align', 'valign', 'width', 'height', 'bgcolor', 'color', 'border', 'cellpadding', 'cellspacing', 'dir', 'class'],
       a: ['href', 'name', 'target', 'rel', 'style', 'class'],
-      img: ['src', 'alt', 'width', 'height', 'style', 'class', 'data-md-src', 'data-preview-filename'],
+      img: ['src', 'alt', 'width', 'height', 'style', 'class', 'data-md-src'],
       font: ['face', 'size', 'color'],
     },
     allowedSchemes: ['http', 'https', 'mailto', 'cid', 'data'],
@@ -68,21 +68,15 @@ export function sanitizeEmailHtml(html: string, opts: {
       a: (tag, attribs) => ({ tagName: 'a', attribs: { ...attribs, target: '_blank', rel: 'noopener noreferrer' } }),
       img: (tag, attribs) => {
         const src = attribs.src ?? '';
-        delete attribs['data-preview-filename'];
         // strip our own tracking pixel so viewing your sent mail doesn't count as an open
         if (pixelUrl && src === pixelUrl) return { tagName: 'span', attribs: {} };
         if (src.startsWith('cid:')) {
           const cid = src.slice(4).replace(/[<>]/g, '');
           const partId = opts.cids.get(cid);
           if (partId !== undefined) {
+            if (opts.galleryParts?.has(partId)) return { tagName: 'span', attribs: {}, text: attribs.alt ?? '' };
             const url = `/api/blob/m${opts.rowId}/${partId}`;
-            const filename = opts.imagePreviews?.get(partId);
-            return {
-              tagName: 'img',
-              attribs: filename === undefined
-                ? { ...attribs, src: url }
-                : { ...attribs, src: url + '?thumbnail=1', 'data-preview-filename': filename },
-            };
+            return { tagName: 'img', attribs: { ...attribs, src: url } };
           }
           return { tagName: 'span', attribs: {} };
         }
@@ -146,10 +140,15 @@ export async function getEmailBody(userId: number, emailId: string, allowRemote:
     if (offers.length) pgpKeys = offers;
   }
 
-  const atts = await Promise.all(attachmentMeta(parsed).map(async (att, i) => (
-    await hasImagePreview(att.contentType, parsed.attachments[i].content) ? { ...att, imagePreview: true } : att
-  )));
-  const imagePreviews = new Map(atts.filter((att) => att.imagePreview).map((att) => [att.partId, att.filename]));
+  const atts = attachmentMeta(parsed);
+  const images = await Promise.all(atts.map((att, i) => imagePreviewInfo(att.contentType, parsed.attachments[i].content)));
+  const galleryParts = new Set(atts.filter((att, i) => att.cid && images[i]?.oversized).map((att) => att.partId));
+  const attachments = atts.flatMap((att, i) => {
+    if (att.inline && !galleryParts.has(att.partId)) return [];
+    if (images[i]) return [{ ...att, imagePreview: true }];
+    if (canPreviewPdf(att.contentType, att.size)) return [{ ...att, pdfPreview: true }];
+    return [att];
+  });
   const cids = new Map<string, string>();
   for (const a of atts) if (a.cid) cids.set(a.cid.replace(/[<>]/g, ''), a.partId);
 
@@ -157,7 +156,7 @@ export async function getEmailBody(userId: number, emailId: string, allowRemote:
   let hasBlockedRemote = false;
   if (parsed.html) {
     const res = sanitizeEmailHtml(String(parsed.html), {
-      rowId: row.id, cids, imagePreviews, allowRemote, trackingToken: row.tracking_token,
+      rowId: row.id, cids, galleryParts, allowRemote, trackingToken: row.tracking_token,
     });
     html = res.html;
     hasBlockedRemote = res.hasBlockedRemote;
@@ -171,7 +170,7 @@ export async function getEmailBody(userId: number, emailId: string, allowRemote:
     text: parsed.text ?? null,
     hasBlockedRemote,
     note: await getNote(userId, emailId),
-    attachments: atts.filter((a) => !a.inline),
+    attachments,
     headers: {
       deliveredTo: row.delivered_to,
       messageId: row.message_id,

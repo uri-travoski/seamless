@@ -180,20 +180,44 @@ export function useChannels() {
   return { data, load };
 }
 
-/** Shown to a brand-new administrator right after setup, until one channel has passed its test. */
+/** First-run alerts setup for administrators. Viewers can skip it. */
 export function AlertsSetup() {
   const { data, load } = useChannels();
   const refresh = useSession((s) => s.init);
+  const viewing = useSession((s) => s.mode === 'viewing');
   const [adding, setAdding] = useState(true);
+  const [skipping, setSkipping] = useState(false);
+  const [skipError, setSkipError] = useState('');
   const logout = useSession((s) => s.logout);
+
+  const skipAlerts = async () => {
+    if (!window.confirm('Skip alerts setup for this archive viewer? You can set up alerts later in Settings → Alerts.')) return;
+    setSkipping(true);
+    setSkipError('');
+    try {
+      await api.post('/api/setup/skip-alerts');
+      await refresh();
+    } catch (error) {
+      setSkipError(error instanceof Error ? error.message : 'Could not skip alerts setup.');
+    } finally {
+      setSkipping(false);
+    }
+  };
+
   if (!data) return null;
   const done = data.hasVerified;
   return (
     <div className="login-wrap">
       <div className="login-card alert-setup" style={{ maxWidth: 640 }}>
         <h1>Step 2 of 2 — Alerts</h1>
-        <p>Seamless runs your mail. If a mailbox stops working you need to hear about it <strong>fast</strong>, and not only by email (the email may be exactly what is broken).</p>
-        <p><strong>Set up at least one way to be told</strong> — a text message, a Telegram message, or an email to another address — and send a test. This step cannot be skipped until a test has worked. You can add more later in Settings → Alerts.</p>
+        {viewing ? (
+          <p>Alerts are optional for this archive viewer. You can set them up now or later in Settings → Alerts.</p>
+        ) : (
+          <>
+            <p>Seamless runs your mail. If a mailbox stops working you need to hear about it <strong>fast</strong>, and not only by email (the email may be exactly what is broken).</p>
+            <p><strong>Set up at least one way to be told</strong> — a text message, a Telegram message, or an email to another address — and send a test. This step cannot be skipped until a test has worked. You can add more later in Settings → Alerts.</p>
+          </>
+        )}
         {data.items.filter((c) => c.mine).map((c) => <div key={c.id} className={`alert-chan ${c.verifiedAt ? 'ok' : ''}`}><strong>{c.name}</strong> — {c.verifiedAt ? 'test passed ✓' : <span>not tested yet{c.lastError ? `: ${c.lastError}` : ''}</span>}</div>)}
         {adding && !done && <AddChannel data={data} isAdmin onDone={() => { void load(); setAdding(true); }} />}
         {!done && !adding && <button className="btn" onClick={() => setAdding(true)}>Add a channel</button>}
@@ -203,7 +227,11 @@ export function AlertsSetup() {
             <span className="hint">More channels can be added later in Settings → Alerts.</span>
           </div>
         )}
-        <button className="link-btn" onClick={() => void logout()}>Sign out</button>
+        {skipError && <div className="alert-error" role="alert">{skipError}</div>}
+        <div className="field-row">
+          {viewing && !done && <button className="btn" disabled={skipping} onClick={() => void skipAlerts()}>This is an archive viewer, I do not need alerts</button>}
+          <button className="link-btn" onClick={() => void logout()}>Sign out</button>
+        </div>
       </div>
     </div>
   );

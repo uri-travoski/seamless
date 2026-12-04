@@ -63,7 +63,7 @@ beforeEach(async () => {
   await resetDb(); resetLimiters();
   hits = []; failPaths = new Set(); mails = []; resetStorageProbe();
   for (let i = 1; i <= 40; i++) syncManager.stopAccount(i);   // statuses outlive the DB reset
-  await run("DELETE FROM settings WHERE key IN ('alerts_cfg','alerts_wizard','app_mode') OR key LIKE 'backup_%'");
+  await run("DELETE FROM settings WHERE key IN ('alerts_cfg','alerts_wizard','viewer_alerts_skipped','app_mode') OR key LIKE 'backup_%'");
   await run('DELETE FROM webhook_allowlist');
   await addAllow(TEST_USER, '127.0.0.1');
   setAlertDepsForTests({ sendMail: async (_u, to, msg, exclude) => { mails.push({ to, subject: msg.title, exclude }); } });
@@ -451,6 +451,23 @@ describe('in-app: red, pinned, read rules', () => {
     expect((await app.inject({ method: 'GET', url: '/api/me', headers: { cookie } })).json().alertsChannelMissing).toBe(true);
     await verified(TEST_USER, 'telegram', tgCfg());
     expect((await app.inject({ method: 'GET', url: '/api/me', headers: { cookie } })).json().alertsChannelMissing).toBe(false);
+  });
+
+  it('an administrator can skip setup in Viewing mode and configure channels later', async () => {
+    const skip = (headers?: { cookie: string }) => app.inject({ method: 'POST', url: '/api/setup/skip-alerts', headers });
+    const me = () => app.inject({ method: 'GET', url: '/api/me', headers: { cookie } });
+    await setSetting('alerts_wizard', '1');
+    expect((await skip({ cookie })).statusCode).toBe(409);
+    await setStoredMode('viewing');
+    expect((await skip()).statusCode).toBe(401);
+    expect((await me()).json().alertsSetupRequired).toBe(true);
+    expect((await skip({ cookie })).statusCode).toBe(200);
+    expect((await me()).json().alertsSetupRequired).toBe(false);
+    const channel = await app.inject({ method: 'POST', url: '/api/alert-channels', headers: { cookie },
+      payload: { kind: 'telegram', config: tgCfg() } });
+    expect(channel.statusCode).toBe(200);
+    await setStoredMode('live');
+    expect((await me()).json().alertsSetupRequired).toBe(true);
   });
 
   it('first-run: the wizard is required until a channel passes its test', async () => {

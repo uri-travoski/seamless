@@ -315,6 +315,7 @@ export async function replayDump(db: pg.Pool, lines: string[], opts: { transform
     let cols: string[] = [];
     let keep: number[] = [];   // indexes of dump columns that still exist in the live schema
     let batch: unknown[][] = [];
+    let hasGmailTakeout = false;
     let legacyGmailFolderRoles = false;
     let arrayCols = new Set<string>();   // real Postgres array columns (text[], int[]) keep a JS array
 
@@ -342,7 +343,10 @@ export async function replayDump(db: pg.Pool, lines: string[], opts: { transform
         const head = JSON.parse(line) as { __table: string; cols: string[] };
         table = live.has(head.__table) ? head.__table : '';
         cols = head.cols;
-        if (table === 'messages') legacyGmailFolderRoles = cols.includes('gmail_takeout_key') && !cols.includes('gmail_folder_roles');
+        if (table === 'messages') {
+          hasGmailTakeout = cols.includes('gmail_takeout_key');
+          legacyGmailFolderRoles = hasGmailTakeout && !cols.includes('gmail_folder_roles');
+        }
         keep = [];
         if (table) {
           const arr: { column_name: string }[] = await dbq(
@@ -382,6 +386,11 @@ export async function replayDump(db: pg.Pool, lines: string[], opts: { transform
       await client.query(
         `SELECT setval($1, COALESCE((SELECT MAX(id) FROM ${ident(t)}), 1), (SELECT COUNT(*) FROM ${ident(t)}) > 0)`,
         [seq]);
+    }
+
+    if (hasGmailTakeout) {
+      await client.query('SET LOCAL session_replication_role = origin');
+      await client.query('SELECT normalize_gmail_takeout_labels()');
     }
 
     await client.query('COMMIT');

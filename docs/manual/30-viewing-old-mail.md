@@ -19,7 +19,7 @@ Viewing mode applies to the whole instance. It disables sending, receiving and l
 5. Watch the saved and already-present counts. Open the archive from the mailbox switcher when the import finishes. For multiple files, wait for each import to finish, then use the same Gmail address and archive name for the next file.
 6. If an import is interrupted, submit the same file with the same address and name. Existing messages are skipped, and additional folder memberships or labels are added when encountered.
 
-The import keeps original email and attachments, Gmail labels, read and starred state, and the corresponding Inbox, Sent, Drafts, Archive, Spam and Trash folders. A message with both Inbox and Sent labels appears in both folders and is stored once. Gmail's Bin label maps to Trash, where imported messages are retained by the archive. The archive needs the original address for identification. It requires no Gmail password or OAuth connection.
+The import keeps original email, attachments, and custom labels. Gmail system labels become folders or message status. A message with both Inbox and Sent appears in both folders and is stored once. Unread takes precedence over Opened, and unread archived mail also appears under Inbox → Unread. Bin maps to Trash. Scheduled mail appears in Scheduled without being queued for delivery. The import omits Important and the Personal, Promotions, Purchases, and Updates category labels. The archive needs the original address for identification. It requires no Gmail password or OAuth connection.
 
 ## Import Seamless archives (administrators only)
 

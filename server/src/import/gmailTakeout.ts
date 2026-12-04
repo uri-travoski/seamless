@@ -6,6 +6,7 @@ import { bumpState, one, withTransaction } from '../db.ts';
 import { sha256 } from '../crypto.ts';
 import { attachTakeoutLabels, ingestMessage } from '../mail/ingest.ts';
 import { ensureLocalMailboxes, nextLocalUid } from '../mail/localbox.ts';
+import { GMAIL_HIDDEN_LABELS, gmailFolderRoles } from './gmailLabels.ts';
 
 const MAX_MESSAGE_BYTES = 128 * 1024 ** 2;
 const MAX_MBOX_BYTES = 256 * 1024 ** 3;
@@ -92,11 +93,8 @@ export function takeoutMetadata(raw: Buffer) {
     }
   }
   const system = new Set([...labels].map((name) => name.toLowerCase()));
-  const role = system.has('trash') || system.has('deleted') || system.has('bin') ? 'trash'
-    : system.has('spam') ? 'junk'
-    : system.has('draft') || system.has('drafts') ? 'drafts'
-    : system.has('inbox') ? 'inbox'
-    : system.has('sent') ? 'sent' : 'archive';
+  const roles = gmailFolderRoles(system);
+  const role = roles[0] ?? 'archive';
   const flags = new Set<string>();
   if (!system.has('unread')) flags.add('\\Seen');
   if (system.has('starred')) flags.add('\\Flagged');
@@ -106,7 +104,7 @@ export function takeoutMetadata(raw: Buffer) {
   const key = gmailId ? `gmail:${gmailId}` : sha256(Buffer.concat([
     Buffer.from(canonicalHeader + '\n\n', 'latin1'), raw.subarray(headerEnd.index + headerEnd[0].length),
   ]));
-  return { role, flags, labels: [...labels], key };
+  return { role, roles, flags, labels: [...labels].filter((label) => !GMAIL_HIDDEN_LABELS.has(label.toLowerCase())), key };
 }
 
 export async function* takeoutMboxes(file: string, zipFile: boolean): AsyncGenerator<Readable> {
@@ -155,13 +153,13 @@ export async function importGmailTakeout(userId: number, name: string, email: st
               RETURNING id
             `, [userId, name, email, Date.now()]);
             progress.accountId = account!.id;
-            await ensureLocalMailboxes(account!.id);
+            await ensureLocalMailboxes(account!.id, true);
           }
           const accountId = progress.accountId;
           const existing = await one<{ id: number }>(
             'SELECT id FROM messages WHERE account_id = ? AND gmail_takeout_key = ?', [accountId, meta.key]);
           if (existing) {
-            await withTransaction((client) => attachTakeoutLabels(client, userId, existing.id, meta.labels));
+            await withTransaction((client) => attachTakeoutLabels(client, userId, existing.id, meta));
             progress.duplicates++;
             continue;
           }

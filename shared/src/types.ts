@@ -1,4 +1,5 @@
 // Shared API contract between server and web client.
+export { AUTOMATIC_LABEL_COLORS, LABEL_COLORS } from './labelColors.ts';
 
 export type MailboxRole = 'inbox' | 'sent' | 'drafts' | 'scheduled' | 'trash' | 'junk' | 'archive' | null;
 
@@ -166,6 +167,7 @@ export interface ApiAttachmentMeta {
   cid: string | null;
   inline: boolean;
   imagePreview?: boolean;
+  pdfPreview?: boolean;
 }
 
 export interface TrackingOpen {

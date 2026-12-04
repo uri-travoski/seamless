@@ -1,5 +1,7 @@
 import pg from 'pg';
+import { AUTOMATIC_LABEL_COLORS } from '@seamless/shared';
 import { config } from './config.ts';
+import { GMAIL_FOLDERS, GMAIL_HIDDEN_LABELS } from './import/gmailLabels.ts';
 
 // int8 (counts, BIGINT ms timestamps) come back as numbers, not strings
 pg.types.setTypeParser(20, (v) => Number(v));
@@ -1725,6 +1727,115 @@ CREATE OR REPLACE FUNCTION backfill_gmail_takeout_roles() RETURNS VOID LANGUAGE 
 $$;
 
 SELECT backfill_gmail_takeout_roles();
+`,
+  },
+  {
+    id: 56,
+    sql: `
+CREATE OR REPLACE FUNCTION gmail_takeout_roles(labels TEXT[]) RETURNS TEXT[]
+LANGUAGE SQL IMMUTABLE AS $$
+  WITH names AS (SELECT ARRAY(SELECT lower(name) FROM unnest(labels) AS name) AS labels),
+  memberships AS (
+    SELECT labels, array_remove(ARRAY[
+      ${GMAIL_FOLDERS.map(({ role, names }) => `CASE WHEN labels && ARRAY[${names.map((name) => `'${name}'`).join(', ')}] THEN '${role}' END`).join(',\n      ')}
+    ], NULL) AS roles FROM names
+  )
+  SELECT CASE
+    WHEN 'unread' = ANY(labels) AND roles <@ ARRAY['archive'] THEN roles || ARRAY['inbox']
+    WHEN cardinality(roles) = 0 THEN ARRAY['archive']
+    ELSE roles
+  END FROM memberships
+$$;
+
+CREATE FUNCTION normalize_gmail_takeout_labels() RETURNS VOID LANGUAGE plpgsql AS $$
+DECLARE
+  hidden_names TEXT[] := ARRAY[${[...GMAIL_HIDDEN_LABELS].map((name) => `'${name}'`).join(', ')}];
+  removed_ids INTEGER[];
+BEGIN
+  INSERT INTO mailboxes(account_id, path, delimiter, role, name)
+    SELECT id, 'local:Scheduled', '/', 'scheduled', 'Scheduled' FROM accounts WHERE gmail_takeout
+    ON CONFLICT (account_id, path) DO NOTHING;
+
+  WITH source AS (
+    SELECT m.id, array_agg(lower(l.name)) AS labels
+    FROM messages m JOIN accounts a ON a.id = m.account_id
+    JOIN message_labels ml ON ml.message_id = m.id JOIN labels l ON l.id = ml.label_id
+    WHERE a.gmail_takeout AND m.gmail_takeout_key IS NOT NULL
+    GROUP BY m.id
+    HAVING bool_or(lower(l.name) = ANY(hidden_names))
+  )
+  UPDATE messages m SET
+    unread = CASE WHEN 'unread' = ANY(source.labels) THEN true
+      WHEN 'opened' = ANY(source.labels) THEN false ELSE m.unread END,
+    flagged = m.flagged OR 'starred' = ANY(source.labels),
+    draft = m.draft OR source.labels && ARRAY['draft', 'drafts'],
+    gmail_folder_roles = CASE WHEN m.gmail_folder_roles IS NOT NULL THEN gmail_takeout_roles(source.labels) END
+  FROM source WHERE m.id = source.id;
+
+  WITH removed AS (
+    DELETE FROM message_labels ml USING messages m, accounts a, labels l
+    WHERE ml.message_id = m.id AND a.id = m.account_id AND a.gmail_takeout
+      AND m.gmail_takeout_key IS NOT NULL AND l.id = ml.label_id AND lower(l.name) = ANY(hidden_names)
+    RETURNING ml.label_id
+  )
+  SELECT array_agg(DISTINCT label_id) INTO removed_ids FROM removed;
+
+  DELETE FROM labels l WHERE l.id = ANY(removed_ids)
+    AND NOT EXISTS (SELECT 1 FROM message_labels ml WHERE ml.label_id = l.id);
+END;
+$$;
+
+SELECT normalize_gmail_takeout_labels();
+INSERT INTO settings(key, value) VALUES('state', '1')
+  ON CONFLICT(key) DO UPDATE SET value = (settings.value::bigint + 1)::text;
+`,
+  },
+  {
+    id: 57,
+    sql: `
+ALTER TABLE labels ALTER COLUMN color DROP DEFAULT;
+
+CREATE FUNCTION unused_label_color(owner_id INTEGER) RETURNS TEXT LANGUAGE SQL AS $$
+  SELECT palette.color
+  FROM unnest(ARRAY[${AUTOMATIC_LABEL_COLORS.map((color) => `'${color}'`).join(', ')}])
+    WITH ORDINALITY AS palette(color, preference)
+  LEFT JOIN labels l ON l.user_id = owner_id AND lower(l.color) = palette.color
+  GROUP BY palette.color, palette.preference
+  ORDER BY count(l.id), palette.preference
+  LIMIT 1
+$$;
+
+CREATE FUNCTION assign_label_color() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.color IS NULL OR btrim(NEW.color) = '' THEN
+    -- Serialize automatic picks for the same owner, including concurrent imports.
+    PERFORM 1 FROM users WHERE id = NEW.user_id FOR NO KEY UPDATE;
+    NEW.color := unused_label_color(NEW.user_id);
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER assign_label_color BEFORE INSERT ON labels
+  FOR EACH ROW EXECUTE FUNCTION assign_label_color();
+
+DO $$
+DECLARE
+  imported RECORD;
+BEGIN
+  -- Replace the old fixed Gmail Takeout color on labels linked to imported mail.
+  FOR imported IN
+    SELECT l.id, l.user_id FROM labels l
+    WHERE l.color = '#61758a' AND EXISTS (
+      SELECT 1 FROM message_labels ml JOIN messages m ON m.id = ml.message_id
+      WHERE ml.label_id = l.id AND m.gmail_takeout_key IS NOT NULL
+    )
+    ORDER BY l.user_id, l.id
+  LOOP
+    UPDATE labels SET color = unused_label_color(imported.user_id) WHERE id = imported.id;
+  END LOOP;
+END;
+$$;
 `,
   },
 ];

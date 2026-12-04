@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import JSZip from 'jszip';
+import { LABEL_COLORS } from '@seamless/shared';
 import { Readable } from 'node:stream';
 import { blobStore, makeUser, resetDb, TEST_USER } from './helpers.ts';
 import { login, makeApp } from './app.ts';
@@ -57,23 +58,24 @@ it('imports the entire ZIP into a local archive, preserves flags, labels, attach
     '--fixture', 'Content-Type: application/octet-stream', 'Content-Disposition: attachment; filename="fixture.bin"',
     'Content-Transfer-Encoding: base64', '', 'AP+A', '--fixture--',
   ].join('\r\n');
-  const mbox = message('inbox', 'Inbox,Unread,Starred,"Work, Finance",\r\n Projects/Café',
+  const mbox = message('inbox', 'Inbox,Unread,Opened,Starred,Category Updates,"Work, Finance",\r\n Projects/Café',
     'Content-Type: multipart/mixed; boundary=fixture', mime)
     + message('sent', 'Sent') + message('draft', 'Drafts') + message('spam', 'Spam')
-    + message('trash', 'Trash') + message('archive', 'Important');
+    + message('trash', 'Bin,Starred') + message('archive', 'Archived,Opened,Important,Category Personal,Category promotions,Category purchases')
+    + message('scheduled', 'Scheduled') + message('unread archive', 'Archived,Unread,Category bills');
   const zip = new JSZip();
   zip.file('Takeout/Mail/All mail.mbox', mbox);
   zip.file('Takeout/Mail/second.mbox', message('sent', 'Sent,Follow up'));
   zip.file('Takeout/Drive/random.txt', 'ignored');
   const packed = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
   const state = await upload('takeout.zip', packed);
-  expect(state).toMatchObject({ status: 'done', imported: 6, duplicates: 1 });
+  expect(state).toMatchObject({ status: 'done', imported: 8, duplicates: 1 });
   expect((await categoryOverview(TEST_USER)).mailboxes).toContainEqual(expect.objectContaining({ id: state.accountId, name, enabled: false }));
   const records = await q(`
     SELECT m.id, m.subject, mb.role, m.unread, m.flagged, m.draft, m.attachments_json, m.s3_key, m.date
     FROM messages m JOIN mailboxes mb ON m.mailbox_id = mb.id WHERE m.account_id = ? ORDER BY m.id
   `, [state.accountId]);
-  expect(records.map((m) => m.role)).toEqual(['inbox', 'sent', 'drafts', 'junk', 'trash', 'archive']);
+  expect(records.map((m) => m.role)).toEqual(['inbox', 'sent', 'drafts', 'junk', 'trash', 'archive', 'scheduled', 'archive']);
   expect(records[0]).toMatchObject({ unread: true, flagged: true, date: Date.parse('2025-01-01T00:00:00Z') });
   expect(records[1].unread).toBe(false);
   expect(records[2].draft).toBe(true);
@@ -81,11 +83,24 @@ it('imports the entire ZIP into a local archive, preserves flags, labels, attach
   expect(blobStore.get(records[0].s3_key)?.toString()).toContain('AP+A');
   const labels = async (id: number) => (await q<{ name: string }>(
     'SELECT name FROM labels JOIN message_labels ON label_id = id WHERE message_id = ?', [id])).map((r) => r.name);
-  expect(await labels(records[0].id)).toEqual(expect.arrayContaining(['Inbox', 'Unread', 'Starred', 'Work, Finance', 'Projects/Café']));
-  expect(await labels(records[1].id)).toContain('Follow up');
+  expect((await labels(records[0].id)).sort()).toEqual(['Projects/Café', 'Work, Finance']);
+  expect(await labels(records[1].id)).toEqual(['Follow up']);
+  expect(await labels(records[5].id)).toEqual([]);
+  expect(records[5].unread).toBe(false);
+  expect(await labels(records[7].id)).toEqual(['Category bills']);
+  const colors = (await q<{ color: string }>('SELECT color FROM labels WHERE user_id = ?', [TEST_USER])).map((label) => label.color);
+  expect(new Set(colors).size).toBe(colors.length);
+  expect(colors.every((color) => LABEL_COLORS.includes(color))).toBe(true);
+  const scope = `account:${state.accountId}`;
+  const unread = await queryEmails(TEST_USER, { filter: { scope, inMailbox: 'u:inbox', notKeyword: '$seen' }, position: 0, limit: 20 });
+  expect(unread.ids).toEqual(expect.arrayContaining([`m${records[0].id}`, `m${records[7].id}`]));
+  expect(unread.total).toBe(2);
+  const starred = await queryEmails(TEST_USER, { filter: { scope, text: 'is:starred' }, position: 0, limit: 20 });
+  expect(starred.ids.sort()).toEqual([`m${records[0].id}`, `m${records[4].id}`].sort());
+  expect(await one('SELECT COUNT(*) AS n FROM scheduled_sends')).toEqual({ n: 0 });
   expect((await queryEmails(TEST_USER, { filter: { text: 'searchable', scope: `account:${state.accountId}` }, position: 0, limit: 20 })).total).toBeGreaterThan(0);
-  expect(await upload('takeout.zip', packed)).toMatchObject({ status: 'done', imported: 0, duplicates: 7, accountId: state.accountId });
-  expect(await one('SELECT COUNT(*) AS n FROM messages WHERE account_id = ?', [state.accountId])).toEqual({ n: 6 });
+  expect(await upload('takeout.zip', packed)).toMatchObject({ status: 'done', imported: 0, duplicates: 9, accountId: state.accountId });
+  expect(await one('SELECT COUNT(*) AS n FROM messages WHERE account_id = ?', [state.accountId])).toEqual({ n: 8 });
 
   await setUserSetting(TEST_USER, 'dry_run', 'false');
   await run('UPDATE messages SET trashed_at = 1 WHERE id = ?', [records[4].id]);
@@ -133,6 +148,10 @@ it.each(['live', 'viewing'] as const)('uses Gmail system labels as overlapping f
 it('reconstructs folder membership when restoring a backup made before folder memberships were stored', async () => {
   const state = await upload('before.mbox', message('legacy', 'Inbox,Sent'));
   expect(state.status).toBe('done');
+  await run(`INSERT INTO labels(user_id, name)
+    SELECT ?, unnest(ARRAY['Inbox', 'Sent', 'Unread', 'Opened', 'Starred', 'Category Updates', 'Work'])`, [TEST_USER]);
+  await run(`INSERT INTO message_labels(message_id, label_id)
+    SELECT m.id, l.id FROM messages m JOIN labels l ON l.user_id = m.user_id WHERE m.account_id = ?`, [state.accountId]);
   const { text } = await dumpDatabase();
   let removed = -1;
   const legacy = text.trimEnd().split('\n').map((line) => {
@@ -149,8 +168,9 @@ it('reconstructs folder membership when restoring a backup made before folder me
     return JSON.stringify(values);
   });
   await replayDump(pool, legacy);
-  expect(await one("SELECT gmail_folder_roles FROM messages WHERE subject = 'legacy'"))
-    .toEqual({ gmail_folder_roles: ['inbox', 'sent'] });
+  expect(await one("SELECT gmail_folder_roles, unread, flagged FROM messages WHERE subject = 'legacy'"))
+    .toEqual({ gmail_folder_roles: ['inbox', 'sent'], unread: true, flagged: true });
+  expect(await q('SELECT name FROM labels')).toEqual([{ name: 'Work' }]);
 });
 
 it('reports invalid files and keeps jobs private', async () => {

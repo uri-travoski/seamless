@@ -202,8 +202,6 @@ export async function importWorkbook(userId: number, buf: Buffer, commit: boolea
 
   const preview: ImportPreview = { labels: [], rules: [], preferences: [], routes: [], settings: {}, warnings: parsed.warnings };
 
-  const PALETTE = ['#e05656', '#e88b3a', '#c9a13a', '#4d9e53', '#3a9e9e', '#2f7ed8', '#7a5fd0', '#d05f8e', '#8a939c', '#5b6570'];
-  let colorIdx = 0;
   const labelIds = new Map<string, number>();
 
   // parents first so `parent_id` can resolve ("To Keep/Keep 1 year/Tickets")
@@ -227,9 +225,9 @@ export async function importWorkbook(userId: number, buf: Buffer, commit: boolea
       labelIds.set(name, existing.id);
     } else {
       const id = await insertId(`
-        INSERT INTO labels(user_id, name, color, description, sort, parent_id, keep_default, retention_days, protected, auto_mark_read)
-        VALUES (?,?,?,?,?,?,?,?,?,?)
-      `, [userId, name, PALETTE[colorIdx++ % PALETTE.length], description, 0, parentId, cfg.keepDefault, cfg.retentionDays, cfg.protected, cfg.autoMarkRead]);
+        INSERT INTO labels(user_id, name, description, sort, parent_id, keep_default, retention_days, protected, auto_mark_read)
+        VALUES (?,?,?,?,?,?,?,?,?)
+      `, [userId, name, description, 0, parentId, cfg.keepDefault, cfg.retentionDays, cfg.protected, cfg.autoMarkRead]);
       labelIds.set(name, id);
       existingLabels.set(name.toLowerCase(), { id, name });
     }

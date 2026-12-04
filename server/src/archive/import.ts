@@ -143,7 +143,7 @@ async function importLabels(imp: ImportRow, cfg: any, m: any, maps: Maps): Promi
       const id = await insertId(
         `INSERT INTO labels(user_id, name, color, description, sort, parent_id, sidebar_visibility, keep_default, retention_days, protected, auto_mark_read)
          VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
-        [imp.user_id, l.name, l.color ?? '#e05656', l.description ?? '', l.sort ?? 0, l.parentKey ? (maps.labels.get(l.parentKey) ?? null) : null,
+        [imp.user_id, l.name, l.color ?? null, l.description ?? '', l.sort ?? 0, l.parentKey ? (maps.labels.get(l.parentKey) ?? null) : null,
           l.sidebarVisibility ?? 'always', !!l.keepDefault, l.retentionDays ?? null, !!l.protected, !!l.autoMarkRead]);
       maps.labels.set(l.key, id); res.created++;
     }
