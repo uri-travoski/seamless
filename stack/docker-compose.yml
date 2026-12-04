@@ -32,7 +32,7 @@ services:
       retries: 10
 
   app:
-    image: ${SEAMLESS_IMAGE:-ghcr.io/uri-travoski/seamless:2.10.4}
+    image: ${SEAMLESS_IMAGE:-ghcr.io/uri-travoski/seamless:2.10.5}
     restart: unless-stopped
     env_file: ../.env.seamless
     environment:
@@ -41,6 +41,9 @@ services:
       PORT: "4900"
       DATA_DIR: /app/data
       DATABASE_URL: postgres://seamless:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.seamless}@postgres:5432/seamless
+      # S3_* stores original mail. Set S3_BACKUP_* in .env.seamless to place
+      # encrypted database backups in a separate bucket. The defaults reuse mail storage.
+      # Enable backups and optional copies of the original mail in Settings → Backup.
       S3_ENDPOINT: ${S3_ENDPOINT:-http://minio:9000}
       S3_BUCKET: ${S3_BUCKET:-seamless}
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:?Set S3_ACCESS_KEY in .env.seamless}

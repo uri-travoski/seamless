@@ -42,6 +42,14 @@ PostgreSQL stores the searchable mail index, labels, flags, and app settings. S3
 | `S3_ACCESS_KEY` and `S3_SECRET_KEY` | The bucket credentials |
 | `S3_FORCE_PATH_STYLE` | `true` or `false` to match the provider |
 
-When moving an existing archive, copy the original objects and verify the destination before switching the endpoint. Use the `S3_BACKUP_*` settings to send backups to a separate bucket or provider. See [Storage](17-storage.md) and [Backup and restore](11-backup-restore.md) for more detail.
+When moving an existing archive, copy the original objects and verify the destination before switching the endpoint. See [Storage](17-storage.md) for more detail.
+
+## Choose where backups are stored
+
+`S3_*` tells Seamless where to read and write your everyday mail files. `S3_BACKUP_*` sets the destination for encrypted database backups. The endpoint and region tell Seamless how to reach the backup provider. The bucket and keys tell it where to write and which credentials to use. Each backup setting defaults to its corresponding mail setting, so the same bucket works without extra configuration.
+
+A separate bucket keeps the database backup available if someone deletes the mail bucket. Separate credentials or a separate provider can also reduce the impact of a compromised mail-storage key. Set the optional backup overrides when you want that separation.
+
+These settings choose a destination. Enable automatic backups in **Settings → Backup**, or click **Back up now** for a one-off backup. The standard backup holds the database, including the searchable index and app settings. To keep a copy of the original email files and their attachments in backup storage as well, turn on **Include emails**. See [Backup and restore](11-backup-restore.md).
 
 To restore or import old mail after Viewer starts, see [Seamless Viewer](30-viewing-old-mail.md).

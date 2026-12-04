@@ -162,7 +162,7 @@ S3_BACKUP_FORCE_PATH_STYLE=false
 
 Every `S3_BACKUP_*` falls back to its `S3_*` twin, so leaving them unset keeps the single-bucket behaviour.
 
-Restore is unaffected by the split. The backup only ever carried the database; the restored rows reach the mail through the mail bucket's own settings. Losing the mail bucket does not even stop a restore — the database comes back whole, and the bodies reappear when the mail bucket does.
+The database can be restored even if the mail bucket is unavailable. A standard restore reads message bodies from the original mail bucket. If the backup was taken with **Include emails** enabled, the backup's mirror can also provide the original email files.
 
 ## The one thing that can still lose you everything
 
@@ -205,8 +205,8 @@ Open **Settings > Logs** and filter to `backup`. The `ERROR` line names the caus
 **The scheduled backup never runs.**
 Check that **Back up automatically** is actually ticked, and remember the hour is **UTC**, not local time. The Backup page shows the next run time.
 
-**Nothing is being backed up at all.**
-Backups do not include the `.eml` files by design — only the database. If you want copies of the raw mail as well, that is your object storage provider's job (R2 and S3 both offer versioning and lifecycle rules).
+**The backup has database rows but no original email files.**
+Turn on **Include emails** to copy the original `.eml` files to backup storage. That option applies to future backups.
 
 ## The AI's memory is in the backup
 

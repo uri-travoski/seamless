@@ -7,7 +7,7 @@ Every user sees **Your mailbox space** here: how much of their storage limit is 
 | Role | What it holds |
 |---|---|
 | **Mail** | the raw `.eml` of every message and attachment |
-| **Backups** | the encrypted database backups |
+| **Backups** | encrypted database backups, plus copies of the original email files if **Include emails** is enabled |
 | **Inbound spool** (optional) | a copy of every email the Cloudflare Worker receives, saved *before* it is delivered to Seamless |
 
 Providers with a ready-made form: Cloudflare R2, Backblaze B2, Amazon S3, Wasabi, DigitalOcean Spaces, Hetzner Object Storage, MinIO, or any other S3-compatible service. Pick one and the endpoint pattern is shown (for example R2: `https://<accountid>.r2.cloudflarestorage.com`, region `auto`).
@@ -26,9 +26,9 @@ Pressing **Test connection** (or **Test again** on a saved target) runs these ch
 
 Nothing is saved unless the test passes. Editing credentials re-tests before saving; leave a key field blank to keep the stored one. Credentials are encrypted and never shown again — only the last four characters of the access key.
 
-## Backups need their own bucket
+## Choose a backup bucket
 
-A backup stored in the same bucket as your mail is lost together with it. Seamless therefore refuses a backup target that points at the mail bucket unless you tick **I accept using the same bucket**.
+A backup stored in the same bucket as your mail is lost together with it if the bucket is deleted. When adding a backup target in Settings, Seamless asks you to tick **I accept using the same bucket** if the two targets match. When configuring storage in Docker, unset `S3_BACKUP_*` values fall back to their corresponding `S3_*` values. See [Docker startup and storage](35-docker-startup-storage.md) for what to set, and [Backup and restore](11-backup-restore.md) to enable backups.
 
 ## Which setting wins
 
