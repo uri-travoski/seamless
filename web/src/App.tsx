@@ -222,23 +222,23 @@ export default function App() {
       <SaveViewDialog />
       <AppHeader onMenu={() => setSidebarOpen(!sidebarOpen)} connected={wsConnected} />
       <NoChannelBanner />
-      {viewingMode && <div className="viewing-bar" role="status">Viewing mode — reference copy. Mail cannot be sent or received.</div>}
+      {viewingMode && <div className="viewing-bar" role="status">Viewer · Read-only IMAP backup and archive imports</div>}
       <div className={`main ${isMail && layout === 'table' ? 'table-mode' : ''} ${isMail && selectedId ? 'reading' : ''} ${isMail ? '' : 'page-mode'}`}>
         <Sidebar open={sidebarOpen} onNavigate={() => setSidebarOpen(false)} onAddLabel={addLabel} />
         {sidebarOpen && <div className="sidebar-scrim mobile-only" onClick={() => setSidebarOpen(false)} />}
         {isMail && <><MessageList /><ReadingPane /></>}
         <Suspense fallback={<div className="page-loading" />}>
-          {route.page === 'mail' && route.folder === 'templates' && <TemplatesView />}
+          {!viewingMode && route.page === 'mail' && route.folder === 'templates' && <TemplatesView />}
           {route.page === 'notifications' && <NotificationsPage params={route.params} />}
-          {route.page === 'leads' && <LeadsPage params={route.params} />}
-          {route.page === 'opens' && <OpenReport emailId={route.emailId} />}
+          {!viewingMode && route.page === 'leads' && <LeadsPage params={route.params} />}
+          {!viewingMode && route.page === 'opens' && <OpenReport emailId={route.emailId} />}
           {route.page === 'settings' && <Settings tab={route.tab} />}
         </Suspense>
       </div>
-      {isMail && !selectedId && <button className="mobile-compose-fab" aria-label="Compose" onClick={() => useCompose.getState().openBlank()}><ComposeIcon size={24} /></button>}
-      <ComposeDock />
-      <GettingStarted openSettings={(tab) => navigate({ page: 'settings', tab: tab === 'accounts' ? 'mailboxes' : tab })} />
-      <SnoozePopup />
+      {!viewingMode && isMail && !selectedId && <button className="mobile-compose-fab" aria-label="Compose" onClick={() => useCompose.getState().openBlank()}><ComposeIcon size={24} /></button>}
+      {!viewingMode && <ComposeDock />}
+      {!viewingMode && <GettingStarted openSettings={(tab) => navigate({ page: 'settings', tab: tab === 'accounts' ? 'mailboxes' : tab })} />}
+      {!viewingMode && <SnoozePopup />}
       {shortcutsOpen && <ShortcutsHelp onClose={() => setShortcutsOpen(false)} />}
       <div className="toast-wrap" role="status" aria-live="polite">
         {toasts.map((t) => (

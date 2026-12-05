@@ -1,4 +1,4 @@
-import { currentMode } from '../mode.ts';
+import { currentMode, isViewing } from '../mode.ts';
 /** Health report (T2 F-21): everything that can quietly go wrong, in one object the Health page draws. */
 import fs from 'node:fs';
 import { q, one, pool } from '../db.ts';
@@ -56,7 +56,10 @@ export interface MailboxHealth {
 /** One row per mailbox. A mailbox the user ticked "ignore" keeps its real status here (the Health page
  *  shows it, greyed) but never counts towards the overall light, the status dot or alerts. */
 export async function mailboxHealth(userId: number, now = Date.now()): Promise<MailboxHealth[]> {
-  const accts = await q<{ id: number; email: string; kind: string | null; enabled: boolean; health_ignored: boolean }>('SELECT id, email, kind, enabled, health_ignored FROM accounts WHERE user_id = ? ORDER BY id', [userId]);
+  const accts = await q<{ id: number; email: string; kind: string | null; enabled: boolean; health_ignored: boolean }>(`
+    SELECT id, email, kind, enabled, health_ignored FROM accounts
+    WHERE user_id = ? AND (? = false OR inbound_kind = 'imap_backup') ORDER BY id
+  `, [userId, isViewing()]);
   const out: MailboxHealth[] = [];
   for (const a of accts) {
     const st = syncManager.status(a.id);

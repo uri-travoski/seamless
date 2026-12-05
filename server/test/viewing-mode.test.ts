@@ -154,7 +154,7 @@ describe('nothing is received in viewing mode', () => {
 describe('local actions work in both modes', () => {
   const modes = ['live', 'viewing'] as const;
   for (const mode of modes) {
-    it(`reading, labels, rules, filters, views, templates, contacts, move, delete, search, export — ${mode}`, async () => {
+    it(`reading and managing local mail — ${mode}`, async () => {
       if (mode === 'viewing') await viewing();
       const ok = (r: any, what: string) => expect(r.statusCode, `${what}: ${r.body}`).toBe(200);
 
@@ -168,15 +168,18 @@ describe('local actions work in both modes', () => {
       ok(await call('PUT', `/api/message/${msgId}/note`, { body: 'a note' }), 'note');
 
       const rule = await call('POST', '/api/rules', { matchField: 'from', matchValue: 'carol@x.test', action: 'label', labelId });
-      ok(rule, 'rule create');
-      ok(await call('PUT', `/api/rules/${rule.json().id}`, { enabled: false, matchField: 'from', matchValue: 'carol@x.test', action: 'label', labelId }), 'rule edit');
-
       const flt = await call('POST', '/api/filters', { name: 'F', conditions: [{ field: 'subject', op: 'contains', value: 'Invoice' }], actions: [{ type: 'markRead' }] });
-      ok(flt, 'filter create');
-      ok(await call('POST', `/api/filters/${flt.json().id}/run`, {}), 'filter run on existing mail');
-
+      const template = await call('POST', '/api/templates', { name: 'T', bodyHtml: '<p>x</p>' });
+      if (mode === 'live') {
+        ok(rule, 'rule create');
+        ok(await call('PUT', `/api/rules/${rule.json().id}`, { enabled: false, matchField: 'from', matchValue: 'carol@x.test', action: 'label', labelId }), 'rule edit');
+        ok(flt, 'filter create');
+        ok(await call('POST', `/api/filters/${flt.json().id}/run`, {}), 'filter run on existing mail');
+        ok(template, 'template');
+      } else {
+        for (const response of [rule, flt, template]) expect(response.statusCode).toBe(409);
+      }
       ok(await call('POST', '/api/views', { name: 'Inv', query: 'invoice' }), 'saved view');
-      ok(await call('POST', '/api/templates', { name: 'T', bodyHtml: '<p>x</p>' }), 'template');
       const contacts = await call('GET', '/api/contacts'); ok(contacts, 'contacts');
       ok(await call('GET', '/api/labels'), 'labels list');
 
@@ -194,10 +197,10 @@ describe('local actions work in both modes', () => {
     });
   }
 
-  it('drafts can still be saved locally in viewing mode', async () => {
+  it('outgoing drafts are disabled in viewing mode', async () => {
     await viewing();
     const res = await call('POST', '/api/draft', payload());
-    expect(res.statusCode).toBe(200);
+    expect(res.statusCode).toBe(409);
   });
 
   it('shared-mailbox actions (labels, share list) keep working', async () => {

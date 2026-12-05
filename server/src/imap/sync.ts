@@ -1,3 +1,4 @@
+import { ImapBackupSyncer, type BackupSyncResult } from './backup.ts';
 import { isViewing } from '../mode.ts';
 import { ImapFlow } from 'imapflow';
 import { EventEmitter } from 'node:events';
@@ -12,6 +13,9 @@ const BATCH = 50;
 
 export interface AccountRow {
   gmail_takeout?: boolean;
+  imap_backup_folders?: string[] | null;
+  imap_backup_interval?: number;
+  imap_backup_status?: (SyncStatus & BackupSyncResult & { checkedAt: number }) | null;
   id: number; user_id: number; kind: string; name: string; email: string; aliases: string;
   imap_host: string; imap_port: number; imap_secure: boolean; imap_user: string; imap_pass_enc: string;
   smtp_host: string; smtp_port: number; smtp_secure: boolean; smtp_user: string; smtp_pass_enc: string;
@@ -354,6 +358,7 @@ class AccountSyncer extends EventEmitter {
 }
 
 export async function enqueueOp(accountId: number, op: string, payload: unknown): Promise<void> {
+  if (isViewing()) return;
   // local mailboxes (POP3 / push) have no IMAP server to write to
   const kind = await one<{ inbound_kind: string }>('SELECT inbound_kind FROM accounts WHERE id = ?', [accountId]);
   if (kind && kind.inbound_kind !== 'imap') return;
@@ -365,7 +370,8 @@ export async function enqueueOp(accountId: number, op: string, payload: unknown)
 setFlagOpEnqueuer((accountId, payload) => enqueueOp(accountId, 'setFlags', payload));
 
 class SyncManager extends EventEmitter {
-  private syncers = new Map<number, AccountSyncer>();
+  private syncers = new Map<number, AccountSyncer | ImapBackupSyncer>();
+  private stopping = new Map<number, Promise<void>>();
   /** inbound drivers for non-IMAP accounts (POP3 registers itself), and their live status */
   private drivers = new Map<string, { start(acct: AccountRow): void; stop(accountId: number): void; kick?(accountId: number): void }>();
   private external = new Map<number, SyncStatus>();
@@ -377,14 +383,24 @@ class SyncManager extends EventEmitter {
   setStatus(accountId: number, st: SyncStatus): void { this.external.set(accountId, st); }
 
   async startAll(): Promise<void> {
-    if (isViewing()) return;   // Viewing mode: nothing connects to any mail server
     const accounts = await q<AccountRow>('SELECT a.* FROM accounts a JOIN users u ON u.id = a.user_id WHERE a.enabled = true AND u.disabled = false');
-    for (const acct of accounts) this.startAccount(acct);
+    await Promise.all(accounts.map((acct) => this.startAccount(acct)));
   }
 
-  startAccount(acct: AccountRow): void {
-    this.stopAccount(acct.id);
-    if (isViewing()) return;
+  async startAccount(acct: AccountRow): Promise<void> {
+    await this.stopAccount(acct.id);
+    if (this.syncers.has(acct.id)) return;
+    if (isViewing()) {
+      if (acct.inbound_kind !== 'imap_backup') return;
+      const syncer = new ImapBackupSyncer(acct);
+      syncer.on('changed', (userId) => this.emit('changed', userId));
+      syncer.on('synced', (id) => this.emit('synced', id));
+      syncer.on('syncFailed', (ev) => this.emit('syncFailed', ev));
+      this.syncers.set(acct.id, syncer);
+      syncer.start();
+      return;
+    }
+    if (acct.inbound_kind === 'imap_backup') return;
     if (acct.catchall) {   // T10.1: a catch-all mailbox is fetched and routed, never listed as-is
       this.drivers.get('catchall')?.start(acct);
       return;
@@ -402,23 +418,30 @@ class SyncManager extends EventEmitter {
     syncer.start();
   }
 
-  stopAccount(accountId: number): void {
-    this.syncers.get(accountId)?.stop();
+  stopAccount(accountId: number): Promise<void> {
+    const syncer = this.syncers.get(accountId);
     this.syncers.delete(accountId);
     for (const d of this.drivers.values()) d.stop(accountId);
     this.external.delete(accountId);
+    if (syncer instanceof ImapBackupSyncer) {
+      const stopped = syncer.stop().finally(() => this.stopping.delete(accountId));
+      this.stopping.set(accountId, stopped);
+      return stopped;
+    }
+    syncer?.stop();
+    return this.stopping.get(accountId) ?? Promise.resolve();
   }
 
-  /** Stop every poller and IMAP connection (switching to Viewing mode). */
-  stopAll(): void {
-    for (const id of [...this.syncers.keys()]) this.stopAccount(id);
-    for (const id of [...this.external.keys()]) this.stopAccount(id);
+  /** Stop every poller and wait for active archive writes before changing modes. */
+  async stopAll(): Promise<void> {
+    const ids = new Set([...this.syncers.keys(), ...this.external.keys(), ...this.stopping.keys()]);
+    await Promise.all([...ids].map((id) => this.stopAccount(id)));
   }
 
   async restartAccount(accountId: number): Promise<void> {
     const acct = await one<AccountRow>('SELECT a.* FROM accounts a JOIN users u ON u.id = a.user_id WHERE a.id = ? AND a.enabled = true AND u.disabled = false', [accountId]);
-    if (acct) this.startAccount(acct);
-    else this.stopAccount(accountId);
+    if (acct) await this.startAccount(acct);
+    else await this.stopAccount(accountId);
   }
 
   kick(accountId?: number): void {

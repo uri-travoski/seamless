@@ -1,3 +1,4 @@
+import { isViewing } from '../mode.ts';
 import { q, one, run, bumpState } from '../db.ts';
 import { sha256 } from '../crypto.ts';
 import { getBlob } from '../s3.ts';
@@ -90,6 +91,9 @@ export async function safeDeletePreview(userId: number, accountId: number): Prom
 }
 
 export function startSafeDelete(): void {
-  setInterval(() => { void sweepSafeDelete().catch((e) => console.error('[safedelete]', e?.message ?? e)); }, TICK_MS);
-  setTimeout(() => { void sweepSafeDelete().catch((e) => console.error('[safedelete]', e?.message ?? e)); }, 25_000);
+  const tick = () => {
+    if (!isViewing()) void sweepSafeDelete().catch((error) => console.error('[safedelete]', error?.message ?? error));
+  };
+  setInterval(tick, TICK_MS);
+  setTimeout(tick, 25_000);
 }

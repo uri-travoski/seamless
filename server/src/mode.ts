@@ -1,4 +1,4 @@
-/** Live mode vs Viewing mode (T8.7). In Viewing mode mail is neither received nor sent; everything else works.
+/** Live mode vs Viewing mode. Viewing mode allows archive imports and explicit read-only IMAP backup.
  *  The server enforces this; the UI only explains it. `SEAMLESS_MODE` overrides the stored setting and locks the switch. */
 import { getSetting, setSetting } from './db.ts';
 

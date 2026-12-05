@@ -136,26 +136,25 @@ function ModeSection() {
     try {
       const r = await api.put<ModeInfo>('/api/mode', { mode: to, confirm: to === 'live' ? typed : undefined, stale: discard ? 'discard' : 'keep' });
       setInfo(r); setMode(r.mode, r.locked); setConfirming(null); setTyped('');
-      toast(to === 'live' ? 'Live mode: mail is fetched and sent again' : 'Viewing mode: mail is neither sent nor received');
+      toast(to === 'live' ? 'Live mode: mail is fetched and sent again' : 'Viewing mode: only read-only IMAP backup and imports are enabled');
     } catch (e: any) { toast(e?.message ?? 'Could not switch', 'error'); }
   };
   return (
     <>
       <h3>Mode</h3>
       <p className="settings-desc">
-        <b>Live</b> is the normal app: it fetches new mail and sends yours. <b>Viewing only</b> is a reference copy: nothing is fetched or sent,
-        but you can read, search, label, filter and export everything. Use it for an instance that holds old mail.
+        <b>Live</b> is the normal app: it fetches new mail and sends yours. <b>Viewing</b> is for read-only IMAP backup and imports. You can read, search, label, and export archived mail.
       </p>
       {info.locked && <p className="settings-desc"><b>Set by the server configuration</b> (SEAMLESS_MODE). It cannot be changed here.</p>}
       <div className="field-row">
         <label className="checkbox-line"><input type="radio" name="app-mode" checked={info.mode === 'live'} disabled={!isAdmin || info.locked || info.mode === 'live'} onChange={() => setConfirming('live')} /> Live</label>
-        <label className="checkbox-line"><input type="radio" name="app-mode" checked={info.mode === 'viewing'} disabled={!isAdmin || info.locked || info.mode === 'viewing'} onChange={() => setConfirming('viewing')} /> Viewing only</label>
+        <label className="checkbox-line"><input type="radio" name="app-mode" checked={info.mode === 'viewing'} disabled={!isAdmin || info.locked || info.mode === 'viewing'} onChange={() => setConfirming('viewing')} /> Viewing</label>
       </div>
       {!isAdmin && <p className="settings-desc">Only an administrator can change the mode.</p>}
       {confirming === 'viewing' && (
         <div className="settings-card">
-          <p>Switch to Viewing only? Mail will stop being fetched and sent on this instance.</p>
-          <button className="btn primary" onClick={() => apply('viewing')}>Switch to Viewing only</button>{' '}
+          <p>Switch to Viewing? Live mail connections will close. Configured read-only backups will run.</p>
+          <button className="btn primary" onClick={() => apply('viewing')}>Switch to Viewing</button>{' '}
           <button className="btn" onClick={() => setConfirming(null)}>Cancel</button>
         </div>
       )}

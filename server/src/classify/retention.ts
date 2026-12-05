@@ -1,3 +1,4 @@
+import { isViewing } from '../mode.ts';
 import { q, one, run, bumpState } from '../db.ts';
 import { moveEmail, destroyEmail } from '../mail/store.ts';
 import { getUserSetting, plog, pruneLogs } from './settings.ts';
@@ -119,6 +120,9 @@ export async function sweepRetention(now = Date.now()): Promise<{ trashed: numbe
 }
 
 export function startRetention(): void {
-  setInterval(() => { void sweepRetention().catch((e) => console.error('[retention]', e?.message ?? e)); }, TICK_MS);
-  setTimeout(() => { void sweepRetention().catch((e) => console.error('[retention]', e?.message ?? e)); }, 15_000);
+  const tick = () => {
+    if (!isViewing()) void sweepRetention().catch((error) => console.error('[retention]', error?.message ?? error));
+  };
+  setInterval(tick, TICK_MS);
+  setTimeout(tick, 15_000);
 }

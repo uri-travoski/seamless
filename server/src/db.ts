@@ -1838,6 +1838,36 @@ END;
 $$;
 `,
   },
+  {
+    id: 58,
+    sql: `
+ALTER TABLE accounts DROP CONSTRAINT accounts_inbound_kind_check;
+ALTER TABLE accounts ADD CONSTRAINT accounts_inbound_kind_check
+  CHECK (inbound_kind IN ('imap', 'pop3', 'push', 'none', 'imap_backup'));
+ALTER TABLE accounts ADD COLUMN imap_backup_folders TEXT[];
+ALTER TABLE accounts ADD COLUMN imap_backup_interval INTEGER NOT NULL DEFAULT 30;
+ALTER TABLE accounts ADD COLUMN imap_backup_status JSONB;
+CREATE UNIQUE INDEX imap_backup_source ON accounts (user_id, lower(imap_host), imap_port, imap_user)
+  WHERE inbound_kind = 'imap_backup';
+
+CREATE TABLE imap_backup_memberships (
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  path TEXT NOT NULL,
+  uid_validity NUMERIC(20) NOT NULL,
+  uid BIGINT NOT NULL,
+  message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+  role TEXT,
+  labels TEXT[] NOT NULL DEFAULT '{}',
+  flags TEXT[] NOT NULL DEFAULT '{}',
+  present BOOLEAN NOT NULL DEFAULT TRUE,
+  needs_reconcile BOOLEAN NOT NULL DEFAULT TRUE,
+  PRIMARY KEY (account_id, path, uid_validity, uid)
+);
+CREATE INDEX imap_backup_by_message ON imap_backup_memberships (message_id);
+ALTER TABLE messages ADD COLUMN imap_backup_labels TEXT[] NOT NULL DEFAULT '{}';
+ALTER TABLE messages ADD COLUMN imap_backup_missing BOOLEAN NOT NULL DEFAULT FALSE;
+`,
+  },
 ];
 
 /** Run `fn` in one transaction. Events emitted through the client are only turned into

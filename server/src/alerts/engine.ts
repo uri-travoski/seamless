@@ -228,8 +228,10 @@ async function accountRecipients(accountId: number, ownerId: number): Promise<nu
 const MAILBOX_KINDS = ['mailbox.sync', 'oauth.revoked'];
 
 async function checkMailboxes(now: number, cfg: AlertSettings): Promise<void> {
+  const viewing = isViewing();
   const accts = await q<{ id: number; user_id: number; email: string; kind: string | null; enabled: boolean }>(
-    `SELECT id, user_id, email, kind, enabled FROM accounts WHERE archived = false AND health_ignored = false AND inbound_kind <> 'none'`);
+    `SELECT id, user_id, email, kind, enabled FROM accounts WHERE archived = false AND health_ignored = false
+     AND ${viewing ? "inbound_kind = 'imap_backup'" : "inbound_kind NOT IN ('none', 'imap_backup')"}`);
   const failing = new Set<number>();
   for (const a of accts) {
     if (!a.enabled) continue;
@@ -240,12 +242,14 @@ async function checkMailboxes(now: number, cfg: AlertSettings): Promise<void> {
     failing.add(a.id);
     const oauth = (a.kind === 'gmail' || a.kind === 'microsoft') && AUTH_ERR.test(st.lastError);
     const kind = oauth ? 'oauth.revoked' : 'mailbox.sync';
-    const title = oauth ? `${a.email} needs to be signed in again` : `Mailbox ${a.email} stopped working`;
-    const body = oauth
+    const title = viewing ? `IMAP backup failed for ${a.email}` : oauth ? `${a.email} needs to be signed in again` : `Mailbox ${a.email} stopped working`;
+    const body = viewing
+      ? `The last sync failed. ${oneLine(st.lastError, 160) || 'Open Settings → IMAP backup for details.'}`
+      : oauth
       ? `The sign-in for ${a.email} was revoked or expired, so no new mail arrives. Reconnect it in Settings → Mailboxes.`
       : `${a.email} could not be reached after ${st.failures} tries. Last error: ${oneLine(st.lastError, 160) || 'unknown'}. Mail is not arriving.`;
     for (const u of await accountRecipients(a.id, a.user_id)) {
-      await raiseAlert(u, kind, { type: 'account', id: a.id, accountId: a.id, link: '/settings/health' }, title, body, now);
+      await raiseAlert(u, kind, { type: 'account', id: a.id, accountId: a.id, link: viewing ? '/settings/mailboxes' : '/settings/health' }, title, body, now);
     }
   }
   // fixed: any open mailbox alert whose mailbox is no longer failing (recovered, paused, deleted or set to ignore)
@@ -346,9 +350,8 @@ export async function runAlertChecks(now = Date.now()): Promise<void> {
   checking = true;
   try {
     const cfg = await getAlertSettings();
+    await checkMailboxes(now, cfg).catch(logErr('mailboxes'));
     if (!isViewing()) {
-      // a Viewing-mode copy fetches and sends nothing, so there is nothing to be "down"
-      await checkMailboxes(now, cfg).catch(logErr('mailboxes'));
       await checkSending(now, cfg).catch(logErr('sending'));
       if (!isViewing()) await checkAiBacklog(now).catch(logErr('ai'));
       await checkPushSilent(now, cfg).catch(logErr('push'));

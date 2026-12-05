@@ -38,9 +38,11 @@ PostgreSQL stores the searchable mail index, labels, flags, and app settings. S3
 | --- | --- |
 | `S3_ENDPOINT` | The provider’s full S3-compatible URL, including `https://` for hosted storage |
 | `S3_REGION` | The bucket's region, or `auto` for R2 |
-| `S3_BUCKET` | The existing bucket name dedicated to this instance |
+| `S3_BUCKET` | The exact existing bucket name dedicated to this instance. For B2, use the name shown in the Buckets list. |
 | `S3_ACCESS_KEY` and `S3_SECRET_KEY` | The bucket credentials |
 | `S3_FORCE_PATH_STYLE` | `true` or `false` to match the provider |
+
+For a B2 endpoint in region `us-west-004`, set `S3_ENDPOINT=https://s3.us-west-004.backblazeb2.com`. If Mail storage reports `getaddrinfo EAI_AGAIN https`, check the URL the container received for a duplicated `https://` prefix. A bucket lookup failure can indicate a mismatched name, region, or application key.
 
 When moving an existing archive, copy the original objects and verify the destination before switching the endpoint. See [Storage](17-storage.md) for more detail.
 
@@ -52,4 +54,4 @@ A separate bucket keeps the database backup available if someone deletes the mai
 
 These settings choose a destination. Enable automatic backups in **Settings → Backup**, or click **Back up now** for a one-off backup. The standard backup holds the database, including the searchable index and app settings. To keep a copy of the original email files and their attachments in backup storage as well, turn on **Include emails**. See [Backup and restore](11-backup-restore.md).
 
-To restore or import old mail after Viewer starts, see [Seamless Viewer](30-viewing-old-mail.md).
+To configure read-only IMAP backup or restore or import old mail after Viewer starts, see [Seamless Viewer](30-viewing-old-mail.md).

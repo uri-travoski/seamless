@@ -1,3 +1,4 @@
+import { isViewing, ViewingModeError } from '../mode.ts';
 /** Mailboxes (connected accounts; "Accounts" in the API for compatibility) + tests + sync kick + safe delete. */
 import { syncAccountIdentities } from '../business/identities.ts';
 import type { FastifyInstance } from 'fastify';
@@ -40,6 +41,7 @@ export function register(app: FastifyInstance): void {
   });
 
   app.post('/api/accounts', async (req, reply) => {
+    if (isViewing()) throw new ViewingModeError('adding live accounts');
     const b = req.body as any;
     if (!b.email || !/^[^@\s]+@[^@\s]+$/.test(b.email)) return reply.code(400).send({ error: 'valid email required' });
     // an administrator can add a mailbox on behalf of another user (Settings → Users → Add mailbox); it then belongs to that user
@@ -83,6 +85,7 @@ export function register(app: FastifyInstance): void {
     const b = req.body as any;
     const existing = await one<AccountRow>('SELECT * FROM accounts WHERE id = ? AND user_id = ?', [id, uid(req)]);
     if (!existing) return reply.code(404).send({ error: 'not found' });
+    if (existing.inbound_kind === 'imap_backup' || isViewing()) throw new ViewingModeError('editing live account settings');
     if (existing.gmail_takeout) return reply.code(409).send({ error: 'Gmail Takeout archives have fixed account settings.' });
     if (existing.inbound_kind === 'pop3') {
       await run(`UPDATE accounts SET pop3_host=?, pop3_port=?, pop3_secure=?, pop3_user=?, pop3_pass_enc=?, pop3_interval_min=?, pop3_leave_on_server=?, pop3_delete_after_days=? WHERE id=?`, [
@@ -113,9 +116,10 @@ export function register(app: FastifyInstance): void {
 
   app.delete('/api/accounts/:id', async (req, reply) => {
     const id = Number((req.params as any).id);
-    const existing = await one('SELECT id FROM accounts WHERE id = ? AND user_id = ?', [id, uid(req)]);
+    const existing = await one<AccountRow>('SELECT * FROM accounts WHERE id = ? AND user_id = ?', [id, uid(req)]);
     if (!existing) return reply.code(404).send({ error: 'not found' });
-    syncManager.stopAccount(id);
+    if (existing.inbound_kind === 'imap_backup') return reply.code(409).send({ error: 'Pause the IMAP backup to keep its archived messages.' });
+    await syncManager.stopAccount(id);
     await run('DELETE FROM accounts WHERE id = ?', [id]);
     await bumpState();
     broadcast({ type: 'stateChange' }, uid(req));
@@ -195,6 +199,7 @@ export function register(app: FastifyInstance): void {
 
   app.post('/api/sync', async (req) => {
     const n = syncManager.kickUser(uid(req));
+    if (isViewing() && n === 0) return { ok: true, accounts: 0, viewing: true, message: 'Viewing mode — nothing to fetch' };
     return { ok: true, accounts: n };
   });
 

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import type { FilterAction, FilterCondition } from '@seamless/shared';
 import { api, queryEmailPage } from '../../api/client.ts';
 import { toast } from '../../toast.ts';
+import { useSession } from '../../state/session.ts';
 import { useMail } from '../../state/mail.ts';
 
 const WITHIN = [['', 'Any time'], ['1d', '1 day'], ['3d', '3 days'], ['1w', '1 week'], ['2w', '2 weeks'], ['1m', '1 month'], ['2m', '2 months'], ['6m', '6 months'], ['1y', '1 year']] as const;
@@ -37,6 +38,7 @@ export function buildConditions(f: Form): FilterCondition[] {
 }
 
 export default function AdvancedSearch({ initial, onSearch, onClose }: { initial?: string; onSearch: (q: string) => void; onClose: () => void }) {
+  const viewing = useSession((s) => s.mode === 'viewing');
   const labels = useMail((s) => s.labels);
   const [f, setF] = useState<Form>({ ...EMPTY, words: initial ?? '' });
   const [step, setStep] = useState<'search' | 'filter'>('search');
@@ -110,7 +112,7 @@ export default function AdvancedSearch({ initial, onSearch, onClose }: { initial
           <div className="adv-foot">
             <button className="linklike" onClick={() => setF({ ...EMPTY })}>Reset</button>
             <span style={{ flex: 1 }} />
-            <button className="btn ghost" disabled={conditions.length === 0} title={conditions.length === 0 ? 'Fill in at least one box first' : 'Make a filter from these boxes'} onClick={() => setStep('filter')}>Create filter</button>
+            {!viewing && <button className="btn ghost" disabled={conditions.length === 0} title={conditions.length === 0 ? 'Fill in at least one box first' : 'Make a filter from these boxes'} onClick={() => setStep('filter')}>Create filter</button>}
             <button className="btn primary" disabled={!query} onClick={() => onSearch(query)}>Search</button>
           </div>
         </>

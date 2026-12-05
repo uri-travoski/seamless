@@ -86,7 +86,9 @@ export async function planArchive(userId: number, inp: CreateInput, now = Date.n
     const { sql, params } = selectionFrom(userId, ids, cutoff, o);
     await run(
       `INSERT INTO mail_archive_items(archive_id, message_id, account_id, mailbox_path, uid, s3_key)
-       SELECT ?, m.id, m.account_id, mb.path, m.uid, m.s3_key ${sql} ON CONFLICT DO NOTHING`, [id, ...params]);
+       SELECT ?, m.id, m.account_id, mb.path, m.uid, m.s3_key ${sql}
+       AND (? = 'copy' OR NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = m.account_id AND a.inbound_kind = 'imap_backup'))
+       ON CONFLICT DO NOTHING`, [id, ...params, mode]);
   }
   await run(
     `UPDATE mail_archives SET message_count = (SELECT COUNT(*) FROM mail_archive_items WHERE archive_id = ?),

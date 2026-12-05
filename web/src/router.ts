@@ -82,7 +82,7 @@ export const useRouter = create<RouterState>((set) => ({
   navigate: (to, opts) => {
     const path = typeof to === 'string' ? to : routePath(to);
     const url = new URL(path, location.origin);
-    if (url.pathname + url.search !== location.pathname + location.search) {
+    if (url.pathname + url.search + url.hash !== location.pathname + location.search + location.hash) {
       if (opts?.replace) history.replaceState(null, '', path); else history.pushState(null, '', path);
     }
     set({ route: parsePath(url.pathname, url.search) });

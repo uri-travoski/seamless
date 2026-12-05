@@ -52,7 +52,7 @@ export function register(app: FastifyInstance): void {
     await ensureLocalMailboxes(id);
     const { token, secret } = await createInbox(id, domains);
     const acct = await one<AccountRow>('SELECT * FROM accounts WHERE id = ?', [id]);
-    if (acct) syncManager.startAccount(acct);
+    if (acct) await syncManager.startAccount(acct);
     await bumpState(); broadcast({ type: 'stateChange' }, userId);
     const row = (await mine(userId, token))!;
     return { ...view(row), secret };

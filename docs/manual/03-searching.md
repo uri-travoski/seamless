@@ -1,8 +1,8 @@
 # Searching your mail
 
-The search box is at the top of every screen. Type a query and press **Enter**; press **Escape** to clear it and return to the inbox.
+Open a folder or label, type your query in the top search box, and press **Enter**. Search covers every message in that view. For example, search from **Spam** to find messages in Spam, or turn on **Unread** in Inbox to find unread Inbox messages. **Attachments** narrows the same search to mail with attachments.
 
-Search runs on the server across **all** of your mail — not just the messages currently loaded on screen. So a search for a message buried thousands of rows deep still finds it.
+Press **Escape** or use **Clear search** to remove the query and keep the folder and quick filter. Opening a saved smart view uses the scope stored in that view.
 
 ## What you can search
 
@@ -11,7 +11,7 @@ Plain words match the subject, body, and participants (full-text). Combine them 
 - `from:alice` — sender contains "alice" (name or address).
 - `to:support` — a recipient contains "support".
 - `label:Receipts` — has the label "Receipts".
-- `in:trash` / `in:sent` / `in:archive` — search a specific mailbox by role.
+- `in:trash` / `in:sent` / `in:archive` — require a particular mailbox role within the current search scope.
 - `is:unread` — only unread mail.
 - `is:starred` — only starred mail.
 - `has:attachment` — only messages with attachments.

@@ -40,8 +40,8 @@ export async function switchMode(to: AppMode, opts: { confirm?: string; stale?: 
     }
   }
   await setStoredMode(to);
-  if (to === 'viewing') syncManager.stopAll();
-  else void syncManager.startAll().catch((err) => console.error('[mode] start failed:', err?.message ?? err));
+  await syncManager.stopAll();
+  await syncManager.startAll();
   await bumpState();
   broadcast({ type: 'stateChange' });
   return { mode: to, discarded };

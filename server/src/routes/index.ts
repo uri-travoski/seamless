@@ -65,6 +65,8 @@ import { AUDITED_ROUTES } from '../audit/routeMap.ts';
 import { sessionToken } from '../auth/sessions.ts';
 import { authenticate, ApiError, onApiCall } from '../api/tokens.ts';
 
+import { register as imapBackup } from './imapBackup.ts';
+
 export { sessionUser, type SessionUser } from './util.ts';
 
 // /api/setup/{backups,restore} are public on purpose: after a total loss the database
@@ -73,6 +75,8 @@ const PUBLIC_PATHS = [/^\/t\//, /^\/api\/(login|login\/mfa|setup|me)$/, /^\/api\
 
 /** Routes that send or fetch mail, refused with 409 in Viewing mode. */
 const VIEWING_BLOCKED: Record<string, string> = {
+  'POST /api/draft': 'saving outgoing drafts',
+  'POST /api/upload': 'uploading outgoing attachments',
   'POST /api/send': 'sending mail',
   'POST /api/schedule': 'sending mail',
   'POST /api/v1/send': 'sending mail',
@@ -141,14 +145,18 @@ export function registerRoutes(app: FastifyInstance): void {
     }
   });
 
-  // Viewing mode (T8.7): the server refuses every way of sending or fetching mail. The functions that actually talk to a
-  // mail server check again (assertLive), so a worker or a route missing from this list is still stopped.
+  // Viewer permits only explicit read-only IMAP backup and archive imports for acquiring mail.
   app.addHook('preHandler', async (req, reply) => {
     if (!isViewing()) return;
     const pattern = `${req.method} ${req.routeOptions?.url ?? req.url}`;
-    const what = VIEWING_BLOCKED[pattern];
+    const path = req.routeOptions?.url ?? req.url;
+    const liveOnly = /^\/api\/(?:leads|lead-sources|catchall|push-inboxes|transports|assignments|disposable|rules|filters|templates|followups|snooze|safe-delete|retention)(?:[/-]|$)/.test(path) ||
+      /^\/api\/threads\/[^/]+\/(?:assignment|comments)$/.test(path) ||
+      /^\/api\/accounts\/[^/]+\/(?:transport|safe-delete)(?:\/|$)/.test(path) ||
+      /^\/api\/message\/[^/]+\/(?:tracking|opens)$/.test(path) ||
+      path === '/api/storage/spool/reingest';
+    const what = VIEWING_BLOCKED[pattern] ?? (liveOnly ? 'live mail tools' : undefined);
     if (what) return reply.code(409).send({ error: 'viewing_mode', message: `Viewing mode: ${what} is turned off` });
-    if (pattern === 'POST /api/sync') return reply.send({ ok: true, accounts: 0, viewing: true, message: 'Viewing mode — nothing to fetch' });
   });
   app.setErrorHandler((err: any, _req, reply) => {
     if (err instanceof ViewingModeError) return reply.code(409).send(viewingBody(err));
@@ -160,6 +168,7 @@ export function registerRoutes(app: FastifyInstance): void {
   auth(app);
   users(app);
   accounts(app);
+  imapBackup(app);
   labels(app);
   filters(app);
   messages(app);

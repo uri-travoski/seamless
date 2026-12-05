@@ -2,6 +2,7 @@
 import { Fragment, type ComponentType } from 'react';
 import GeneralSettings from './GeneralSettings.tsx';
 import AppearanceSettings from './AppearanceSettings.tsx';
+import ImapBackupSettings from './ImapBackupSettings.tsx';
 import MailboxSettings from './MailboxSettings.tsx';
 import LabelSettings from './LabelSettings.tsx';
 import NotificationSettings from './NotificationSettings.tsx';
@@ -83,12 +84,16 @@ export const TAB_HELP: Record<string, string> = {
   users: '29-administrator', newsletters: '02-reading-organizing',
 };
 
+const VIEWER_TABS = new Set(['general', 'mailboxes', 'labels', 'notifications', 'appearance', 'security', 'alerts', 'audit', 'storage', 'backup', 'archives', 'health', 'logs', 'users']);
+
 export default function Settings({ tab }: { tab: string }) {
   const logout = useSession((s) => s.logout);
   const isAdmin = useSession((s) => s.user?.role === 'admin');
+  const viewing = useSession((s) => s.mode === 'viewing');
   const id = tab === 'accounts' ? 'mailboxes' : tab;
-  const current = TABS.find((t) => t.id === id) ?? TABS[0];
-  const tabs = TABS.filter((t) => !t.admin || isAdmin);
+  const tabs = TABS.filter((t) => (!t.admin || isAdmin) && (!viewing || VIEWER_TABS.has(t.id)))
+    .map((t) => viewing && t.id === 'mailboxes' ? { ...t, name: 'IMAP backup', C: ImapBackupSettings } : t);
+  const current = tabs.find((t) => t.id === id) ?? tabs[0]!;
   const back = () => navigate({ page: 'mail', scope: scopeToSlug(useMail.getState().scope, useMail.getState().overview), folder: 'inbox' });
 
   return (
@@ -113,7 +118,7 @@ export default function Settings({ tab }: { tab: string }) {
       </nav>
       <div className="settings-content">
         <a className="icon-btn settings-help-btn" title={`Help for ${current.name}`} aria-label={`Help for ${current.name}`}
-          href={TAB_HELP[current.id] ? `/help/${TAB_HELP[current.id]}` : '/help'} target="_blank" rel="noopener noreferrer"><HelpIcon size={18} /></a>
+          href={viewing && current.id === 'mailboxes' ? '/help/30-viewing-old-mail' : TAB_HELP[current.id] ? `/help/${TAB_HELP[current.id]}` : '/help'} target="_blank" rel="noopener noreferrer"><HelpIcon size={18} /></a>
         <current.C />
       </div>
     </section>

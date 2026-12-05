@@ -109,6 +109,7 @@ function RiskFlag({ email }: { email: ApiEmail }) {
 
 /** Hover actions: archive, delete, read/unread, spam (T1 F-16). */
 function RowActions({ email }: { email: ApiEmail }) {
+  const viewing = useSession((s) => s.mode === 'viewing');
   const unread = email.keywords.$seen !== true;
   const inBin = email.mailboxRole === 'trash';
   const inSpam = email.mailboxRole === 'junk';
@@ -118,18 +119,18 @@ function RowActions({ email }: { email: ApiEmail }) {
       <button className="icon-btn" title={unread ? 'Mark read (Shift+I)' : 'Mark unread (Shift+U)'} onClick={stop(() => actions.markRead(email.id, unread))}>
         {unread ? <EnvelopeOpenIcon size={17} /> : <EnvelopeIcon size={17} />}
       </button>
-      {email.mailboxRole === 'inbox' && email.snoozeAllowed === false && (
+      {!viewing && email.mailboxRole === 'inbox' && email.snoozeAllowed === false && (
         <button className="icon-btn" title="Snoozing is off for this shared mailbox" aria-label="Snoozing is off for this shared mailbox" disabled><SnoozeIcon size={17} /></button>
       )}
-      {email.mailboxRole === 'inbox' && email.snoozeAllowed !== false && (
+      {!viewing && email.mailboxRole === 'inbox' && email.snoozeAllowed !== false && (
         <button className="icon-btn" title="Snooze (b)" aria-label="Snooze"
           onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); useUi.getState().set({ snoozeFor: { id: email.id, x: r.left - 180, y: r.bottom + 4 } }); }}><SnoozeIcon size={17} /></button>
       )}
-      {inBin || inSpam
+      {!email.imapBackup && <>{inBin || inSpam
         ? <button className="icon-btn" title={inSpam ? 'Not spam' : 'Restore to Inbox'} onClick={stop(() => (inSpam ? actions.notSpam(email.id) : actions.restore(email.id)))}><InboxIcon size={17} /></button>
         : <button className="icon-btn" title="Archive (e)" onClick={stop(() => actions.archive(email.id))}><ArchiveIcon size={17} /></button>}
       {!inSpam && <button className="icon-btn" title="Report spam (!)" onClick={stop(() => actions.spam(email.id))}><JunkIcon size={17} /></button>}
-      <button className="icon-btn" title={inBin || inSpam ? 'Delete forever' : 'Delete (#)'} onClick={stop(() => actions.trash(email.id))}><TrashIcon size={17} /></button>
+      <button className="icon-btn" title={inBin || inSpam ? 'Delete forever' : 'Delete (#)'} onClick={stop(() => actions.trash(email.id))}><TrashIcon size={17} /></button></>}
     </span>
   );
 }
@@ -261,6 +262,7 @@ function TableRow({ email, selected, onMenu }: { email: ApiEmail; selected: bool
 }
 
 export default function MessageList() {
+  const viewing = useSession((s) => s.mode === 'viewing');
   const view = useMail((s) => s.view);
   const total = useMail((s) => s.total);
   const ids = useMail((s) => s.ids);
@@ -391,11 +393,11 @@ export default function MessageList() {
           <input ref={masterRef} type="checkbox" className="row-check master" title="Select all on this page"
             checked={allMatching || pageAllChecked} onChange={(e) => setAllChecked(e.target.checked)} />
           <span className="bulk-count">{selectedCount.toLocaleString()} selected</span>
-          {inBin
+          {!viewing && <>{inBin
             ? <button className="icon-btn" title={inSpam ? 'Not spam' : 'Restore to Inbox'} onClick={() => void runBulk('inbox')}><RestoreMailIcon /></button>
             : <button className="icon-btn" title="Archive" onClick={() => void runBulk('archive')}><ArchiveToolbarIcon /></button>}
           {!inSpam && <button className="icon-btn" title="Report spam" onClick={() => void runBulk('spam')}><JunkIcon /></button>}
-          <button className="icon-btn" title={inBin ? 'Delete forever' : 'Delete'} onClick={() => void runBulk('delete')}><TrashIcon /></button>
+          <button className="icon-btn" title={inBin ? 'Delete forever' : 'Delete'} onClick={() => void runBulk('delete')}><TrashIcon /></button></>}
           <span className="sep" />
           {anyUnreadSelected
             ? <button className="icon-btn" title="Mark read" onClick={() => void runBulk('read')}><EnvelopeOpenIcon /></button>
@@ -403,8 +405,8 @@ export default function MessageList() {
           <button className="icon-btn" title="Star" onClick={() => void runBulk('star')}><StarIcon /></button>
           <LabelPicker value={[]} onChange={(ids2) => ids2.forEach((id) => void runBulk('label', id))} />
           <span className="sep" />
-          <MoveMenu onPick={(target) => void runBulk('move', target)} />
-          <SnoozeButton title="Snooze" onPick={(at) => void runBulk('snooze', at)} />
+          {!viewing && <><MoveMenu onPick={(target) => void runBulk('move', target)} />
+          <SnoozeButton title="Snooze" onPick={(at) => void runBulk('snooze', at)} /></>}
           <div style={{ flex: 1 }} />
           <button className="icon-btn" title="Clear selection" onClick={() => clearChecked()}><CloseIcon /></button>
         </div>

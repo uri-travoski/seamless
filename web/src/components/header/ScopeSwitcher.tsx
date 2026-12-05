@@ -1,3 +1,4 @@
+import { useSession } from '../../state/session.ts';
 /**
  * Top-right scope switcher (T1 F-08): categories first (Unified, Work, Personal,
  * Disposable, custom), then every mailbox A–Z. Keyboard: g u / g w / g p / g d,
@@ -14,6 +15,7 @@ interface Row { kind: 'category' | 'mailbox' | 'shared'; scope: string; name: st
 export default function ScopeSwitcher({ dot }: { dot?: React.ReactNode }) {
   const overview = useMail((s) => s.overview);
   const scope = useMail((s) => s.scope);
+  const viewing = useSession((s) => s.mode === 'viewing');
   const route = useRouter((s) => s.route);
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState('');
@@ -139,11 +141,11 @@ export default function ScopeSwitcher({ dot }: { dot?: React.ReactNode }) {
               {sharedRows.map((r, i) => rowEl(r, cats.length + boxes.length + i))}
               {rows.length === 0 && <div className="menu-empty">Nothing matches “{filter}”</div>}
             </div>
-            <button className="switch-foot" onClick={() => { setOpen(false); navigate({ page: 'settings', tab: 'disposable' }); }}>
+            {!viewing && <button className="switch-foot" onClick={() => { setOpen(false); navigate({ page: 'settings', tab: 'disposable' }); }}>
               <TimerIcon size={15} /> Disposable addresses… + New address
-            </button>
+            </button>}
             <button className="switch-foot" onClick={() => { setOpen(false); navigate({ page: 'settings', tab: 'mailboxes' }); }}>
-              <SettingsIcon size={15} /> Manage mailboxes…
+              <SettingsIcon size={15} /> {viewing ? 'Manage IMAP backups…' : 'Manage mailboxes…'}
             </button>
           </div>
         </>

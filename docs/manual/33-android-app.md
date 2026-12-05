@@ -25,7 +25,7 @@ At the top right the app has a **mailbox selector** instead of an account picker
 - **New mail** — one notification per message, grouped per mailbox. It follows the same rules as the web app: Settings → Notifications, VIPs, quiet hours and muted mailboxes.
 - **Critical alerts** — when a mailbox stops working you get a red, high-priority notification on its own channel, even if you turned new-mail notifications off. See [Critical alerts](31-alerts.md).
 - **Hide message content** (in the app's notification settings) shows only "New mail" instead of the sender and subject. The server then never sends the text to Google's push service at all.
-- Viewing mode sends no mail notifications, because no mail is received. See [Viewing old mail](30-viewing-old-mail.md).
+- Viewer’s read-only IMAP backups don’t generate new-mail notifications. See [Viewing old mail](30-viewing-old-mail.md).
 
 If the administrator has not set up push (below), the app checks for new mail about every 15 minutes instead, and shows the same notifications. Settings → Notifications → **Check now** looks straight away.
 

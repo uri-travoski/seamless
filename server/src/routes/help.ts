@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { helpHeadingId } from '@seamless/shared';
 import { one } from '../db.ts';
 import { uid } from './util.ts';
 
@@ -27,26 +28,39 @@ export function register(app: FastifyInstance): void {
   }, async (req) => {
     const query = req.query.q?.trim().toLowerCase() ?? '';
     if (!query) return [];
-    const terms = query.split(/\s+/);
+    const terms = [...new Set(query.split(/\s+/))];
+    const plain = (line: string) => line.replace(/!?\[([^\]]*)\]\([^)]+\)/g, '$1').replace(/^[#\s]+|[*`]/g, '').trim();
+    const scoreTerms = (value: string) => terms.filter((term) => value.toLowerCase().includes(term)).length;
     return chapters().filter(({ id }) => id !== '00-index').flatMap(({ id, title, markdown }) => {
-      const lines = markdown.replace(/^# .+\r?\n/, '').split(/\r?\n/)
-        .map((line) => line.replace(/!?\[([^\]]*)\]\([^)]+\)/g, '$1').replace(/^[#\s]+|[*`]/g, '').trim());
-      const text = lines.join(' ').toLowerCase();
-      const heading = title.toLowerCase();
-      if (!terms.every((term) => heading.includes(term) || text.includes(term))) return [];
-      const matches = lines.map((line) => {
-        const lower = line.toLowerCase();
-        return { line, score: terms.filter((term) => lower.includes(term)).length };
-      }).sort((a, b) => b.score - a.score);
-      const line = matches[0]?.line ?? '';
-      const firstMatch = terms.map((term) => line.toLowerCase().indexOf(term))
+      const sections: { title: string; anchor?: string; lines: string[] }[] = [{ title: '', lines: [] }];
+      let fenced = false;
+      for (const line of markdown.replace(/^# .+\r?\n/, '').split(/\r?\n/)) {
+        if (/^\s*```/.test(line)) { fenced = !fenced; continue; }
+        const heading = !fenced && line.match(/^#{2,4}\s+(.+)$/);
+        if (heading) sections.push({ title: plain(heading[1]!), anchor: helpHeadingId(heading[1]!), lines: [] });
+        else if (line.trim()) sections.at(-1)!.lines.push(plain(line));
+      }
+      const chapterText = [title, ...sections.flatMap((section) => [section.title, ...section.lines])].join(' ').toLowerCase();
+      if (!terms.every((term) => chapterText.includes(term))) return [];
+
+      const best = sections.map((section) => {
+        const lines = section.lines.map((line) => ({ line, score: scoreTerms(line) }));
+        const first = lines.reduce<{ line: string; score: number } | undefined>((best, row) =>
+          !best || row.score > best.score ? row : best, undefined);
+        const heading = scoreTerms(section.title);
+        const coverage = scoreTerms([section.title, ...section.lines].join(' '));
+        return { section, line: first?.line ?? section.title, score: heading * 3 + coverage + (first?.score ?? 0) * 2 };
+      }).sort((a, b) => b.score - a.score)[0]!;
+      const firstMatch = terms.map((term) => best.line.toLowerCase().indexOf(term))
         .filter((index) => index >= 0).sort((a, b) => a - b)[0] ?? 0;
       const start = Math.max(0, firstMatch - 45);
       const end = start + 180;
-      const snippet = (start ? '…' : '') + line.slice(start, end) + (line.length > end ? '…' : '');
-      const score = terms.filter((term) => heading.includes(term)).length * 3 + (matches[0]?.score ?? 0);
-      return [{ id, title, snippet, score }];
-    }).sort((a, b) => b.score - a.score).map(({ id, title, snippet }) => ({ id, title, snippet }));
+      return [{
+        id, title, section: best.section.title, anchor: best.section.anchor,
+        snippet: (start ? '…' : '') + best.line.slice(start, end) + (best.line.length > end ? '…' : ''),
+        score: (title.toLowerCase() === query ? 100 : 0) + scoreTerms(title) * 8 + best.score,
+      }];
+    }).sort((a, b) => b.score - a.score).map(({ score: _score, ...result }) => result);
   });
 
   app.get('/api/help/:page', async (req, reply) => {

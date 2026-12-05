@@ -120,6 +120,8 @@ export interface ApiEmail {
   accountEmail: string;
   accountColor: string;
   mailboxId: string;
+  imapBackup?: boolean;
+  sourceMissing?: boolean;
   mailboxRoles?: MailboxRole[]; // Gmail archive folder memberships
   mailboxRole: MailboxRole;
   keywords: Record<string, boolean>; // $seen, $flagged, $answered, $draft
@@ -612,3 +614,5 @@ export interface ApiSavedView {
 }
 export interface ApiViewSuggestion { key: string; name: string; icon: string; query: string }
 export * from './addresses.ts';
+
+export { helpHeadingId } from './help.ts';

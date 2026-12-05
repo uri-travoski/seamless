@@ -1,4 +1,4 @@
-import { assertLive } from '../mode.ts';
+import { assertLive, isViewing } from '../mode.ts';
 import { SMTPServer } from 'smtp-server';
 import { simpleParser } from 'mailparser';
 import { q, one, run } from '../db.ts';
@@ -27,7 +27,7 @@ async function pickAccount(userId: number, from: string): Promise<AccountRow | n
 }
 
 export function startSmtpFacade(port = config.facade.smtpPort): SMTPServer | null {
-  if (!config.facade.enabled) return null;
+  if (isViewing() || !config.facade.enabled) return null;
   const server = new SMTPServer({
     banner: 'Seamless submission',
     authOptional: false,

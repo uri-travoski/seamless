@@ -76,6 +76,8 @@ export async function listMailboxes(userId: number, scope?: string): Promise<Api
 export interface MsgRow {
   id: number; user_id: number; account_id: number; mailbox_id: number; uid: number; thread_id: string;
   gmail_folder_roles: string[] | null;
+  imap_backup_missing: boolean;
+  inbound_kind?: string;
   subject: string; snippet: string; from_name: string; from_addr: string;
   to_json: string; cc_json: string; reply_to_json: string; delivered_to: string | null;
   date: number; size: number; unread: boolean; flagged: boolean; answered: boolean; draft: boolean;
@@ -89,7 +91,7 @@ export interface MsgRow {
 }
 
 const BASE_SELECT = `
-  SELECT m.*, a.email AS account_email, a.color AS account_color, COALESCE(m.gmail_folder_roles[1], mb.role) AS mailbox_role
+  SELECT m.*, a.inbound_kind, a.email AS account_email, a.color AS account_color, COALESCE(m.gmail_folder_roles[1], mb.role) AS mailbox_role
   FROM messages m
   JOIN accounts a ON a.id = m.account_id
   JOIN mailboxes mb ON mb.id = m.mailbox_id
@@ -146,6 +148,7 @@ export async function rowToApi(r: MsgRow, viewerId: number = r.user_id): Promise
     accountEmail: r.account_email,
     accountColor: r.account_color,
     mailboxId: `mb:${r.mailbox_id}`,
+    ...(r.inbound_kind === 'imap_backup' ? { imapBackup: true, sourceMissing: r.imap_backup_missing } : {}),
     ...(r.gmail_folder_roles ? { mailboxRoles: r.gmail_folder_roles as MailboxRole[] } : {}),
     mailboxRole: r.mailbox_role as MailboxRole,
     keywords: {
@@ -524,6 +527,7 @@ async function recordCorrection(userId: number, row: MsgRow, before: number[], a
 export async function moveEmail(userId: number, emailId: string, target: string): Promise<void> {
   const row = await getMsgRow(userId, emailId, 'write');
   if (!row) return;
+  if (row.inbound_kind === 'imap_backup') throw Object.assign(new Error('Backed-up mail is protected from moves and deletion.'), { statusCode: 409 });
   let targetMailboxId: number | null = null;
   if (target.startsWith('mb:')) {
     targetMailboxId = Number(target.slice(3));
@@ -566,6 +570,7 @@ export function setScheduleCanceller(fn: (messageId: string | null) => Promise<b
 export async function destroyEmail(userId: number, emailId: string): Promise<void> {
   const row = await getMsgRow(userId, emailId, 'write');
   if (!row) return;
+  if (row.inbound_kind === 'imap_backup') throw Object.assign(new Error('Backed-up mail is protected from moves and deletion.'), { statusCode: 409 });
   if (row.mailbox_role === 'scheduled') {
     await cancelSchedule(row.message_id);
     if (row.uid > 0) await enqueueOp(row.account_id, 'expunge', { mailboxId: row.mailbox_id, uid: row.uid });

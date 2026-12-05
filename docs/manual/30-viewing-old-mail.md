@@ -1,19 +1,21 @@
 # Seamless-Viewer
 
-Seamless-Viewer is a copy of Seamless running in **Viewing mode** for browsing and searching historical email. Use it to give old mail its own address, sign-in and storage while keeping it available for reference. You can open messages and attachments, follow threads, filter by mailbox or folder, and search by sender, date or attachment. The viewer reads its own imported copies, so you can browse successfully imported mail after the source mailbox or archive bucket is disconnected.
+Seamless Viewer keeps a searchable backup of your email on your own server. Connect a mailbox for **read-only IMAP backup**, or import an existing Google Takeout or Seamless archive. You can browse folders, search messages, and open attachments after the original mailbox or import source is disconnected.
 
-Viewing mode applies to the whole instance. It disables sending, receiving and live mailbox connections. Imported mail remains searchable and can be organised, exported or manually deleted by users with access. A dedicated viewer uses its own database and message storage so those changes affect the viewer's copy.
+Viewer stores mail in its own database and object storage. It keeps backed-up messages when they disappear upstream. The regular Seamless app handles sending and live mailbox management.
 
-## Choose an import method
+## Choose how to bring in mail
 
-- **Gmail Takeout ZIP or Gmail MBOX** → **Settings → Accounts → Import Gmail Takeout**. This creates a local Gmail archive mailbox.
+- **Read-only IMAP backup** → **Settings → IMAP backup → Add IMAP backup**. Viewer copies selected folders on a schedule.
+
+- **Gmail Takeout ZIP or Gmail MBOX** → **Settings → IMAP backup → Import Gmail Takeout**. This creates a local Gmail archive mailbox.
 - **Seamless archive in an S3-compatible bucket, as a ZIP or in a server folder** → **Settings → Archives**. This adds selected archived mailboxes and can merge selected settings.
 - **Full Seamless backup** → **Settings → Backup → Restore**. This replaces the viewer's data, including users and settings. Set the destination to Viewing mode before restoring and back up its current data if you need to keep it.
 
 ## Import Google Takeout email
 
 1. In Google Takeout, select **Mail** for the Gmail account you want to archive. Include all Mail data or choose the labels you need. Create the export and download the ZIP files.
-2. In Seamless-Viewer, open **Settings → Accounts → Import Gmail Takeout**.
+2. In Seamless-Viewer, open **Settings → IMAP backup → Import Gmail Takeout**.
 3. Enter an **Archive mailbox name** such as “Work Gmail 2015–2025” and the original **Gmail address**. The name appears in the mailbox switcher.
 4. In **Takeout ZIP or MBOX**, choose a Takeout ZIP containing Gmail or an extracted Gmail `.mbox`. Select **Import Gmail archive** and keep the tab open during upload.
 5. Watch the saved and already-present counts. Open the archive from the mailbox switcher when the import finishes. For multiple files, wait for each import to finish, then use the same Gmail address and archive name for the next file.
@@ -62,32 +64,33 @@ choices are added next to yours (nothing of yours is overwritten; duplicates are
 examples. In **Viewing mode** the labels and the *why?* explanation of old mail are shown, but the AI never runs: no AI calls are made and nothing
 is re-filed.
 
-## Viewing mode (Live vs Viewing only)
+## Back up a live mailbox over IMAP
 
-An app is either in **Live mode** (the normal app) or **Viewing mode** (a reference copy).
+Open **Settings → IMAP backup → Add IMAP backup**. Enter your provider’s hostname, port, username and password, then choose **Test connection and list folders**. Select individual folders or leave **All folders, including folders created later** enabled. **Start backup** begins the first sync. Viewer checks the source every 30 minutes by default. **Sync now** starts a check immediately, and **Pause** keeps the archive while stopping future syncs.
 
-| | Live | Viewing only |
-|---|---|---|
-| Fetch new mail (IMAP, POP3, push) | yes | **no** — nothing connects to any mail server |
-| Send mail (compose, reply, scheduled, forwarding, API, mail apps) | yes | **no** |
-| Read, search, labels, filters and rules (including **Run on existing mail**), saved views, templates, contacts, notes, stars, moves, delete, exports, backups, settings, users, shared mailboxes | yes | **yes — exactly the same** |
-| Drafts | saved on the server | saved in this app only |
+For Gmail, choose **Use Gmail settings** and enter your full Gmail address and a Google app password. Your Google account or administrator must allow app passwords. Enable **Show in IMAP** for the Gmail folders and labels you want and remove any IMAP folder-size limit. Select **All Mail** for archived messages and include **Sent**, **Drafts**, **Spam**, and **Trash** for those folders. Viewer can copy the messages Gmail exposes at the time of the sync. Messages already permanently removed from Gmail require an earlier backup. Where app passwords are unavailable, use a Google Takeout export.
 
-In Viewing mode the screen shows a bar, **"Viewing mode — reference copy. Mail cannot be sent or received."**, the browser tab starts with `[Viewing]`, the Compose button is greyed, and the Send button is disabled. The refusal is enforced by the server too: a send attempt (even from the API or a mail app) is answered with *"Viewing mode: sending mail is turned off"*, and nothing is stored from a push-inbound address.
+Viewer reads the source folders without changing messages or flags at the provider. Gmail messages that appear in several folders share one archived original. In Viewer the standard folders appear in the sidebar and custom IMAP folders or Gmail labels appear under **Labels**. Messages that disappear from the source keep their last archived location and display **Archived copy** when opened. Check **Settings → IMAP backup** for the last successful sync, skipped folders and failures.
+
+**Export MBOX** downloads a portable copy of the source archive. For a full Viewer recovery with sync settings and searchable mail, use **Settings → Backup**, turn on **Include emails**, and configure a separate backup bucket. Keep the instance’s encryption secret. The database backup stores the index and source settings, and the mail copy stores the original email files and attachments.
+
+## Viewing mode
+
+Regular Seamless in **Live mode** sends mail and syncs with the connected mailbox. Viewer in **Viewing mode** supports explicitly added read-only IMAP backup sources, Google Takeout and archive imports, browsing, search, labels, attachments, and export. It disables outgoing mail, POP3, push inbound mail, and the desktop mail listeners.
 
 ### Switching (administrators)
 **Settings → General → Mode.**
-- **Live → Viewing only**: confirm, and every connection to mail servers is closed.
+- **Live → Viewing** closes the existing live connections and starts configured read-only backup sources.
 - **Viewing only → Live**: you are warned that *"This instance will start fetching and sending mail for its connected mailboxes"* and must type **LIVE**. Mail that was queued earlier (scheduled sends, messages waiting to send, pending changes to mail servers — for example because a backup was restored here) is counted and, by default, **discarded**, so old queued mail is never sent by surprise. Untick the box to keep it.
 - If the server was started with `SEAMLESS_MODE=viewing` (or `live`), the switch shows **"Set by the server configuration"** and cannot be changed in the app.
 
-Restoring a backup into a Viewing instance never connects to a mail server, even though the restored mailboxes still carry passwords.
+Viewer resumes enabled read-only backup sources after a restore and restart. Restored live accounts stay disconnected.
 
 The mode is also shown on **Settings → Health** and in `/healthz` (`"mode":"viewing"`).
 
 ## Recipe: a second copy that only views old mail
 
-This keeps old mail away from your everyday app: a second copy of the app that cannot send or receive, with its own database and bucket.
+Run Viewer with its own database and bucket to keep your backup separate from the mailbox you use every day.
 
 **(a) What you need**
 - A second copy of the app (the same image or source as your live one) on any machine, ideally not exposed to the internet.
@@ -106,7 +109,7 @@ For one Compose project on the same host, define separate live and viewer app se
 
 **(c) First login.** Open `http://127.0.0.1:4902`. A new Viewer asks you to create its first administrator. Choose any email and password. You will see the Viewing mode bar straight away.
 
-**(d) Bring the archives in.** **Settings → Archives → Attach a bucket**, fill in the bucket that holds your archives (a read-only key is enough), **Test and attach**, tick the archives and press **Import**. Or upload a Seamless archive `.zip`. For a Google Takeout ZIP or MBOX file, use **Settings → Accounts → Import Gmail Takeout**. Use the import steps above for each format.
+**(d) Bring the archives in.** **Settings → Archives → Attach a bucket**, fill in the bucket that holds your archives (a read-only key is enough), **Test and attach**, tick the archives and press **Import**. Or upload a Seamless archive `.zip`. For a Google Takeout ZIP or MBOX file, use **Settings → IMAP backup → Import Gmail Takeout**. Use the import steps above for each format.
 
 **(e) Browse and search.** Each archived mailbox appears as "Archive — name@example.com (2012–2020)". Search with the normal search box and every operator (`from:`, `before:`, `attachment:`…). Labels, saved views and templates that came with the archive are ready to use.
 

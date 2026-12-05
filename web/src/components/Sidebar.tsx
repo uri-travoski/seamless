@@ -87,11 +87,13 @@ export default function Sidebar({ open, onNavigate, onAddLabel }: { open: boolea
   useEffect(() => { void useViews.getState().load(); }, [overview]);
   const pinned = views.filter((v) => v.pinned);
   const [newLeads, setNewLeads] = useState(0);
-  useEffect(() => { api.get<{ total: number }>('/api/leads?status=new&limit=1').then((r) => setNewLeads(r.total)).catch(() => {}); }, [overview]);
+  useEffect(() => { if (!viewingMode) void api.get<{ total: number }>('/api/leads?status=new&limit=1').then((r) => setNewLeads(r.total)).catch(() => {}); }, [overview, viewingMode]);
   const openView = (v: { query: string; scope: string }) => { navigate({ page: 'mail', scope: scopeToSlug(v.scope, overview), folder: 'search', q: v.query }); onNavigate(); };
   const viewActive = (v: { query: string; scope: string }) =>
     route.page === 'mail' && route.folder === 'search' && route.q === v.query && route.scope === scopeToSlug(v.scope, overview);
 
+  const showFolder = (folder: string) => !viewingMode || !['templates', 'scheduled', 'review', 'assigned', 'unassigned', 'waiting', 'snoozed', 'readlater', 'leads'].includes(folder);
+  const extraFolders = sidebar.more.filter(showFolder);
   const folderItem = (folder: string, nested = false) => {
     const Icon = FOLDER_ICON[folder] ?? FolderIcon;
     const role = FOLDER_ROLE[folder];
@@ -175,26 +177,24 @@ export default function Sidebar({ open, onNavigate, onAddLabel }: { open: boolea
     <IconContext.Provider value={{ weight: settings.theme === 'simply' ? 'regular' : 'fill', size: 18 }}>
     <nav className={`sidebar ${open ? 'open' : ''} ${settings.sidebarCollapsed ? 'collapsed' : ''}`} aria-label="Folders">
       <div className="side-brand mobile-only"><MailLogo size="1.4em" /><span className="app-name">{settings.appName || 'Seamless'}</span></div>
-      <div className="compose-actions">
-        {viewingMode
-          ? <button className="btn compose-btn" disabled title="Viewing mode: mail cannot be sent from this copy"><ComposeIcon /> <span className="compose-label">Compose</span></button>
-          : <button className="btn primary compose-btn" onClick={openBlank} title="Compose (c)"><ComposeIcon /> <span className="compose-label">Compose</span></button>}
-      </div>
+      {!viewingMode && <div className="compose-actions">
+        <button className="btn primary compose-btn" onClick={openBlank} title="Compose (c)"><ComposeIcon /> <span className="compose-label">Compose</span></button>
+      </div>}
 
       <div className="side-section">
-        {sidebar.order.map((folder) => (
+        {sidebar.order.filter(showFolder).map((folder) => (
           <div key={folder}>
             {folderItem(folder)}
-            {folder === 'inbox' && (reviewCount > 0 || isActive('review')) && folderItem('review', true)}
+            {!viewingMode && folder === 'inbox' && (reviewCount > 0 || isActive('review')) && folderItem('review', true)}
           </div>
         ))}
-        {sidebar.more.length > 0 && (
+        {extraFolders.length > 0 && (
           <>
             <button className="side-item more-toggle" onClick={() => setMoreOpen((v) => !v)} aria-expanded={moreOpen}>
               {moreOpen ? <CaretDownIcon className="glyph" size={14} /> : <CaretRightIcon className="glyph" size={14} />}
               <span className="name">{moreOpen ? 'Less' : 'More'}</span>
             </button>
-            {(moreOpen || sidebar.more.some((f) => isActive(f))) && sidebar.more.map((f) => folderItem(f, true))}
+            {(moreOpen || extraFolders.some((f) => isActive(f))) && extraFolders.map((f) => folderItem(f, true))}
           </>
         )}
       </div>

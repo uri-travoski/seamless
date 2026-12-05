@@ -20,6 +20,7 @@ const ROLE_NAME: Record<Role, string> = { mail: 'Mail', backup: 'Backups', spool
 const when = (t: number | null) => (t ? new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'never');
 
 function StorageAdmin() {
+  const viewing = useSession((s) => s.mode === 'viewing');
   const [data, setData] = useState<Listing | null>(null);
   const [usage, setUsage] = useState<{ objects: number; bytes: number } | null>(null);
   const [adding, setAdding] = useState<Role | null>(null);
@@ -70,7 +71,7 @@ function StorageAdmin() {
     <div className="storage-page">
       <h2>Storage</h2>
       <p className="settings-desc">
-        Where Seamless keeps your raw mail, your database backups and (optionally) the inbound spool. Every connection is
+        Where Seamless keeps your raw mail and database backups{viewing ? '.' : ', plus optional inbound spool copies.'} Every connection is
         tested before it is saved. Credentials are stored encrypted and are never shown again.
       </p>
 
@@ -85,7 +86,7 @@ function StorageAdmin() {
 
       <StorageMigration targets={data.targets} onChanged={() => void load()} />
 
-      {(['mail', 'backup', 'spool'] as Role[]).map((role) => {
+      {(viewing ? ['mail', 'backup'] as const : ['mail', 'backup', 'spool'] as const).map((role) => {
         const rows = data.targets.filter((t) => t.role === role);
         return (
           <section key={role} className="health-card ok" style={{ marginTop: 12 }}>
@@ -142,12 +143,13 @@ import ArchiveSettings from './ArchiveSettings.tsx';
 import { navigate } from '../../router.ts';
 
 export default function StorageSettings() {
+  const viewing = useSession((s) => s.mode === 'viewing');
   const isAdmin = useSession((s) => s.user?.role === 'admin');
   return (
     <div>
       {isAdmin ? <StorageAdmin /> : <h2>Storage</h2>}
       <MySpace />
-      <RetentionPanel />
+      {!viewing && <RetentionPanel />}
       {isAdmin && <MaintenancePanel />}
       {!isAdmin && <ArchiveSettings />}
       {isAdmin && <p className="settings-desc">Moving old mail out of the app to a backup target: see <button className="linklike" onClick={() => navigate({ page: 'settings', tab: 'backup' })}>Archive old mail</button> under Backup.</p>}

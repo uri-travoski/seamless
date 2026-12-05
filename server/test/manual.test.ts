@@ -40,6 +40,11 @@ describe('manual pages', () => {
       expect.objectContaining({ id: '05-accounts-providers', snippet: expect.stringMatching(/MBOX/) }),
     ]));
 
+    const section = await app.inject({ url: '/api/help/search?q=back%20up%20a%20live%20mailbox%20over%20IMAP', headers });
+    expect(section.json()[0]).toMatchObject({
+      id: '30-viewing-old-mail', section: 'Back up a live mailbox over IMAP', anchor: 'back-up-a-live-mailbox-over-imap',
+    });
+
     const empty = await app.inject({ url: '/api/help/search?q=nonexistentmanualterm', headers });
     expect(empty.json()).toEqual([]);
   });

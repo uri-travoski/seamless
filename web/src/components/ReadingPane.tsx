@@ -308,6 +308,7 @@ function TeachPanel({ email, onClose }: { email: ApiEmail; onClose: () => void }
 
 
 function MessageCard({ email, expanded, onToggle }: { email: ApiEmail; expanded: boolean; onToggle: () => void }) {
+  const viewing = useSession((s) => s.mode === 'viewing');
   const settings = useSession((s) => s.settings);
   const openReply = useCompose((s) => s.openReply);
   const openDraft = useCompose((s) => s.openDraft);
@@ -422,12 +423,11 @@ function MessageCard({ email, expanded, onToggle }: { email: ApiEmail; expanded:
             </tbody></table>
           )}
           <BounceBanner email={email} />
-          <DisposableChip email={email} />
-          <NewsletterPrompt email={email} />
+          {!viewing && <><DisposableChip email={email} /><NewsletterPrompt email={email} /></>}
           <RiskBanner email={email} linksOn={linksOn} onEnableLinks={() => setLinksOn(true)} />
           {email.needsReview && <ReviewBanner email={email} />}
-          <FollowupBanner email={email} />
-          {email.openCount >= 0 && (
+          {!viewing && <FollowupBanner email={email} />}
+          {!viewing && email.openCount >= 0 && (
             <div className="track-wrap">
               <button className={`track-banner ${email.openCount > 0 ? 'clickable' : ''}`}
                 onClick={() => { if (email.openCount > 0) { const n = !trackOpen; setTrackOpen(n); if (n) void loadTracking(); } }}>
@@ -467,7 +467,7 @@ function MessageCard({ email, expanded, onToggle }: { email: ApiEmail; expanded:
           {body && (body.pgp || body.smime || body.pgpKeys?.length) && (
             <PgpBar emailId={email.id} smime={body.smime ?? null} pgp={body.pgp ?? null} keys={body.pgpKeys ?? []} onUnlock={(pass) => fetchBody(email.id, remoteLoaded, pass).then(setBody).catch(() => toast('Could not open the message', 'error'))} onImported={() => fetchBody(email.id, remoteLoaded).then(setBody).catch(() => {})} />
           )}
-          {body?.invite && <InviteCard invite={body.invite} onChange={(invite) => setBody({ ...body, invite })} />}
+          {!viewing && body?.invite && <InviteCard invite={body.invite} onChange={(invite) => setBody({ ...body, invite })} />}
           <div className="msg-body">
             {!body && <div style={{ color: 'var(--md-text-faint)', fontSize: 13 }}>Loading…</div>}
             {body && (body.html
@@ -508,9 +508,11 @@ function MessageCard({ email, expanded, onToggle }: { email: ApiEmail; expanded:
             </div>
           )}
           {imagePreview && <ImageLightbox image={imagePreview} onClose={() => setImagePreview(null)} />}
-          {!email.keywords.$draft && <QuickReplies email={email} />}
+          {!viewing && !email.keywords.$draft && <QuickReplies email={email} />}
           <div className="card-actions">
-            {email.keywords.$draft ? (
+            {viewing ? (
+              <a className="btn" href={`/api/raw/${email.id}`} style={{ textDecoration: 'none' }}><DownloadIcon /> .eml</a>
+            ) : email.keywords.$draft ? (
               <button className="btn" onClick={() => body && void openDraft(email, body)}><PencilIcon /> Edit draft</button>
             ) : (
               <>
@@ -606,6 +608,7 @@ function ConnectorButtons({ emailId }: { emailId: string }) {
 }
 
 export default function ReadingPane() {
+  const viewing = useSession((s) => s.mode === 'viewing');
   const selectedId = useMail((s) => s.selectedId);
   const threadIds = useMail((s) => s.threadIds);
   const emails = useMail((s) => s.emails);
@@ -662,36 +665,37 @@ export default function ReadingPane() {
       <div className="read-toolbar">
         <button className="icon-btn" title="Back to list (u)" onClick={() => void select(null)}><BackIcon /></button>
         <span className="tb-sep" />
-        {inBin
+        {!selected.imapBackup && <>{inBin
           ? <button className="icon-btn" title={selected.mailboxRole === 'junk' ? 'Not spam' : 'Restore to Inbox'} onClick={() => (selected.mailboxRole === 'junk' ? actions.notSpam(selected.id) : actions.restore(selected.id))}><RestoreMailIcon /></button>
           : <button className="icon-btn" title="Archive (e)" onClick={() => actions.archive(selected.id)}><ArchiveToolbarIcon /></button>}
         {selected.mailboxRole !== 'junk' && <button className="icon-btn" title="Report spam (!)" onClick={() => actions.spam(selected.id)}><JunkIcon /></button>}
-        <button className="icon-btn" title={inBin ? 'Delete forever' : 'Delete (#)'} onClick={() => actions.trash(selected.id)}><TrashIcon /></button>
+        <button className="icon-btn" title={inBin ? 'Delete forever' : 'Delete (#)'} onClick={() => actions.trash(selected.id)}><TrashIcon /></button></>}
         <span className="tb-sep" />
         <button className="icon-btn" title="Mark unread (Shift+U)" onClick={() => { markRead(selected.id, false); void select(null); }}><EnvelopeIcon /></button>
         <button className={`icon-btn ${selected.keywords.$flagged ? 'active' : ''}`} title="Star (s)" onClick={() => actions.star(selected.id)}><StarIcon weight={selected.keywords.$flagged ? 'fill' : 'regular'} /></button>
         <LabelPicker value={selected.labelIds} accountId={selected.accountId} onChange={(ids) => applyLabels(selected.id, ids)} />
-        {selected.mailboxRole === 'inbox' && selected.snoozeAllowed === false && <button className="icon-btn" disabled title="Snoozing is off for this shared mailbox" aria-label="Snoozing is off for this shared mailbox"><SnoozeIcon /></button>}
-        {selected.mailboxRole === 'inbox' && selected.snoozeAllowed !== false && <SnoozeButton onPick={(at) => void actions.snooze(selected.id, at)} />}
+        {!viewing && selected.mailboxRole === 'inbox' && selected.snoozeAllowed === false && <button className="icon-btn" disabled title="Snoozing is off for this shared mailbox" aria-label="Snoozing is off for this shared mailbox"><SnoozeIcon /></button>}
+        {!viewing && selected.mailboxRole === 'inbox' && selected.snoozeAllowed !== false && <SnoozeButton onPick={(at) => void actions.snooze(selected.id, at)} />}
         {selected.snoozedUntil && selected.snoozedBy && <span className="dim" style={{ fontSize: 12 }}>Snoozed by {selected.snoozedBy} until {new Date(selected.snoozedUntil).toLocaleString()}</span>}
         <span className="tb-sep" />
-        {!selected.keywords.$draft && <>
+        {!viewing && !selected.keywords.$draft && <>
           <button className="icon-btn" title="Reply (r)" onClick={() => actions.reply(selected.id)}><ReplyIcon /></button>
           <button className="icon-btn" title="Reply all (a)" onClick={() => actions.replyAll(selected.id)}><ReplyAllIcon /></button>
           <button className="icon-btn" title="Forward (f)" onClick={() => actions.forward(selected.id)}><ForwardIcon /></button>
         </>}
         <span className="tb-sep" />
         <ToolbarMore email={selected} />
-        <button className={`icon-btn ${teachOpen ? 'active' : ''}`} title="Teach the AI about emails like this" onClick={() => setTeachOpen((v) => !v)}><SparkleIcon /></button>
+        {!viewing && <button className={`icon-btn ${teachOpen ? 'active' : ''}`} title="Teach the AI about emails like this" onClick={() => setTeachOpen((v) => !v)}><SparkleIcon /></button>}
         <div style={{ flex: 1 }} />
-        <ConnectorButtons emailId={selected.id} />
-        <button className="btn ghost" disabled={summarizing} onClick={summarize}><SparkleIcon /> {summarizing ? 'Summarizing…' : 'Summarize'}</button>
+        {!viewing && <><ConnectorButtons emailId={selected.id} />
+        <button className="btn ghost" disabled={summarizing} onClick={summarize}><SparkleIcon /> {summarizing ? 'Summarizing…' : 'Summarize'}</button></>}
       </div>
       </IconContext.Provider>
       <div className="read-scroll">
         {teachOpen && <div style={{ padding: '12px 16px 0' }}><TeachPanel email={selected} onClose={() => setTeachOpen(false)} /></div>}
         <h1 className="read-subject">
           {selected.subject || '(no subject)'}
+          {selected.sourceMissing && <span className="thread-count">Archived copy</span>}
           {thread.length > 1 && <span className="thread-count">{thread.length} messages</span>}
           {chips.map((l) => (
             <span key={l!.id} className="chip" style={{ background: l!.color, color: readableTextOn(l!.color) }}>

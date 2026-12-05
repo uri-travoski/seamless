@@ -173,5 +173,5 @@ startSmtpFacade();
 await syncManager.startAll();
 
 await app.listen({ port: config.port, host: process.env.SEAMLESS_BIND_HOST || '0.0.0.0' });
-if (currentMode() === 'viewing') console.log('VIEWING MODE: mail is neither received nor sent');
+if (currentMode() === 'viewing') console.log('VIEWING MODE: only read-only IMAP backups and archive imports are enabled');
 console.log(`Seamless server on ${config.publicUrl} (port ${config.port})`);

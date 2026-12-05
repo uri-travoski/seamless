@@ -1,3 +1,4 @@
+import { isViewing } from '../mode.ts';
 import net from 'node:net';
 import tls from 'node:tls';
 import fs from 'node:fs';
@@ -521,7 +522,7 @@ class ImapSession {
 }
 
 export function startImapFacade(port = config.facade.imapPort): net.Server | null {
-  if (!config.facade.enabled) return null;
+  if (isViewing() || !config.facade.enabled) return null;
   const useTls = config.facade.tlsKeyFile && config.facade.tlsCertFile;
   const handler = (socket: net.Socket) => new ImapSession(socket);
   const server = useTls

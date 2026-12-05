@@ -91,6 +91,7 @@ export const useCompose = create<ComposeState>((set, get) => ({
   },
 
   openBlank: async () => {
+    if (useSession.getState().mode === 'viewing') return;
     const identities = get().identities;
     const sig = await signatureHtml(identities[0] ?? null);
     set({
@@ -107,6 +108,7 @@ export const useCompose = create<ComposeState>((set, get) => ({
 
   /** Templates view → new message from a template (default From = the template's mailbox). */
   openTemplate: async (t) => {
+    if (useSession.getState().mode === 'viewing') return;
     const identities = get().identities;
     const identity = (t.accountId ? identities.find((i) => i.accountId === t.accountId && !i.isAlias) : null) ?? identities[0] ?? null;
     const filled = await fillTemplate(t, { identity, to: [], subject: '' });
@@ -125,6 +127,7 @@ export const useCompose = create<ComposeState>((set, get) => ({
 
   /** Undo send: put a held message back into a compose window exactly as it was. */
   openFromPayload: (p) => {
+    if (useSession.getState().mode === 'viewing') return;
     const identities = get().identities;
     const identity = identities.find((i) => i.accountId === p.accountId && i.email.toLowerCase() === p.fromEmail.toLowerCase())
       ?? identities.find((i) => i.accountId === p.accountId) ?? identities[0] ?? null;
@@ -140,6 +143,7 @@ export const useCompose = create<ComposeState>((set, get) => ({
   },
 
   openLead: async (o) => {
+    if (useSession.getState().mode === 'viewing') return;
     const identities = get().identities;
     const identity = (o.identityId ? identities.find((i) => i.id === o.identityId) : null)
       ?? (o.accountId ? identities.find((i) => i.accountId === o.accountId && !i.isAlias) : null) ?? identities[0] ?? null;
@@ -155,6 +159,7 @@ export const useCompose = create<ComposeState>((set, get) => ({
   },
 
   openReply: async (email, mode, template) => {
+    if (useSession.getState().mode === 'viewing') return;
     let identity: ApiIdentity | null = null;
     let viaDisposable: string | undefined;
     try { const m = await matchIdentity(email.id); identity = m; viaDisposable = m.viaDisposable; } catch { identity = get().identities[0] ?? null; }
@@ -227,6 +232,7 @@ export const useCompose = create<ComposeState>((set, get) => ({
   },
 
   openDraft: async (email, body) => {
+    if (useSession.getState().mode === 'viewing') return;
     let identity: ApiIdentity | null = null;
     const fromAddr = email.from[0]?.email?.toLowerCase();
     identity = get().identities.find((i) => i.email.toLowerCase() === fromAddr) ?? get().identities[0] ?? null;

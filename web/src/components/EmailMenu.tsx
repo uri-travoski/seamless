@@ -1,6 +1,7 @@
 /** Gmail-style action menu for one message (T1 F-16): right-click in the list, "More" in the reading pane. */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ApiEmail } from '@seamless/shared';
+import { useSession } from '../state/session.ts';
 import { useMail } from '../state/mail.ts';
 import { actions } from '../state/actions.ts';
 import { SnoozeList } from './SnoozeMenu.tsx';
@@ -28,6 +29,7 @@ function Sub({ label, Icon, children }: { label: string; Icon: any; children: Re
 }
 
 export function EmailMenuItems({ email, close }: { email: ApiEmail; close: () => void }) {
+  const viewing = useSession((s) => s.mode === 'viewing');
   const labels = useMail((s) => s.labels);
   const mailboxes = useMail((s) => s.mailboxes);
   const unread = email.keywords.$seen !== true;
@@ -44,7 +46,7 @@ export function EmailMenuItems({ email, close }: { email: ApiEmail; close: () =>
 
   return (
     <>
-      {!email.keywords.$draft && <>
+      {!viewing && !email.keywords.$draft && <>
         {item('Reply', ReplyIcon, () => actions.reply(email.id))}
         {item('Reply all', ReplyAllIcon, () => actions.replyAll(email.id))}
         {item('Forward', ForwardIcon, () => actions.forward(email.id))}
@@ -54,18 +56,18 @@ export function EmailMenuItems({ email, close }: { email: ApiEmail; close: () =>
       {item(starred ? 'Remove star' : 'Star', StarIcon, () => actions.star(email.id))}
       {email.disposable && !email.disposable.kept && email.disposable.deleteAt && item('Keep (do not delete)', CheckIcon, () => void keepMessage(email.id, () => { void useMail.getState().refreshCurrent(); }))}
       {email.disposable?.status === 'active' && item('Stop this address', BlockIcon, () => void stopWithUndo(email.disposable!.id, () => { void useMail.getState().refreshCurrent(); }))}
-      {email.mailboxRole === 'inbox' && email.snoozeAllowed !== false && (
+      {!viewing && email.mailboxRole === 'inbox' && email.snoozeAllowed !== false && (
         <Sub label="Snooze" Icon={SnoozeIcon}>
           <SnoozeList onPick={(at) => { close(); void actions.snooze(email.id, at); }} />
         </Sub>
       )}
-      {email.mailboxRole === 'sent' && (
+      {!viewing && email.mailboxRole === 'sent' && (
         <Sub label="Follow up…" Icon={AlarmIcon}>
           <FollowupChoices onPick={(days) => { close(); void actions.followup(email.id, days); }} />
         </Sub>
       )}
-      {email.followupId && item('Cancel reminder', AlarmIcon, () => void actions.cancelFollowup(email.followupId!))}
-      {email.snoozedUntil && item('Remove snooze', SnoozeIcon, () => { void api.del(`/api/snooze/${encodeURIComponent(email.threadId)}`).then(() => useMail.getState().refreshCurrent()); })}
+      {!viewing && email.followupId && item('Cancel reminder', AlarmIcon, () => void actions.cancelFollowup(email.followupId!))}
+      {!viewing && email.snoozedUntil && item('Remove snooze', SnoozeIcon, () => { void api.del(`/api/snooze/${encodeURIComponent(email.threadId)}`).then(() => useMail.getState().refreshCurrent()); })}
       <Sub label="Label" Icon={TagIcon}>
         {labels.length === 0 && <div className="menu-empty">No labels yet</div>}
         {labels.map((l) => {
@@ -78,7 +80,7 @@ export function EmailMenuItems({ email, close }: { email: ApiEmail; close: () =>
           );
         })}
       </Sub>
-      <Sub label="Move to" Icon={FolderIcon}>
+      {!email.imapBackup && <><Sub label="Move to" Icon={FolderIcon}>
         {email.mailboxRole !== 'inbox' && item('Inbox', InboxIcon, () => actions.move(email.id, 'u:inbox', 'Inbox'))}
         {email.mailboxRole !== 'archive' && item('Archive', ArchiveIcon, () => actions.move(email.id, 'u:archive', 'Archive'))}
         {folders.filter((f) => !f.role).map((f) => item(f.name, FolderIcon, () => actions.move(email.id, f.id, f.name)))}
@@ -87,12 +89,12 @@ export function EmailMenuItems({ email, close }: { email: ApiEmail; close: () =>
       {!inBin && !inSpam && item('Archive', ArchiveIcon, () => actions.archive(email.id))}
       {inSpam ? item('Not spam', InboxIcon, () => actions.notSpam(email.id)) : item('Report spam', JunkIcon, () => actions.spam(email.id))}
       {inBin && item('Restore to Inbox', InboxIcon, () => actions.restore(email.id))}
-      {item(inBin || inSpam ? 'Delete forever' : 'Delete', TrashIcon, () => actions.trash(email.id), 'danger-item')}
+      {item(inBin || inSpam ? 'Delete forever' : 'Delete', TrashIcon, () => actions.trash(email.id), 'danger-item')}</>}
       {item(email.vip ? 'Remove sender from VIPs' : 'Mark sender as VIP', StarIcon, () => void actions.toggleVip(email.id))}
-      {item('Block sender', BlockIcon, () => void actions.blockSender(email.id))}
-      {item('Create filter from this…', FilterIcon, () => actions.createFilter(email.id))}
+      {!viewing && item('Block sender', BlockIcon, () => void actions.blockSender(email.id))}
+      {!viewing && item('Create filter from this…', FilterIcon, () => actions.createFilter(email.id))}
       <div className="menu-sep" />
-      {email.openCount >= 0 && item('Open report', EyeIcon, () => actions.openReport(email.id))}
+      {!viewing && email.openCount >= 0 && item('Open report', EyeIcon, () => actions.openReport(email.id))}
       {item('Print', PrinterIcon, () => void actions.print(email.id))}
       {item('View original', SourceIcon, () => actions.viewOriginal(email.id))}
       {item('Download .eml', DownloadIcon, () => actions.downloadEml(email.id))}
