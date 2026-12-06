@@ -32,7 +32,7 @@ services:
       retries: 10
 
   app:
-    image: ${SEAMLESS_IMAGE:-ghcr.io/uri-travoski/seamless:2.10.16}
+    image: ${SEAMLESS_IMAGE:-ghcr.io/uri-travoski/seamless:2.10.17}
     restart: unless-stopped
     env_file: ../.env.viewer
     environment:

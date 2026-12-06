@@ -1,124 +1,116 @@
 # Seamless for Android
 
-A small Android app for your Seamless server. It looks and feels like the Gmail app, but it works with all your mailboxes at once and with the same email address and password you use on the web. Everything (mail, labels, mailbox groups, settings) comes from the server after you sign in; the only thing the app asks for is the server address.
+Seamless for Android is a small, native app for your own Seamless server. It uses the same sign-in, mailboxes, labels and saved searches as the web app. This guide covers Android app **1.2.6** with a current Seamless server. The app supports **Android 8.0 and later**.
 
-> Version 1.0.0. Screenshots are not included in this manual; the screens follow the Gmail app closely.
+## Choose live Seamless or Viewer
 
-## Install
+| What you want to do | Which server to use |
+|---|---|
+| Read and reply to new mail, send messages, and organise a live inbox | Sign in to **Seamless**. Its default web port is **4900**. |
+| Read and search historical mail imported or backed up by Viewer | Sign in to **Seamless Viewer**. Its default web port is **4902**. |
+| Search current mail and the archive from one app session | Sign in to **Seamless**, pair it with Viewer in the web settings, and use **Also search Viewer** on Android. |
 
-1. Get the APK file from your administrator, or open `http://<server>/downloads/seamless.apk` on the phone (the administrator makes this work by setting the environment variable `SEAMLESS_APK_PATH` to the APK file on the server; with it unset the address shows "not configured"). You can also build it from the `mobile/` folder (see `mobile/README.md`), or install it from a computer with `adb install seamless-1.0.0.apk`.
-2. Copy it to your phone and open it. Android asks once to allow installing from that source.
-3. Open **Seamless** and type the server address, for example `https://mail.example.com`. A server on your home network can use `http://192.168.x.x:4900`; anywhere else the address must start with `https://`.
+Seamless and Viewer can run on the same machine, but the supplied stacks keep separate accounts and mail databases. Use the login configured on the server you are connecting to. Viewer protects backed-up mail from folder moves and deletion. You can read mail, search, download attachments, and work with your personal notes. Sending, replying and forwarding are available on live Seamless. To connect a backup source, import an archive, or change storage settings, use the [Viewer web app](30-viewing-old-mail.md).
 
-## Signing in
+## Install or update the Android app
 
-On first launch type the server address and press **Check**: the app shows the server's name and version so you know it is the right one. Then use your Seamless email and password. A wrong password or an unreachable server gives a plain-words message. Open the menu (top left) and choose **Log out** to sign the phone out. If you turned on two-factor sign-in you are asked for the 6-digit code (or a recovery code) too. The phone stays signed in for **90 days after you last used it** — every time you open the app the clock restarts.
+1. On the phone, open the [Seamless GitHub releases](https://github.com/uri-travoski/seamless/releases) and look for a release named **Seamless Android**. Download its `seamless-<version>.apk` asset. If your administrator supplies the APK, use the copy they provide.
+2. Open the downloaded file. If Android asks whether to allow installs from that source, follow the prompt for your browser or file manager, then return to the installer and tap **Install**.
+3. Open **Seamless**. When upgrading, install an APK signed with the same key over your current app to keep its settings and sign-in. A signing mismatch can prevent an update. Ask your administrator for the matching APK before removing an existing installation.
 
-Your phone shows up in **Settings → Security → Where you're signed in** as *Seamless for Android — your phone's name*. Press **Sign out** there and the phone is signed out immediately (the app returns to its sign-in screen and stops getting notifications). Signing out inside the app does the same.
+For builds installed from GitHub, open **Menu → Settings → About → Check for updates**. If the app offers an update, open the release and install its APK. Developers can build the app from `mobile/` and use `adb install -r seamless-1.2.6.apk` from a connected computer. An administrator can also arrange for their server to serve the file at `/downloads/seamless.apk` using `SEAMLESS_APK_PATH`. In Docker, the configured path must be readable inside the app container.
 
-## The mailbox selector
+## Connect and sign in
 
-At the top right the app has a **mailbox selector** instead of an account picker. Choose **All mailboxes (Unified)**, one of your **categories** (Work, Personal, Disposable… the same ones as the web switcher) or a single mailbox. The choice filters the list, search, counts and the "From" address when you write a message.
+1. Put the phone on a network that can reach the server. For a home server, use the same Wi-Fi network. If your server is reached through a VPN, connect that VPN first.
+2. Enter the full server address, including `http://` or `https://` and any nonstandard port. For example, use `http://192.168.1.20:4900` for live Seamless on that LAN, `http://192.168.1.20:4902` for its Viewer, or `https://mail.example.com` for a server with a public HTTPS address.
+3. Tap **Check**. Verify the server name and version the app shows. For a LAN server, use the server computer's LAN address. `localhost` and `127.0.0.1` on Android refer to the phone itself.
+4. Enter the email and password for that Seamless or Viewer instance, then tap **Sign in**. If you enabled two-factor sign-in, enter your current six-digit code or use a recovery code.
+5. Choose whether to allow Android notifications. You can change this later in **Settings → Notifications**.
 
-## Notifications
+The app accepts plain HTTP on a private network. Use HTTPS for a public server. To change servers, sign out via the menu and choose **Change** beside the displayed server address. In the web app, **Settings → Security → Where you're signed in** lets you revoke a phone's session. Android may also ask you to sign in again if the session expired or an administrator disabled the account.
 
-- **New mail** — one notification per message, grouped per mailbox. It follows the same rules as the web app: Settings → Notifications, VIPs, quiet hours and muted mailboxes.
-- **Critical alerts** — when a mailbox stops working you get a red, high-priority notification on its own channel, even if you turned new-mail notifications off. See [Critical alerts](31-alerts.md).
-- **Hide message content** (in the app's notification settings) shows only "New mail" instead of the sender and subject. The server then never sends the text to Google's push service at all.
-- Viewer’s read-only IMAP backups don’t generate new-mail notifications. See [Viewing old mail](30-viewing-old-mail.md).
+## Find and organise mail
 
-If the administrator has not set up push (below), the app checks for new mail about every 15 minutes instead, and shows the same notifications. Settings → Notifications → **Check now** looks straight away.
+- **Switch mailboxes.** Tap the selector at the top right for **All mailboxes**, a category such as Work, or a single mailbox. Your selection scopes the list, counts and local search. The app remembers your choice.
+- **Browse and refresh.** Use the **All**, **Unread**, and **Attachments** chips or a pinned smart view. Pull down to refresh. More messages load as you scroll.
+- **Read the indicators.** Unread mail appears in bold. A star marks flagged mail, the paperclip marks a real attachment, and **Note** marks a personal note. A coloured dot identifies the mailbox in mixed lists.
+- **File mail in live Seamless.** Swipe right to archive or left to delete with the default settings. Use the **Undo** action when shown. Long-press to select several messages, then choose a toolbar action. You can change the swipe actions in **Settings**.
+- **Use the drawer.** The menu contains your folders, labels, saved searches, Settings and Help. **Manage labels** lets you create, rename, nest or delete labels. Removing a label keeps the messages. Shared labels are subject to your mailbox permissions.
 
-Each mail notification shows the sender, subject and the start of the message, with the mailbox name, and has **Mark as read**, **Archive**, **Delete** and **Reply** buttons. Tapping it opens the conversation; a critical alert opens the alert details. Swiping a notification away only hides it — the message stays unread. When you read a message on another device (or the web), its notification disappears from the phone.
+## Search mail and attachments
 
-The first time you sign in, the app explains why it wants to notify you and then asks Android for permission (Android 13 and later). If you said no, Settings → Notifications shows a line that opens Android's settings. Android also lists three notification channels (New mail, Critical alerts, Background sync) where you can change sound and vibration. A "Compose" shortcut is available by long-pressing the app icon.
+Tap **Search mail** to use recent searches, contact suggestions or operators such as `from:`, `label:` and `has:attachment`. Tap the tune icon to choose sender, recipient, subject, terms, mailbox, label, attachment type, filename, size or date range. Use `filename:invoice*.pdf` for a filename pattern and `attachment:vermilion` to search text the server extracted from attachments.
 
-## Setting up push (administrator, once)
+When a file matches, the result shows its filename and a text snippet. OCR matches in scanned PDFs can also show the page number. To enable recognition for English text in scanned PDFs and attached images, visit **Settings → Health → Scanned attachment search** on the server. The server does the indexing and recognition. Allow time for existing mail to be indexed after you enable it. See [Searching your mail](03-searching.md) for operators and scope.
 
-Push goes through Google's Firebase Cloud Messaging. It is free and needs a Google account. Seamless sends only a few words (sender, subject, a 100-character preview) — or nothing but "New mail" if the phone's owner chose to hide content.
+### Search a paired Viewer from live Seamless
 
-1. Open the Firebase console (console.firebase.google.com) and **Add project**. You can turn Google Analytics off.
-2. In the project, **Add app → Android**. The package name is `au.sam.seamless`. Download **google-services.json** and put it in `mobile/app/` before building the app (the app builds fine without it, but then it can only poll).
-3. Open **Project settings → Service accounts** and press **Generate new private key**. A `.json` file downloads.
-4. In Seamless go to **Settings → Integrations → Mobile push (Firebase)**, paste the whole contents of that file and press **Save key**. Seamless stores it encrypted and never shows it again.
-5. Sign in on the phone, then press **Send test push to my phone**. A "Test push from Seamless" notification should arrive within a few seconds.
+1. The live server administrator configures `SEAMLESS_VIEWER_URL` and, if the browser uses a different address, `SEAMLESS_VIEWER_PUBLIC_URL`.
+2. On the Viewer web app, open **Settings → General → Search Seamless Viewer** and create a search token. Enter it in the same section on the live Seamless web app. For setup details, see [Search a paired Viewer](03-searching.md#search-a-paired-viewer).
+3. Run a local search in the Android app signed in to live Seamless. Tap **Also search Viewer**. Use **Previous** and **Next** to page through archive matches, or **Show local results** to return to the live results.
+4. Tap an archive result to open it in your browser. Sign in to Viewer there if prompted. The token limits search to mailboxes accessible to the Viewer account that created it.
 
-To turn push off, press **Turn off** in the same place.
+## Read a conversation
 
-## The mailbox on the phone
+Tap a message. Older read replies are collapsed so you can reach the newest messages first. Tap a sender row to expand or collapse it, and tap the recipient line for the full addresses and date.
 
-- **Top bar:** the menu button, a **Search mail** pill, and a round button at the right showing the mailbox you are looking at. Tap it to choose **All mailboxes**, a **category**, or one **mailbox**. Unread counts are shown, and a red dot marks a mailbox that has a sync problem. The phone remembers your choice.
-- **Chips** under the bar: All, Unread, Attachments, plus your pinned smart views.
-- **The list:** unread mail is bold; you see the sender, subject, a preview, the time, the star, a paperclip for attachments and your labels. When the list mixes mailboxes, a small coloured dot shows which one a message came to. Pull down to refresh; more mail loads as you scroll (50 at a time).
-- **Swipe** a row right to archive it, left to delete it. A bar at the bottom offers **Undo**.
-- **Long-press** a row to select several. The top bar then offers Archive, Delete, Mark read/unread, and a menu with Label, Snooze, Move and Select all.
-- **Search:** tap the pill. You get recent searches, suggestions from your contacts and labels, and the same operators as the web app (`from:`, `has:attachment`, `label:` and so on). The tune button opens **Search options** (from, to, subject, words, size, dates). The number of results is shown above the list.
-- **Banners:** a red banner appears at the top when a critical alert is open; tap it for details and a **Fix it** link. A grey notice appears when the server is in Viewing mode.
+- **Personal notes.** Below the message header, tap **Add note** or **Personal note**, enter your text, then tap **Save note**. Only your account can see the note. It stays with the message on the server and is never sent in a reply.
+- **Activity.** Tap **Activity** below the header to see available rule or AI decisions, assignment changes, and folder moves. Tap **Show older activity** for more entries. Live Seamless offers **Undo move** when the server says the latest move can still be reversed and you have permission.
+- **Images and links.** Remote images start hidden. Tap **Show images** for this message, or **Always from this sender** to remember the sender on this phone. Inline images come from the server. When you tap a link in HTML mail, the app shows its real destination before opening it. JavaScript is disabled in message bodies.
+- **Attachments.** Tap a file and choose **Save to…** to save it through Android's file picker, or **Open with…** to use another app. Temporary open-with copies share a 24 MiB cache. Use **Save to…** for larger files.
+- **Invitations and warnings.** Supported invites show an RSVP card. Seamless shows phishing warnings and the OpenPGP or S/MIME status supplied by the server. Use live Seamless to send an RSVP.
+- **Classification.** When available, **Filed by AI · why?** shows the reason for filing. **Wrong? Fix it** lets you correct the label.
 
-Opening a message arrives in a later update.
+## Write, reply and send in live Seamless
 
-## Reading a conversation
+1. Tap **Compose**, or choose **Reply**, **Reply all** or **Forward** below a conversation.
+2. Check **From**, especially with more than one business identity. Add recipients with a comma, the keyboard action or a contact suggestion. Expand the recipient area for **Cc** and **Bcc**.
+3. Write your message. Use the formatting toolbar and the paperclip to add files from Android's file picker. The server adds the selected identity's signature.
+4. Tap **Send**, or use the clock to schedule sending. While the undo-send countdown is active, **Undo** brings the message back into the editor.
 
-Tap a message to open it. The subject sits at the top with its label chips (tap a chip to see that label). Older read messages are collapsed to one line; the newest and any unread ones are open. Tap the sender row to collapse or expand, and "to me ⌄" for the full From / To / Date.
+The app prompts you to save or discard unfinished work when you close the editor. Reopen saved drafts from **Drafts**. If sending fails because you are offline, your draft remains available. Other apps can open Seamless through **Share → Seamless** or a `mailto:` link.
 
-- **Toolbar:** archive, delete, mark unread, labels (tick or untick labels, or type a new one and tap Create), snooze, and ⋮ for Move and Report spam. The star is on each message.
-- **Pictures:** remote images are hidden. "Show images" loads them for this message; "Always from this sender" remembers the sender on this phone only. Inline pictures in the message always show.
-- **Links:** tapping a link first shows the real address. Open it or Cancel. Links to files on the phone and other unusual kinds are blocked. JavaScript never runs in messages.
-- **Zoom:** pinch to zoom; text reflows to the screen width. Dark mode follows the app theme.
-- **Attachments:** tap one to "Save to…" (you choose where, no storage permission needed) or "Open with…".
-- **Invitations:** a card with Accept / Maybe / Decline, as in the web app.
-- **Warnings and badges:** the phishing warning from the server, and read-only OpenPGP / S-MIME badges.
-- **"Filed by AI · why?"** shows how the message was filed; "Wrong? Fix it" lets you pick the right label (Undo is offered).
-- A message is marked read about 1.5 seconds after you open it. Reply, Reply all and Forward are at the bottom (writing mail arrives in the next app update; they are off in Viewing mode).
+## Notifications, app lock and other settings
 
-## Troubleshooting
+- **Notifications.** Choose new mail, critical alerts, hide message content, and mailbox mutes. With notifications allowed by Android, tapping a notification opens the message or alert. Dismissing the notification leaves the message unread.
+- **Push and background checks.** When Firebase push is active the app cancels periodic polling. Otherwise it checks for unread mail and alerts about every 15 minutes, subject to Android's background scheduling. **Check now** in notification settings runs an immediate check. Read-only IMAP backup arrivals do not generate new-mail notifications.
+- **App lock.** In **Settings**, turn on **App lock** and choose a six-digit PIN. If your device supports it, **Unlock with fingerprint** uses your Android fingerprint with the PIN as backup.
+- **Reading and appearance.** Choose conversation view, theme, text size or swipe actions. **Default From** selects your preferred sending identity. Update signatures in the web app.
+- **About.** Check the app version, server address and server version. GitHub builds also show the update checker.
 
-- **"Mobile push is not set up yet"** when pressing the test button — the key has not been saved (step 4).
-- **"No phone is registered"** — sign in on the phone first; it registers itself after signing in and after allowing notifications.
-- **Test push says Google did not accept it** — the key belongs to a different Firebase project than the one in the app's `google-services.json`, or the key was deleted in Firebase. Generate a new one and save it again.
-- **Notifications stopped after a phone reset** — sign in again; the old registration is cleaned up automatically when Google reports the phone as gone.
-- **The app says it was signed out** — someone pressed Sign out for that phone in Settings → Security, an administrator disabled the account, or the phone was not used for 90 days.
+### Configure push as an administrator
 
-## The menu (drawer)
+1. In Firebase, create or open the project for your deployment and register Android package `au.sam.seamless`. Put that project's `google-services.json` in `mobile/app/` before building the Android app.
+2. Generate a service-account key for the same project. In live Seamless, open **Settings → Integrations → Mobile push (Firebase)**, paste the private key JSON and save it.
+3. Sign in on the phone, allow notifications, and use **Send test push to my phone** on the server. Turn on **Hide message content** on the phone if you want push messages to omit mail previews.
 
-Open it with the menu button or by swiping from the left edge. It shows, top to bottom:
+The server can run without Firebase. An Android build without the matching Firebase configuration uses background checks. See [Critical alerts](31-alerts.md) for alert setup.
 
-- **Your name and the server** you are signed in to.
-- **Folders** in the same order as the web app's sidebar (Inbox, Starred, Drafts, Scheduled, Snoozed, Sent, Spam, Archive, Bin), with the unread count for Inbox and Spam. Change the order in the web app (drag folders in the sidebar) and the phone follows. Templates are edited in the web app only.
-- **Labels**, with a colour square, name and unread count. Labels inside other labels are indented. Tap one to see its mail. Labels you hid in the web sidebar stay hidden.
-- **Smart views** – your saved searches such as *Waiting for reply*.
-- **Settings**, **Help** and **Log out**.
+## Troubleshoot connection or sign-in
 
-### Labels
+| Symptom | What to check |
+|---|---|
+| **Check** cannot reach the server | On the phone, open the same address in a browser. Check Wi-Fi or VPN, the server IP, the scheme and the port. A guest Wi-Fi network may isolate devices from one another. |
+| The web page opens on the server computer only | The default Compose configuration binds the ports to `127.0.0.1`. The administrator needs to publish the web port on the LAN interface and permit it through any host firewall. See the Compose instructions below. |
+| The server responds but the email or password is rejected | Verify the server name and mode, then try the same login in that server's web app. Viewer may use a separate account. Enter the two-factor code if requested. |
+| Viewer search is missing | Check that the live server has a valid pairing in **Settings → General** and that you are signed in to live Seamless. Run a local search first to reveal **Also search Viewer**. |
+| Notifications are missing | Check Android's notification permission, the app's mail and alert switches, muted mailboxes and push registration. Try **Check now** to confirm the phone can reach the server. |
+| The Android APK refuses to update | Confirm that the installed app and the APK use the same signing certificate and that the APK has a newer version. |
 
-**Manage labels** lists every label. Tap one to rename it, pick another colour or move it inside another label; tap the bin to delete it (the messages stay, only the label is removed). **New label** makes one. These are the same labels as on the web: a change on the phone shows up there and the other way round. Labels other people shared with you are listed too, read-only.
+### Publish a web port to the local network
 
-When someone shares labels from their mailbox with you, a banner appears above the list: **Accept**, **Reject** or **Decide later**.
+On the server, confirm the LAN address and test the web page from a second device before attempting authentication. For the supplied Docker stacks, you can add a Compose override with a second web port binding on the LAN address. This keeps localhost available and leaves the IMAP and SMTP mappings alone. For example, a live stack at `192.168.1.20` can use:
 
-## Writing mail
+```yaml
+services:
+  app:
+    ports:
+      - "192.168.1.20:4900:4900"
+```
 
-Tap **Compose** on the list (it is greyed out, with a note, when the server is in Viewing mode). The message opens full screen:
+For Viewer use `192.168.1.20:4902:4902` in its own override. Start the stack with both its normal Compose file and the override. If a firewall is in use, permit the desired web ports from the LAN subnet. Retain the override in any update job that recreates the containers.
 
-- **From** starts as your default address, or the mailbox you are looking at; tap it to pick another of your addresses. The identity's signature is added when you send.
-- **To / Cc / Bcc** become chips as you type a comma, press next, or tap a suggestion from your contacts. Tap the arrow to show Cc and Bcc.
-- The body is plain text with a small toolbar: **bold** (`**text**`), _italic_ (`_text_`) and bullet lists (`- item`); they are sent as formatted HTML.
-- **Attach** (paperclip) opens Android's file picker; files over the server's limit are refused with a message. **Schedule** (clock) sends at a date and time you choose.
-- **Send** holds the message for your undo-send delay. A bar shows "Sending… 8s" with **Undo**; Undo brings the message back into the editor.
-- Leaving with writing in progress asks **Save draft / Discard / Keep editing**. Drafts are also saved automatically when you leave the app or pause for a while, and open again when you tap them in Drafts.
-- **Reply, Reply all and Forward** (bar under a conversation) fill in the recipients, subject and quoted text, and reply from the address the message was sent to.
-- With no connection, Send shows "No connection" and keeps your message; nothing is queued behind your back.
+## Privacy and help
 
-Other apps can open Seamless too: tapping an email address (`mailto:` link) or **Share → Seamless** starts a new message with the address, subject, text or files filled in.
-
-## Settings on the phone
-
-- **Notifications:** new mail on/off, critical alerts on/off, hide message content, a switch per mailbox to mute it (kept on the server, so the web app agrees) and a shortcut to Android's own channel settings.
-- **Swipe right / left:** archive, delete, mark read/unread, star, or nothing.
-- **Conversation view**, **Default "From"** (which of your addresses new messages start from; by default the mailbox you are looking at), **Undo send delay** (the server setting, shared with the web app).
-- **Signature:** shown for information; edit it in the web app.
-- **Theme:** match the phone, light or dark.
-- **About:** app version, server address and version, open-source licences, and **Sign out**.
-
-## Privacy policy and the Play Store
-
-Every Seamless server publishes a plain-language privacy policy for the app at `https://<your-server>/privacy` (no sign-in needed). Administrators can add a contact line (name or email) that appears on it: send `PUT /api/mobile/privacy-contact` with `{"contact": "…"}` while signed in as an admin; until then the page says "the administrator of this server". The files for publishing the app on Google Play (listing text, data-safety answers, reviewer notes, checklist, icon and feature graphic) are in `mobile/play/`.
+Open **Menu → Help** in Android for the short guide, or use **Help → Seamless for Android** in the web app for this chapter. Your server's privacy policy is available at `/privacy` without signing in. See [Security](12-security.md) for session management and two-factor authentication.
