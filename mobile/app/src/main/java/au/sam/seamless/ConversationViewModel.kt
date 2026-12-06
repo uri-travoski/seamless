@@ -17,6 +17,11 @@ data class ConvMessage(
     val bodyError: String? = null,
     val why: ApiWhy? = null,
     val imagesShown: Boolean = false,
+    val activityOpen: Boolean = false,
+    val activityLoading: Boolean = false,
+    val activity: List<ApiMessageActivity> = emptyList(),
+    val activityError: String? = null,
+    val noteSaving: Boolean = false,
 )
 
 /** The conversation screen: thread, bodies, images, mark-as-read timer, toolbar actions. */
@@ -100,6 +105,66 @@ class ConversationViewModel(
                 if (w is ApiResult.Ok && w.value.visible) update(id) { it.copy(why = w.value) }
             }
         }
+    }
+
+    fun saveNote(id: String, note: String, done: (Boolean) -> Unit) {
+        val message = messages.firstOrNull { it.email.id == id } ?: return
+        if (message.noteSaving || message.body == null) return
+        update(id) { it.copy(noteSaving = true) }
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { api.saveMessageNote(base, id, note) }
+            if (result is ApiResult.Ok) {
+                update(id) { it.copy(noteSaving = false, body = it.body?.copy(note = note),
+                    email = it.email.copy(hasNote = note.isNotBlank())) }
+                mail.refreshMailList()
+            } else {
+                update(id) { it.copy(noteSaving = false) }
+                mail.snacks.tryEmit(Snack(result.messageOr("Could not save the note.")))
+            }
+            done(result is ApiResult.Ok)
+        }
+    }
+
+    fun toggleActivity(id: String) {
+        val message = messages.firstOrNull { it.email.id == id } ?: return
+        if (message.activityOpen) update(id) { it.copy(activityOpen = false) }
+        else {
+            update(id) { it.copy(activityOpen = true) }
+            loadActivity(id)
+        }
+    }
+
+    fun loadActivity(id: String) {
+        val message = messages.firstOrNull { it.email.id == id } ?: return
+        if (message.activityLoading) return
+        update(id) { it.copy(activityLoading = true, activityError = null) }
+        scope.launch {
+            when (val result = withContext(Dispatchers.IO) { api.messageActivity(base, id) }) {
+                is ApiResult.Ok -> update(id) { it.copy(activityLoading = false, activity = result.value) }
+                else -> update(id) { it.copy(activityLoading = false, activityError = result.messageOr("Message activity is unavailable.")) }
+            }
+        }
+    }
+
+    fun undoMove(id: String, event: Int) {
+        val message = messages.firstOrNull { it.email.id == id } ?: return
+        if (mail.viewingMode || message.activityLoading || message.activity.none { it.undoId == event }) return
+        update(id) { it.copy(activityLoading = true) }
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { api.undoMessageMove(base, id, event) }
+            update(id) { it.copy(activityLoading = false) }
+            if (result is ApiResult.Ok) {
+                mail.refreshMailList()
+                mail.snacks.tryEmit(Snack("Message restored to its previous folder."))
+            } else mail.snacks.tryEmit(Snack(result.messageOr("Could not undo this move.")))
+            loadActivity(id)
+        }
+    }
+
+    private fun ApiResult<*>.messageOr(fallback: String) = when (this) {
+        is ApiResult.Failed -> message
+        is ApiResult.Network -> message
+        else -> fallback
     }
 
     fun showImages(id: String, always: Boolean) {

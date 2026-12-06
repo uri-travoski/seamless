@@ -22,6 +22,24 @@ class ConversationTest {
     private fun email(id: String, unread: Boolean = false, at: String = "2026-11-01T10:00:00Z") =
         ApiEmail(id = id, receivedAt = at, keywords = if (unread) emptyMap() else mapOf("\$seen" to true))
 
+    @Test fun personalNoteAndActivityUseMessageEndpoints() {
+        server.enqueue(MockResponse().setBody("""{"ok":true}"""))
+        server.enqueue(MockResponse().setBody("""{"items":[{"key":"event-2","kind":"move","summary":"Moved to Archive","at":123,"undoId":2},
+            {"key":"event-1","kind":"assignment","summary":"Assigned","at":120}]}"""))
+        server.enqueue(MockResponse().setResponseCode(409).setBody("""{"error":"This move can no longer be undone."}"""))
+        assertTrue(api.saveMessageNote(base, "m1", "My private note") is ApiResult.Ok)
+        val note = server.takeRequest()
+        assertEquals("PUT", note.method)
+        assertEquals("/api/message/m1/note", note.path)
+        assertEquals("""{"body":"My private note"}""", note.body.readUtf8())
+        val items = (api.messageActivity(base, "m1") as ApiResult.Ok).value
+        assertEquals("/api/message/m1/activity", server.takeRequest().path)
+        assertEquals(2, items.first().undoId)
+        assertNull(items.last().undoId)
+        assertTrue(api.undoMessageMove(base, "m1", 2) is ApiResult.Failed)
+        assertEquals("/api/message/m1/activity/2/undo", server.takeRequest().path)
+    }
+
     // ---- links ----
     @Test fun linksOpenOnlyAfterTheRealAddressIsShown() {
         val ok = LinkGuard.check("https://example.com/a?b=1") as LinkVerdict.Allowed

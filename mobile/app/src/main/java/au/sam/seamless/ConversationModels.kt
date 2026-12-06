@@ -160,3 +160,10 @@ fun initiallyExpanded(thread: List<ApiEmail>): Set<String> {
 
 /** The delay before an opened message is marked read (the server has no setting for it, so the app uses 1.5 s). */
 const val MARK_READ_DELAY_MS = 1500L
+
+@Serializable data class ApiMessageActivity(
+    val key: String, val kind: String, val summary: String, val actor: String? = null, val at: Long,
+    val undoId: Int? = null,
+)
+
+@Serializable data class ApiMessageActivities(val items: List<ApiMessageActivity> = emptyList())

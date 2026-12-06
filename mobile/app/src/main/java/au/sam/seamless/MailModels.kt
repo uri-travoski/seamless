@@ -25,6 +25,7 @@ import kotlinx.serialization.Serializable
     val preview: String = "",
     val receivedAt: String = "",
     val hasAttachment: Boolean = false,
+    val hasNote: Boolean = false,
     val attachmentMatch: ApiAttachmentMatch? = null,
     val snoozedUntil: String? = null,
     val risk: ApiRisk? = null,

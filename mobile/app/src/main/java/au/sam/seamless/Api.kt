@@ -228,6 +228,15 @@ class Api(
     fun body(baseUrl: String, id: String, remote: Boolean) =
         getJson(baseUrl, "/api/message/$id/body" + if (remote) "?remote=1" else "") { json.decodeFromString<ApiBody>(it) }
 
+    fun saveMessageNote(baseUrl: String, id: String, note: String) =
+        call(baseUrl, "/api/message/$id/note", buildJsonObject { put("body", note) }.toString(), method = "PUT") { }
+
+    fun messageActivity(baseUrl: String, id: String) =
+        getJson(baseUrl, "/api/message/$id/activity") { json.decodeFromString<ApiMessageActivities>(it).items }
+
+    fun undoMessageMove(baseUrl: String, id: String, event: Int) =
+        call(baseUrl, "/api/message/$id/activity/$event/undo", "{}") { }
+
     fun why(baseUrl: String, id: String) = getJson(baseUrl, "/api/message/$id/why") { json.decodeFromString<ApiWhy>(it) }
 
     /** The correction sheet: `labelId` null = no label. Returns the correction id (for Undo). */

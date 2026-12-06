@@ -495,6 +495,7 @@ private fun EmailRow(e: ApiEmail, mail: MailViewModel, showDot: Boolean, labelBy
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(e.subject.ifBlank { "(no subject)" }, fontWeight = bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                     if (e.hasAttachment) Icon(Icons.Filled.AttachFile, "Has an attachment", Modifier.size(16.dp).padding(start = 2.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (e.hasNote) Text("Note", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(start = 4.dp))
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(e.preview, maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))

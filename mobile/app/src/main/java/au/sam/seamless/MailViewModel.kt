@@ -125,7 +125,12 @@ class MailViewModel(
 
     private fun checkSignedOut(l: ListModel) { if (l.signedOut) onSignedOut() }
 
-    fun refresh() { scope.launch { main.reload(); checkSignedOut(main) }; loadSide() }
+    fun refreshMailList() {
+        scope.launch { main.reload(); checkSignedOut(main) }
+        if (searchOpen && searched) scope.launch { results.reload(); checkSignedOut(results) }
+    }
+
+    fun refresh() { refreshMailList(); loadSide() }
     fun retry() = refresh()
     fun loadMore() { scope.launch { main.loadMore() } }
 

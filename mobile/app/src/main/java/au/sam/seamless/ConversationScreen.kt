@@ -167,6 +167,7 @@ private fun CollapsedMessage(conv: ConversationViewModel, m: ConvMessage) {
 private fun ExpandedMessage(mail: MailViewModel, conv: ConversationViewModel, m: ConvMessage, api: Api, session: Session) {
     val e = m.email
     val showDetails = e.id in conv.details
+    var noteOpen by remember(e.id) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.Top) {
             Box(Modifier.clickable { conv.toggleExpanded(e.id) }) { SenderAvatar(e) }
@@ -189,6 +190,22 @@ private fun ExpandedMessage(mail: MailViewModel, conv: ConversationViewModel, m:
             DetailLine("To", e.to.joinToString { it.email })
             DetailLine("Date", ConvFormat.full(e.receivedAt))
         }
+        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = { noteOpen = !noteOpen }, enabled = m.body != null && !m.noteSaving) {
+                Text(if (noteOpen) "Hide note" else if (e.hasNote) "Personal note" else "Add note")
+            }
+            TextButton(onClick = { conv.toggleActivity(e.id) }) { Text(if (m.activityOpen) "Hide activity" else "Activity") }
+        }
+        if (noteOpen && m.body != null) {
+            var draft by remember(e.id) { mutableStateOf(m.body.note) }
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                OutlinedTextField(draft, { draft = it }, label = { Text("Personal note · only you") },
+                    modifier = Modifier.fillMaxWidth(), enabled = !m.noteSaving, minLines = 2, maxLines = 5)
+                TextButton(onClick = { conv.saveNote(e.id, draft) { ok -> if (ok) noteOpen = false } },
+                    enabled = !m.noteSaving && draft != m.body.note) { Text(if (m.noteSaving) "Saving…" else "Save note") }
+            }
+        }
+        if (m.activityOpen) MessageActivityPanel(mail, conv, m)
         e.risk?.let { r -> RiskBanner(r) }
         val body = m.body
         if (body != null) {
@@ -214,6 +231,28 @@ private fun ExpandedMessage(mail: MailViewModel, conv: ConversationViewModel, m:
                 TextButton({ conv.fixFor = m }) { Text("Wrong? Fix it") }
             }
         }
+    }
+}
+
+@Composable
+private fun MessageActivityPanel(mail: MailViewModel, conv: ConversationViewModel, message: ConvMessage) {
+    var count by remember(message.email.id) { mutableStateOf(8) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (message.activityLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        message.activityError?.let {
+            Text(it, color = MaterialTheme.colorScheme.error)
+            TextButton({ conv.loadActivity(message.email.id) }) { Text("Retry activity") }
+        }
+        if (!message.activityLoading && message.activityError == null && message.activity.isEmpty()) Text("No activity recorded.")
+        message.activity.take(count).forEach { event ->
+            val date = ConvFormat.full(java.time.Instant.ofEpochMilli(event.at).toString())
+            Text(listOfNotNull(date, event.actor).joinToString(" · "), style = MaterialTheme.typography.labelSmall)
+            Text(event.summary, style = MaterialTheme.typography.bodySmall)
+            if (!mail.viewingMode && event.undoId != null) {
+                TextButton({ conv.undoMove(message.email.id, event.undoId) }, enabled = !message.activityLoading) { Text("Undo move") }
+            }
+        }
+        if (count < message.activity.size) TextButton({ count += 8 }) { Text("Show older activity") }
     }
 }
 
