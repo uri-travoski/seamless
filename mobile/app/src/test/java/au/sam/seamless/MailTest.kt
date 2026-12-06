@@ -95,6 +95,22 @@ class MailTest {
         assertTrue(r.value.emails.first().sender.isNotBlank())
     }
 
+    @Test fun emailPageBatchesRequestsAndPreservesOcrMatches() {
+        server.enqueue(MockResponse().setBody("""{"methodResponses":[
+            ["Email/query",{"ids":["m2","m1"],"total":2,"attachmentMatches":{"m1":{"filename":"scan.pdf","page":3,"snippet":"<<invoice>>"}}},"q"],
+            ["Email/get",{"list":[{"id":"m1"},{"id":"m2"}]},"g"]]}"""))
+        val page = api().emailPage(base(), MailQuery.filter("unified", "u:inbox", Quick.All), 0) as ApiResult.Ok
+        assertEquals(listOf("m2", "m1"), page.value.emails.map { it.id })
+        assertEquals(ApiAttachmentMatch("scan.pdf", "<<invoice>>", 3), page.value.emails.last().attachmentMatch)
+        assertEquals(1, server.requestCount)
+        assertTrue(server.takeRequest().body.readUtf8().contains("#ids"))
+    }
+
+    @Test fun searchOptionsBuildVisualFilters() {
+        assertEquals("mailbox:a@example.test label:\"Work Files\" filetype:pdf filename:invoice*.pdf",
+            SearchOptions(mailbox = "a@example.test", label = "Work Files", fileType = "pdf", filename = "invoice*.pdf").toQuery())
+    }
+
     @Test fun emailPageErrorsBecomeWords() {
         server.enqueue(MockResponse().setResponseCode(500))
         val r = api().emailPage(base(), MailQuery.filter("unified", "u:inbox", Quick.All), 0)

@@ -60,11 +60,13 @@ data class SearchOptions(
     val hasAttachment: Boolean = false,
     val sizeOver: Boolean = true, val sizeMb: String = "",
     val after: String = "", val before: String = "",
+    val mailbox: String = "", val label: String = "", val fileType: String = "", val filename: String = "",
 ) {
     fun toQuery(): String {
         val parts = mutableListOf<String>()
-        fun op(name: String, v: String) { val t = v.trim(); if (t.isNotEmpty()) parts += if (t.contains(' ')) "$name:\"$t\"" else "$name:$t" }
+        fun op(name: String, v: String) { val t = v.replace("\"", "").trim(); if (t.isNotEmpty()) parts += if (t.any(Char::isWhitespace)) "$name:\"$t\"" else "$name:$t" }
         op("from", from); op("to", to); op("subject", subject)
+        op("mailbox", mailbox); op("label", label); op("filetype", fileType); op("filename", filename)
         words.trim().takeIf { it.isNotEmpty() }?.let { parts += it }
         if (hasAttachment) parts += "has:attachment"
         sizeMb.trim().toDoubleOrNull()?.takeIf { it > 0 }?.let { parts += "size${if (sizeOver) ">" else "<"}${fmtNum(it)}mb" }

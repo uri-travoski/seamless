@@ -98,28 +98,54 @@ class Api(
 
     private fun <T> getJson(baseUrl: String, path: String, parse: (String) -> T) = call(baseUrl, path, null, parse = parse)
 
-    private fun jmapRaw(baseUrl: String, name: String, args: JsonObject): ApiResult<JsonObject> {
+    private fun jmapMethod(name: String, args: JsonObject, tag: String) =
+        JsonArray(listOf(JsonPrimitive(name), args, JsonPrimitive(tag)))
+
+    private fun <T> jmap(baseUrl: String, methods: List<JsonArray>, parse: (JsonArray) -> T): ApiResult<T> {
         val body = buildJsonObject {
             put("using", JsonArray(listOf(JsonPrimitive("urn:ietf:params:jmap:core"), JsonPrimitive("urn:ietf:params:jmap:mail"))))
-            put("methodCalls", JsonArray(listOf(JsonArray(listOf(JsonPrimitive(name), args, JsonPrimitive("a"))))))
+            put("methodCalls", JsonArray(methods))
         }.toString()
         return call(baseUrl, "/jmap/api", body) { text ->
-            val first = json.parseToJsonElement(text).jsonObject["methodResponses"]!!.jsonArray[0].jsonArray
-            if (first[0].jsonPrimitive.content == "error") throw IOException("jmap error")
-            first[1].jsonObject
+            parse(json.parseToJsonElement(text).jsonObject["methodResponses"]!!.jsonArray)
         }
     }
 
-    /** One page of mail for `filter` (the same filter object the web app sends), rows in the server's order. */
+    private fun jmapRaw(baseUrl: String, name: String, args: JsonObject): ApiResult<JsonObject> =
+        jmap(baseUrl, listOf(jmapMethod(name, args, "a"))) { responses ->
+            val first = responses.first().jsonArray
+            if (first[0].jsonPrimitive.content == "error") throw IOException("jmap error")
+            first[1].jsonObject
+        }
+
+    /** Modern servers resolve query IDs in one request. Older ones can still return the query and accept explicit IDs. */
     fun emailPage(baseUrl: String, filter: JsonObject, position: Int, limit: Int = PAGE_SIZE): ApiResult<EmailPage> {
-        val q = jmapRaw(baseUrl, "Email/query", buildJsonObject { put("filter", filter); put("position", position); put("limit", limit) })
-        if (q !is ApiResult.Ok) return q.map { EmailPage(0, emptyList()) }
-        val ids = q.value["ids"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
-        val total = q.value["total"]?.jsonPrimitive?.intOrNull ?: ids.size
+        val query = buildJsonObject { put("filter", filter); put("position", position); put("limit", limit) }
+        val lookup = buildJsonObject {
+            put("#ids", buildJsonObject { put("resultOf", "q"); put("name", "Email/query"); put("path", "/ids") })
+        }
+        val page = jmap(baseUrl, listOf(jmapMethod("Email/query", query, "q"), jmapMethod("Email/get", lookup, "g"))) { responses ->
+            val byMethod = responses.map { it.jsonArray }.associateBy { it[0].jsonPrimitive.content }
+            val result = byMethod["Email/query"]?.get(1)?.jsonObject ?: throw IOException("jmap query error")
+            val get = byMethod["Email/get"]?.get(1)?.jsonObject
+            result to get
+        }
+        if (page !is ApiResult.Ok) return page.map { EmailPage(0, emptyList()) }
+        val (result, get) = page.value
+        val ids = result["ids"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
+        val total = result["total"]?.jsonPrimitive?.intOrNull ?: ids.size
         if (ids.isEmpty()) return ApiResult.Ok(EmailPage(total, emptyList()))
-        val g = jmapRaw(baseUrl, "Email/get", buildJsonObject { put("ids", JsonArray(ids.map { JsonPrimitive(it) })) })
-        if (g !is ApiResult.Ok) return g.map { EmailPage(0, emptyList()) }
-        val byId = g.value["list"]?.jsonArray?.map { json.decodeFromJsonElement<ApiEmail>(it) }.orEmpty().associateBy { it.id }
+        val list = if (get?.get("list")?.jsonArray.isNullOrEmpty()) {
+            val fallback = jmapRaw(baseUrl, "Email/get", buildJsonObject { put("ids", JsonArray(ids.map(::JsonPrimitive))) })
+            if (fallback !is ApiResult.Ok) return fallback.map { EmailPage(0, emptyList()) }
+            fallback.value["list"]?.jsonArray
+        } else get?.get("list")?.jsonArray
+        val matches = result["attachmentMatches"] as? JsonObject
+        val byId = list.orEmpty().map {
+            val email = json.decodeFromJsonElement<ApiEmail>(it)
+            val match = matches?.get(email.id)?.let { entry -> json.decodeFromJsonElement<ApiAttachmentMatch>(entry) }
+            email.copy(attachmentMatch = match)
+        }.associateBy { it.id }
         return ApiResult.Ok(EmailPage(total, ids.mapNotNull { byId[it] }))
     }
 

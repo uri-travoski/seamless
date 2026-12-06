@@ -5,6 +5,8 @@ import kotlinx.serialization.Serializable
 /** Mirrors the pieces of `shared/src/types.ts` the mailbox screens use. Unknown keys are ignored. */
 @Serializable data class ApiAddress(val name: String = "", val email: String = "")
 
+@Serializable data class ApiAttachmentMatch(val filename: String = "", val snippet: String = "", val page: Int? = null)
+
 @Serializable data class ApiEmail(
     val id: String,
     val threadId: String = "",
@@ -23,6 +25,7 @@ import kotlinx.serialization.Serializable
     val preview: String = "",
     val receivedAt: String = "",
     val hasAttachment: Boolean = false,
+    val attachmentMatch: ApiAttachmentMatch? = null,
     val snoozedUntil: String? = null,
     val risk: ApiRisk? = null,
 ) {

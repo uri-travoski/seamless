@@ -503,6 +503,11 @@ private fun EmailRow(e: ApiEmail, mail: MailViewModel, showDot: Boolean, labelBy
                             tint = if (e.starred) Color(0xFFF4B400) else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
+                e.attachmentMatch?.let { match ->
+                    val page = match.page?.let { " · page $it" }.orEmpty()
+                    Text("Matched in ${match.filename}$page · ${match.snippet.replace("<<", "").replace(">>", "")}",
+                        style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
                 val chips = e.labelIds.mapNotNull { labelById[it] }
                 if (chips.isNotEmpty()) Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     chips.take(3).forEach { l ->
@@ -622,6 +627,15 @@ private fun SearchOptionsSheet(mail: MailViewModel) {
             OptField("To", o.to) { o = o.copy(to = it) }
             OptField("Subject", o.subject) { o = o.copy(subject = it) }
             OptField("Has the words", o.words) { o = o.copy(words = it) }
+            SearchChoice("Mailbox", o.mailbox, mail.overview?.mailboxes.orEmpty().map { it.email to it.name.ifBlank { it.email } }) {
+                o = o.copy(mailbox = it)
+            }
+            SearchChoice("Label", o.label, mail.labels.map { it.name to it.name }) { o = o.copy(label = it) }
+            SearchChoice("Attachment type", o.fileType, listOf("pdf" to "PDF", "image" to "Image", "document" to "Document",
+                "spreadsheet" to "Spreadsheet", "presentation" to "Presentation", "archive" to "Compressed archive")) {
+                o = o.copy(fileType = it)
+            }
+            OptField("Attachment filename", o.filename) { o = o.copy(filename = it) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Has attachment", Modifier.weight(1f)); Switch(o.hasAttachment, { o = o.copy(hasAttachment = it) })
             }
@@ -636,6 +650,21 @@ private fun SearchOptionsSheet(mail: MailViewModel) {
                 OutlinedTextField(o.before, { o = o.copy(before = it) }, label = { Text("Before") }, singleLine = true, modifier = Modifier.weight(1f))
             }
             Button(onClick = { mail.searchOptionsOpen = false; mail.applyOptions(o) }, enabled = o.toQuery().isNotEmpty(), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Search") }
+        }
+    }
+}
+
+@Composable
+private fun SearchChoice(label: String, value: String, options: List<Pair<String, String>>, choose: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
+            Text("$label · ${options.firstOrNull { it.first == value }?.second ?: "Any"}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            (listOf("" to "Any") + options).forEach { (id, name) ->
+                DropdownMenuItem(text = { Text(name) }, onClick = { choose(id); open = false })
+            }
         }
     }
 }
