@@ -19,6 +19,22 @@ export interface MatchableMessage {
   headers: Record<string, string>;  // lowercased header name -> value
 }
 
+export interface RuleMessageRow {
+  from_addr: string; to_json: string; cc_json: string; delivered_to: string | null;
+  subject: string; headers_json: string;
+}
+
+export function ruleMessage(row: RuleMessageRow, body: string): MatchableMessage {
+  return {
+    fromAddr: row.from_addr,
+    toAddrs: [...JSON.parse(row.to_json), ...JSON.parse(row.cc_json)].map((address: { email?: string }) => address.email ?? ''),
+    deliveredTo: row.delivered_to,
+    subject: row.subject,
+    body,
+    headers: Object.fromEntries(Object.entries(JSON.parse(row.headers_json || '{}')).map(([key, value]) => [key.toLowerCase(), String(value)])),
+  };
+}
+
 /** Base local-part: strips +tags, lowercases ("Really.Basic+aws@Gmail.com" -> "really.basic@gmail.com"). */
 export function baseAddress(addr: string): string {
   const lc = addr.trim().toLowerCase();

@@ -1,3 +1,4 @@
+import AutomationPreview from './AutomationPreview.tsx';
 import { useEffect, useState } from 'react';
 import type { ApiFilter, FilterCondition, FilterAction } from '@seamless/shared';
 import { api } from '../../api/client.ts';
@@ -22,6 +23,7 @@ export default function FilterSettings() {
   const labels = useMail((s) => s.labels);
   const [filters, setFilters] = useState<ApiFilter[]>([]);
   const [editing, setEditing] = useState<EditFilter | null>(null);
+  const [preview, setPreview] = useState<number | 'all' | null>(null);
   const [hooks, setHooks] = useState<{ id: number; name: string; connector: string | null }[]>([]);
   useEffect(() => { void api.get<{ items: { id: number; name: string; connector: string | null }[] }>('/api/webhooks').then((r) => setHooks(r.items)).catch(() => {}); }, []);
 
@@ -53,6 +55,7 @@ export default function FilterSettings() {
     const res = await api.post<{ applied: number }>(`/api/filters/${id}/run`);
     toast(`Filter applied to ${res.applied} existing message${res.applied === 1 ? '' : 's'}`);
     void useMail.getState().refreshCurrent();
+    setPreview(null);
   };
 
   const describeAction = (a: FilterAction): string => {
@@ -152,6 +155,8 @@ export default function FilterSettings() {
           </label>
         </div>
 
+        <AutomationPreview kind="filters" filter={e} disabled={!e.conditions.length || !e.actions.length} />
+
         <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
           <button className="btn primary" onClick={() => void save()}>Save filter</button>
           <button className="btn ghost" onClick={() => setEditing(null)}>Cancel</button>
@@ -163,7 +168,7 @@ export default function FilterSettings() {
   return (
     <div>
       <h2>Filters</h2>
-      <p className="settings-desc">Applied in order to new incoming inbox mail, across all accounts. "Run now" applies a filter to mail already in your inboxes.</p>
+      <p className="settings-desc">Filters run in order on incoming Inbox mail. Preview a bulk run before applying one filter to existing Inbox messages.</p>
       {filters.map((flt) => (
         <div key={flt.id} className="cond-row" style={{ opacity: flt.enabled ? 1 : 0.5 }}>
           <span style={{ width: 170, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{flt.name}</span>
@@ -171,11 +176,15 @@ export default function FilterSettings() {
             {flt.match === 'all' ? 'all of' : 'any of'} {flt.conditions.map((c) => `${c.field} ${c.op.replace('_', ' ')} "${c.value}"`).join(', ')}
             {' → '}{flt.actions.map(describeAction).join(', ')}
           </span>
-          <button className="btn ghost" onClick={() => void run(flt.id)}>Run now</button>
+          <button className="btn ghost" onClick={() => setPreview(flt.id)}>Preview bulk run</button>
           <button className="btn ghost" onClick={() => setEditing(flt)}>Edit</button>
           <button className="btn ghost danger" onClick={async () => { await api.del(`/api/filters/${flt.id}`); load(); }}>Delete</button>
         </div>
       ))}
+      {preview !== null && <AutomationPreview key={preview} kind="filters" bulkFilterId={typeof preview === 'number' ? preview : undefined}
+        onApply={typeof preview === 'number' ? () => run(preview) : undefined} applyLabel="Apply filter to all matching Inbox messages"
+        onCancel={() => setPreview(null)} />}
+      {filters.length > 0 && <button className="btn ghost" onClick={() => setPreview('all')}>Preview enabled filters</button>}
       {filters.length === 0 && <p style={{ color: 'var(--md-text-faint)', fontSize: 13 }}>No filters yet.</p>}
       <button className="btn primary" style={{ marginTop: 14 }} onClick={() => setEditing({ ...BLANK, conditions: [...BLANK.conditions], actions: [...BLANK.actions] })}>Add filter</button>
     </div>

@@ -1,3 +1,4 @@
+import { register as automationPreview } from './automationPreview.ts';
 /** registerRoutes(app): auth gate + every route module. */
 import type { FastifyInstance } from 'fastify';
 import { sessionUser } from './util.ts';
@@ -219,6 +220,7 @@ export function registerRoutes(app: FastifyInstance): void {
   webhooks(app);
   apiv1(app);
   viewerSearch(app);
+  automationPreview(app);
   leads(app);
   auditRoutes(app);
   archives(app);

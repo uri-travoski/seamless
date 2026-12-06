@@ -1,3 +1,4 @@
+import AutomationPreview from './AutomationPreview.tsx';
 import { useEffect, useState } from 'react';
 import { api } from '../../api/client.ts';
 import { useMail } from '../../state/mail.ts';
@@ -25,6 +26,7 @@ export default function RulesSettings() {
   const [editing, setEditing] = useState<EditingRule | null>(null);
   const [newPref, setNewPref] = useState('');
   const [busy, setBusy] = useState(false);
+  const [preview, setPreview] = useState(false);
 
   const refresh = async () => {
     setRules(await api.get<ApiRule[]>('/api/rules'));
@@ -61,6 +63,7 @@ export default function RulesSettings() {
     try {
       const res = await api.post<{ queued: number }>('/api/classify/run');
       toast(`Re-classifying ${res.queued} messages in the background`, 'info');
+      setPreview(false);
     } finally { setBusy(false); }
   };
 
@@ -79,7 +82,9 @@ export default function RulesSettings() {
         <b> AI</b> hands the message to the AI classifier instead of a fixed label. Import your spreadsheet
         (Import tab) to seed these.
       </p>
-      <button className="btn primary" disabled={busy} onClick={() => void runNow()}>Re-run rules on existing mail</button>
+      <button className="btn primary" disabled={busy} onClick={() => setPreview(true)}>Preview rules on existing mail</button>
+      {preview && <AutomationPreview kind="rules" onApply={runNow} applyLabel="Re-run enabled rules on eligible mail"
+        onCancel={() => setPreview(false)} disabled={busy} />}
 
       {suggestions.length > 0 && (
         <div style={{ border: '1px solid #cfe0cd', background: '#f2f8f1', borderRadius: 8, padding: 12, marginTop: 14 }}>
@@ -166,6 +171,7 @@ export default function RulesSettings() {
           </div>
           <div className="field"><label>Note</label>
             <input className="text-input" value={editing.note} onChange={(e) => setEditing({ ...editing, note: e.target.value })} /></div>
+          <AutomationPreview kind="rules" rule={editing} disabled={!editing.matchValue.trim() || (editing.action === 'label' && !editing.labelId)} />
           <div style={{ display: 'flex', gap: 8 }}>
             <button className="btn primary" disabled={!editing.matchValue.trim() || (editing.action === 'label' && !editing.labelId)} onClick={() => void saveRule()}>Save rule</button>
             <button className="btn ghost" onClick={() => setEditing(null)}>Cancel</button>

@@ -1867,3 +1867,8 @@ mark[data-ai-pending], mark[data-unknown-var] { outline: 1px dashed var(--md-bor
 .adv-search { max-height: calc(100dvh - 5rem); overflow-y: auto; }
 .message-activity ol { max-height: 18rem; margin: 0; padding: 0; list-style: none; overflow-y: auto; }
 .message-activity li { padding: 0.45rem 0; border-bottom: 1px solid var(--md-border); overflow-wrap: anywhere; }
+
+.automation-preview { margin: 0.85rem 0; padding: 0.75rem; border: 1px solid var(--md-border); border-radius: 8px; }
+.automation-preview-result { padding: 0.55rem 0; border-top: 1px solid var(--md-border); }
+.automation-preview-result > summary { cursor: pointer; overflow-wrap: anywhere; }
+.automation-preview-result ol { margin: 0.35rem 0; padding-left: 1.5rem; }

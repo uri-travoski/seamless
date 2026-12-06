@@ -9,6 +9,7 @@ import { q, one, run, bumpState, clientQuery } from '../db.ts';
 import { getBlob } from '../s3.ts';
 import { detectRole } from './roles.ts';
 import { ingestMessage, deleteMessageRow, setFlagOpEnqueuer } from '../mail/ingest.ts';
+import { firstFilterMove } from '../mail/filters.ts';
 import { accountAuth } from '../oauth.ts';
 
 const POLL_MS = 45_000;
@@ -282,7 +283,7 @@ class AccountSyncer extends EventEmitter {
           if (result) {
             changed = true;
             if (result.isInboxLive) {
-              const moveAction = result.filterActions.find((a) => a.type === 'move' || a.type === 'delete');
+              const moveAction = firstFilterMove(result.filterActions);
               if (moveAction) {
                 const { moveEmail } = await import('../mail/store.ts');
                 const value = moveAction.value ?? '';

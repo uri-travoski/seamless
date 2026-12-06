@@ -1,9 +1,9 @@
 import { plog } from '../classify/settings.ts';
 /** Filter engine CRUD + run-over-existing. */
 import type { FastifyInstance } from 'fastify';
-import { q, one, run, insertId, bumpState } from '../db.ts';
+import { q, run, insertId, bumpState } from '../db.ts';
 import { moveEmail } from '../mail/store.ts';
-import { loadFilters, filterMatches, type FilterableMessage } from '../mail/filters.ts';
+import { loadFilters, filterMatches, filterMessage, firstFilterMove, type FilterMessageRow } from '../mail/filters.ts';
 import { applyLocalFilterActions } from '../mail/ingest.ts';
 import { broadcast } from '../ws.ts';
 import { uid } from './util.ts';
@@ -36,26 +36,18 @@ export function register(app: FastifyInstance): void {
     const userId = uid(req);
     const filter = (await loadFilters(userId)).find((f) => f.id === Number((req.params as any).id));
     if (!filter) return { applied: 0 };
-    const rows = await q<any>(`
-      SELECT m.id, m.subject, m.from_name, m.from_addr, m.to_json, m.cc_json, m.has_attachments, a.email AS account_email
+    const rows = await q<FilterMessageRow & { id: number; body: string | null }>(`
+      SELECT m.id, m.subject, m.from_name, m.from_addr, m.to_json, m.cc_json, m.has_attachments, f.body, a.email AS account_email
       FROM messages m JOIN mailboxes mb ON mb.id = m.mailbox_id JOIN accounts a ON a.id = m.account_id
+      LEFT JOIN message_fts f ON f.message_id = m.id
       WHERE mb.role = 'inbox' AND m.user_id = ?
     `, [userId]);
     let applied = 0;
     for (const r of rows) {
-      const body = (await one<{ body: string }>('SELECT body FROM message_fts WHERE message_id = ?', [r.id]))?.body ?? '';
-      const fmsg: FilterableMessage = {
-        from: `${r.from_name} <${r.from_addr}>`,
-        to: (JSON.parse(r.to_json) as any[]).map((a) => `${a.name} <${a.email}>`).join(', '),
-        cc: (JSON.parse(r.cc_json) as any[]).map((a) => `${a.name} <${a.email}>`).join(', '),
-        subject: r.subject, body,
-        hasAttachment: !!r.has_attachments,
-        accountEmail: r.account_email,
-      };
-      if (filterMatches(fmsg, filter)) {
+      if (filterMatches(filterMessage(r, r.body ?? ''), filter)) {
         applied++;
         await applyLocalFilterActions(r.id, filter.actions);
-        const move = filter.actions.find((a) => a.type === 'move' || a.type === 'delete');
+        const move = firstFilterMove(filter.actions);
         if (move) await moveEmail(userId, `m${r.id}`, move.type === 'delete' ? 'u:trash' : (move.value?.startsWith('mb:') || move.value?.startsWith('u:') ? move.value : `u:${move.value}`), { reason: 'filter' });
         await plog(userId, 'filter', `Applied ${filter.name} to existing mail`, { emailId: r.id });
       }

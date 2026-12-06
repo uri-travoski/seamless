@@ -1,7 +1,7 @@
 import { plog } from '../classify/settings.ts';
 import type { PoolClient } from 'pg';
 import { simpleParser, type ParsedMail, type AddressObject } from 'mailparser';
-import type { ApiAddress, ApiAttachmentMeta } from '@seamless/shared';
+import type { ApiAddress, ApiAttachmentMeta, FilterAction } from '@seamless/shared';
 import { one, run, insertId, bumpState, withTransaction, clientQuery } from '../db.ts';
 import { sha256 } from '../crypto.ts';
 import { putBlob } from '../s3.ts';
@@ -71,7 +71,7 @@ export interface IngestResult {
   rowId: number;
   userId: number;
   parsed: ParsedMail;
-  filterActions: { type: string; value?: string }[];
+  filterActions: FilterAction[];
   isInboxLive: boolean;
 }
 

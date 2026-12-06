@@ -1,8 +1,9 @@
+import AutomationPreview from '../settings/AutomationPreview.tsx';
 import { viewerSearchQuery } from '../ViewerSearchResults.tsx';
 /** Gmail-style "show search options" panel: builds a search, or turns the same boxes into a filter. */
 import { useEffect, useState } from 'react';
 import type { FilterAction, FilterCondition } from '@seamless/shared';
-import { api, queryEmailPage } from '../../api/client.ts';
+import { api } from '../../api/client.ts';
 import { toast } from '../../toast.ts';
 import { useSession } from '../../state/session.ts';
 import { useMail } from '../../state/mail.ts';
@@ -13,14 +14,13 @@ const quote = (v: string) => (/\s/.test(v) ? `"${v.replace(/"/g, '')}"` : v);
 interface Form { mailbox: string; label: string; after: string; before: string; filetype: string; filename: string; viewer: boolean; from: string; to: string; subject: string; words: string; sizeOp: '>' | '<'; sizeNum: string; sizeUnit: 'kb' | 'mb'; within: string; hasAttachment: boolean; unread: boolean }
 const EMPTY: Form = { mailbox: '', label: '', after: '', before: '', filetype: '', filename: '', viewer: false, from: '', to: '', subject: '', words: '', sizeOp: '>', sizeNum: '', sizeUnit: 'mb', within: '', hasAttachment: false, unread: false };
 
-export function buildQuery(f: Form, forFilter = false): string {
+export function buildQuery(f: Form): string {
   const p: string[] = [];
   if (f.from.trim()) p.push(`from:${quote(f.from.trim())}`);
   if (f.to.trim()) p.push(`to:${quote(f.to.trim())}`);
   if (f.subject.trim()) p.push(`subject:${quote(f.subject.trim())}`);
   if (f.words.trim()) p.push(f.words.trim());
   if (f.hasAttachment) p.push('has:attachment');
-  if (forFilter) return p.join(' ');            // size, date and unread can't be filter conditions
   if (f.mailbox) p.push(`mailbox:${quote(f.mailbox)}`);
   if (f.label) p.push(`label:${quote(f.label)}`);
   if (f.after) p.push(`after:${f.after}`);
@@ -65,9 +65,8 @@ export default function AdvancedSearch({ initial, onSearch, onClose }: { initial
   const [star, setStar] = useState(false);
   const [del, setDel] = useState(false);
   const [labelId, setLabelId] = useState('');
-  const [applyExisting, setApplyExisting] = useState(true);
+  const [applyExisting, setApplyExisting] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [found, setFound] = useState<number | null>(null);
   const set = (patch: Partial<Form>) => setF((x) => ({ ...x, ...patch }));
   const conditions = buildConditions(f);
   const query = buildQuery(f);
@@ -80,16 +79,7 @@ export default function AdvancedSearch({ initial, onSearch, onClose }: { initial
   if (labelId) actions.push({ type: 'label', value: labelId });
   if (del) actions.push({ type: 'delete' });
 
-  // how many Inbox messages the filter would touch (the same boxes, run as a search in the Inbox)
-  useEffect(() => {
-    if (step !== 'filter') return;
-    let alive = true; setFound(null);
-    queryEmailPage({ text: buildQuery(f, true), inMailbox: 'u:inbox' } as any, 0, 1)
-      .then((r) => { if (alive) setFound(r.query.total); }).catch(() => { if (alive) setFound(null); });
-    return () => { alive = false; };
-  }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const createFilter = async () => {
+  const submitFilter = async () => {
     setBusy(true);
     try {
       const name = conditions.map((c) => `${c.field}: ${c.value}`).join(' · ').slice(0, 80) || 'New filter';
@@ -165,13 +155,15 @@ export default function AdvancedSearch({ initial, onSearch, onClose }: { initial
                 <option value="">Choose label…</option>{labels.map((l) => <option key={l.id} value={String(l.id)}>{l.name}</option>)}
               </select></label>
             <label><input type="checkbox" checked={del} onChange={(e) => setDel(e.target.checked)} /> Delete it (move to Bin)</label>
-            <label><input type="checkbox" checked={applyExisting} onChange={(e) => setApplyExisting(e.target.checked)} /> Also apply to matching mail already in the Inbox{found !== null && <strong> ({found.toLocaleString()} found)</strong>}</label>
+            <label><input type="checkbox" checked={applyExisting} onChange={(e) => setApplyExisting(e.target.checked)} /> Also apply to matching mail already in the Inbox</label>
           </div>
           <div className="adv-foot">
             <button className="linklike" onClick={() => setStep('search')}>‹ Back</button>
             <span style={{ flex: 1 }} />
-            <button className="btn primary" disabled={busy || actions.length === 0} onClick={() => void createFilter()}>Create filter</button>
+            {!applyExisting && <button className="btn primary" disabled={busy || actions.length === 0} onClick={() => void submitFilter()}>Create filter</button>}
           </div>
+          {applyExisting && <AutomationPreview kind="filters" filter={{ name: 'New filter', conditions, actions, match: 'all', stop: false }} bulkDraft
+            disabled={busy || actions.length === 0} onApply={submitFilter} applyLabel="Create filter and apply to all Inbox matches" />}
         </>
       )}
     </div>

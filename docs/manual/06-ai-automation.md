@@ -41,3 +41,9 @@ When the AI is unsure, mail appears under **Review** with one-tap keep / label /
 
 - **Import** (Settings → Import) imports (and exports) a rules spreadsheet — labels arrive with their retention, rules start classifying immediately.
 - **Logs** shows every classification and retention action, filterable, with auto-clear settings.
+
+## Preview rules and filters
+
+Choose **Preview rules on existing mail** in **Settings → Rules**, or **Preview enabled filters** in **Settings → Filters**. Use the preview inside an editor to test an unsaved rule or filter as if it were enabled. You can narrow the sample by mailbox or subject. The preview checks up to 40 recent eligible messages and shows the ordered matches, where processing stops, the resulting folder and flag actions, and conflicts. Label retention is calculated from the matching labels. Processor notes and AI can change the eventual classification.
+
+To run one filter on existing Inbox mail, select **Preview bulk run**, review the sample, then choose **Apply filter to all matching Inbox messages**. The mailbox and subject fields narrow the sample. The bulk action still covers all eligible matches. Previewing makes no changes to messages, rules, hit counts or jobs.

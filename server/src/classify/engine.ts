@@ -1,6 +1,6 @@
 import type { AiVerdict } from '@seamless/shared';
 import { q, one, run, bumpState } from '../db.ts';
-import { evaluateRules, baseAddress, type MatchableMessage, type RuleRow } from './rules.ts';
+import { evaluateRules, baseAddress, ruleMessage, type RuleRow } from './rules.ts';
 import { getUserSetting, plog } from './settings.ts';
 import { getTaskProvider } from '../ai/client.ts';
 import { embedText, embeddingInput, embeddingMatch, upsertVector, llmClassify, recordEmbeddingDecision, matchTeachNote } from './ai.ts';
@@ -33,29 +33,19 @@ export async function recomputeDisposition(rowId: number): Promise<void> {
     FROM message_labels ml JOIN labels l ON l.id = ml.label_id WHERE ml.message_id = ?
   `, [rowId]);
 
-  if (msg.user_touched) {
-    await run("UPDATE messages SET disposition = 'keep', delete_at = NULL, keep_reason = 'user touched' WHERE id = ?", [rowId]);
-    return;
-  }
-  // VIP senders: labels/AI may still label, but nothing may schedule removal from the Inbox
-  if (await isVipMessage(rowId)) {
-    await run("UPDATE messages SET disposition = 'keep', delete_at = NULL, keep_reason = 'VIP sender' WHERE id = ?", [rowId]);
-    return;
-  }
-  const keeper = labels.find((l) => l.protected || l.keep_default);
-  if (keeper) {
-    await run("UPDATE messages SET disposition = 'keep', delete_at = NULL, keep_reason = ? WHERE id = ?",
-      [`label: ${keeper.name}`, rowId]);
-    return;
-  }
-  const days = labels.map((l) => l.retention_days).filter((d): d is number => d !== null && d > 0);
-  if (days.length > 0) {
-    const min = Math.min(...days);
-    await run("UPDATE messages SET disposition = 'delete', delete_at = ?, keep_reason = NULL WHERE id = ?",
-      [msg.date + min * 86_400_000, rowId]);
-    return;
-  }
-  await run("UPDATE messages SET disposition = 'keep', delete_at = NULL, keep_reason = NULL WHERE id = ?", [rowId]);
+  const result = labelDisposition(msg.date, msg.user_touched, !msg.user_touched && await isVipMessage(rowId), labels);
+  await run('UPDATE messages SET disposition = ?, delete_at = ?, keep_reason = ? WHERE id = ?',
+    [result.disposition, result.deleteAt, result.reason, rowId]);
+}
+
+export function labelDisposition(date: number, touched: boolean, vip: boolean, labels: LabelRetention[]) {
+  if (touched) return { disposition: 'keep', deleteAt: null, reason: 'user touched' } as const;
+  if (vip) return { disposition: 'keep', deleteAt: null, reason: 'VIP sender' } as const;
+  const keeper = labels.find((label) => label.protected || label.keep_default);
+  if (keeper) return { disposition: 'keep', deleteAt: null, reason: `label: ${keeper.name}` } as const;
+  const days = labels.map((label) => label.retention_days).filter((value): value is number => value !== null && value > 0);
+  return days.length ? { disposition: 'delete', deleteAt: date + Math.min(...days) * 86_400_000, reason: null } as const
+    : { disposition: 'keep', deleteAt: null, reason: null } as const;
 }
 
 interface PendingRow {
@@ -125,15 +115,7 @@ export async function classifyMessage(row: PendingRow, rules: RuleRow[]): Promis
   }
 
   const body = (await one<{ body: string }>('SELECT body FROM message_fts WHERE message_id = ?', [row.id]))?.body ?? '';
-  const headers = Object.fromEntries(Object.entries(JSON.parse(row.headers_json || '{}')).map(([k, v]) => [k.toLowerCase(), String(v)]));
-  const msg: MatchableMessage = {
-    fromAddr: row.from_addr,
-    toAddrs: [...JSON.parse(row.to_json), ...JSON.parse(row.cc_json)].map((a: any) => a.email ?? ''),
-    deliveredTo: row.delivered_to,
-    subject: row.subject,
-    body,
-    headers,
-  };
+  const msg = ruleMessage(row, body);
 
   // ---- tier 1: deterministic rules ----
   const matched = evaluateRules(msg, rules.filter((r) => r.user_id === row.user_id));
@@ -242,7 +224,7 @@ export async function classifyMessage(row: PendingRow, rules: RuleRow[]): Promis
         const res = await llmClassify({
           userId: row.user_id, rowId: row.id,
           fromAddr: row.from_addr, fromName: row.from_name, subject: row.subject,
-          headers, guidance,
+          headers: msg.headers, guidance,
         });
         if (res) {
           await noteAiError(row.user_id, null);

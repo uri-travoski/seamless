@@ -11,6 +11,22 @@ export interface FilterableMessage {
   accountEmail: string;
 }
 
+export interface FilterMessageRow {
+  from_name: string; from_addr: string; to_json: string; cc_json: string;
+  subject: string; has_attachments: boolean; account_email: string;
+}
+
+export function filterMessage(row: FilterMessageRow, body: string): FilterableMessage {
+  const addresses = (value: string) => (JSON.parse(value) as { name: string; email: string }[])
+    .map((address) => `${address.name} <${address.email}>`).join(', ');
+  return { from: `${row.from_name} <${row.from_addr}>`, to: addresses(row.to_json), cc: addresses(row.cc_json),
+    subject: row.subject, body, hasAttachment: row.has_attachments, accountEmail: row.account_email };
+}
+
+export function firstFilterMove(actions: ApiFilter['actions']) {
+  return actions.find((action) => action.type === 'move' || action.type === 'delete');
+}
+
 function fieldValue(msg: FilterableMessage, field: FilterCondition['field']): string {
   switch (field) {
     case 'from': return msg.from;
