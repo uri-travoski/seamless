@@ -1,5 +1,5 @@
 /** Settings → Appearance (T0 F-05): theme, light/dark/system, density, accent colour, font. */
-import { THEMES } from '../../theme/registry.ts';
+import { getTheme, THEMES } from '../../theme/registry.ts';
 import { useSession } from '../../state/session.ts';
 import { SunIcon, MoonIcon, SystemIcon, CheckIcon } from '../../icons.tsx';
 
@@ -15,6 +15,9 @@ const POPULAR_FONTS = [
 export default function AppearanceSettings() {
   const s = useSession((x) => x.settings);
   const save = useSession((x) => x.saveSettings);
+  const theme = getTheme(s.theme);
+  const defaultFont = theme.systemFont ? 'System font' : 'Inter';
+  const fontName = !s.fontFamily || s.fontFamily === 'Inter' ? defaultFont : s.fontFamily;
 
   return (
     <div>
@@ -64,10 +67,10 @@ export default function AppearanceSettings() {
       </div>
 
       <h3>Font</h3>
-      <p className="settings-desc">Any Google font by name, applied across the app. Leave empty for the default, Inter.</p>
+      <p className="settings-desc">Choose a Google font by name, or use the theme’s default ({defaultFont}).</p>
       <div className="field-row" style={{ alignItems: 'flex-end' }}>
         <div className="field" style={{ marginBottom: 0 }}>
-          <input className="text-input" list="google-fonts" value={s.fontFamily} placeholder="Inter (default) — or Roboto, Lato…"
+          <input className="text-input" list="google-fonts" value={theme.systemFont && s.fontFamily === 'Inter' ? '' : s.fontFamily} placeholder={`${defaultFont} (default)`}
             onChange={(e) => save({ fontFamily: e.target.value })} aria-label="Google font" />
           <datalist id="google-fonts">{POPULAR_FONTS.map((f) => <option key={f} value={f} />)}</datalist>
         </div>
@@ -78,7 +81,7 @@ export default function AppearanceSettings() {
         <input type="range" min={12} max={20} step={1} value={s.fontSize} onChange={(e) => save({ fontSize: Number(e.target.value) })} aria-label="Text size" />
         <output>{s.fontSize}px</output>
       </div>
-      <div className="font-preview">The quick brown fox jumps over the lazy dog — {s.fontFamily || 'Inter'} at {s.fontSize}px.</div>
+      <div className="font-preview">The quick brown fox jumps over the lazy dog — {fontName} at {s.fontSize}px.</div>
     </div>
   );
 }

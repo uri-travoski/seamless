@@ -22,6 +22,10 @@ Two layouts are available (switch in **Settings > Appearance**, or with the layo
 - **Split view** — list beside the reading pane.
 - **Table view** — a full-width Gmail-style list; clicking a row opens the message.
 
+## Change the web theme
+
+Open **Settings → Appearance** and choose a theme. **Mist** uses soft blue accents, rounded panes and a lightly translucent toolbar when your browser supports it. **Graphite** uses opaque surfaces, sharper dividers and violet accents. Both work in **Light**, **Dark**, or **Match system**, and in both Seamless and Viewer. The theme's system font is used at the default font setting. You can still choose a custom font, accent, layout or density.
+
 ## The top-right menu
 
 Click the menu button at the far right of the top bar. It is grouped so you can find things quickly:

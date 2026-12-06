@@ -1,0 +1,131 @@
+/* Mist and Graphite share semantic states and preserve the geometry of virtualised rows. */
+:root:is([data-theme="mist"], [data-theme="graphite"]) {
+  --theme-control: var(--color-surface-2);
+}
+
+:root:is([data-theme="mist"], [data-theme="graphite"]) :is(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+:root:is([data-theme="mist"], [data-theme="graphite"]) .sidebar .compose-btn {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-accent-contrast);
+  font-weight: 650;
+}
+
+:root:is([data-theme="mist"], [data-theme="graphite"]) .sidebar .compose-btn:hover {
+  background: var(--color-accent-strong);
+  border-color: var(--color-accent-strong);
+}
+
+:root:is([data-theme="mist"], [data-theme="graphite"]) .quick-strip .quick-pill {
+  background: var(--theme-control);
+}
+
+:root:is([data-theme="mist"], [data-theme="graphite"]) .quick-strip .quick-pill.on {
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent);
+  color: var(--color-accent-strong);
+  font-weight: 600;
+}
+
+:root:is([data-theme="mist"], [data-theme="graphite"]) .read-subject {
+  color: var(--color-text-strong);
+  font-family: var(--font-display);
+  font-weight: var(--display-weight);
+  letter-spacing: -.025em;
+}
+
+/* Mist uses translucency in the toolbar only, with opaque surfaces behind mail. */
+:root[data-theme="mist"] .topbar {
+  border-bottom: 1px solid var(--md-border);
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--color-text-strong) 7%, transparent);
+}
+
+@supports (backdrop-filter: blur(8px)) {
+  :root[data-theme="mist"] .topbar {
+    background: color-mix(in srgb, var(--color-header-bg) 92%, transparent);
+    backdrop-filter: blur(8px);
+  }
+}
+
+:root[data-theme="mist"] .topbar .search,
+:root[data-theme="mist"] .topbar .icon-btn,
+:root[data-theme="mist"] .sidebar :is(.compose-btn, .fetch-btn) {
+  border-radius: 999px;
+}
+
+:root[data-theme="mist"] .sidebar .side-item {
+  border-radius: 10px;
+}
+
+:root[data-theme="mist"] .msg-card {
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-1);
+}
+
+@media (min-width: 1101px) {
+  :root[data-theme="mist"] .main:not(.page-mode) .list-pane {
+    margin: 10px 0;
+    border: 1px solid var(--md-border);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+  }
+}
+
+/* Graphite uses quiet, opaque planes, visible separators and a single selection rail. */
+:root[data-theme="graphite"] .topbar {
+  border-bottom: 1px solid var(--md-border-strong);
+  box-shadow: none;
+}
+
+:root[data-theme="graphite"] .topbar .search {
+  border: 1px solid var(--md-border);
+}
+
+:root[data-theme="graphite"] .list-pane {
+  border-right-color: var(--md-border-strong);
+}
+
+:root[data-theme="graphite"] .sidebar .side-header {
+  color: var(--color-text-soft);
+  font-weight: 650;
+  letter-spacing: .07em;
+}
+
+:root[data-theme="graphite"] :is(.read-toolbar, .list-toolbar, .quick-strip) {
+  background: var(--color-surface-2);
+}
+
+:root[data-theme="graphite"] .quick-strip .quick-pill {
+  border-radius: var(--radius-sm);
+}
+
+:root[data-theme="graphite"] :is(.date, .tbl-date) {
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-theme="graphite"] .msg-card {
+  box-shadow: none;
+}
+
+@media (prefers-contrast: more) {
+  :root:is([data-theme="mist"], [data-theme="graphite"]) {
+    --md-border: var(--color-border-strong);
+    --md-text-faint: var(--color-text);
+  }
+
+  :root[data-theme="mist"] .topbar {
+    background: var(--color-header-bg);
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-theme="mist"] .topbar {
+    background: var(--color-header-bg);
+    backdrop-filter: none;
+  }
+}

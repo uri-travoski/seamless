@@ -1,3 +1,4 @@
+import { getTheme } from '../theme/registry.ts';
 import { create } from 'zustand';
 import { api } from '../api/client.ts';
 import type { ApiUser } from '@seamless/shared';
@@ -100,11 +101,15 @@ function applyFontSize(px: number): void {
 }
 
 /** Load a Google font by family name and apply it app-wide via the --md-font var. */
-function applyFontFamily(family: string): void {
+function applyFontFamily(family: string, systemDefault: boolean): void {
   const root = document.documentElement.style;
   const id = 'md-google-font';
   document.getElementById(id)?.remove();
-  const trimmed = family.trim() || 'Inter';   // Inter is the app default; an empty choice means "default"
+  const trimmed = family.trim() || 'Inter';
+  if (systemDefault && trimmed === 'Inter') {
+    root.removeProperty('--md-font');
+    return;
+  }
   const link = document.createElement('link');
   link.id = id;
   link.rel = 'stylesheet';
@@ -116,7 +121,7 @@ function applyFontFamily(family: string): void {
 function applyAppearance(s: ClientSettings): void {
   applyTheme({ theme: s.theme, mode: s.mode, accent: s.accent, density: s.density });
   applyFontSize(s.fontSize);
-  applyFontFamily(s.fontFamily);
+  applyFontFamily(s.fontFamily, !!getTheme(s.theme).systemFont);
   try {
     localStorage.setItem(APPEARANCE_CACHE, JSON.stringify({ theme: s.theme, mode: s.mode, accent: s.accent, density: s.density, appName: s.appName }));
   } catch { /* storage blocked: fine, the server copy wins after login */ }
