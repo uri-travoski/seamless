@@ -2,10 +2,10 @@ import type React from 'react';
 // Central Phosphor icon barrel. All icons render filled by default (set via
 // IconContext in main.tsx). Import from here so glyph choices stay consistent.
 
-// App logo: the envelope from /icon.svg (same artwork as the favicon and the Android app icon).
+// Use the same envelope artwork as the web favicon.
 export function MailLogo({ size = '1.3em' }: { size?: string | number }) {
   const h = typeof size === 'number' ? `${size * 0.85}px` : `calc(${size} * 0.85)`;
-  return <img src="/icon.svg" alt="" aria-hidden="true" style={{ height: h, width: 'auto', display: 'block', flex: 'none' }} />;
+  return <img src="/icon.svg?v=2.10.18" alt="" aria-hidden="true" style={{ height: h, width: 'auto', display: 'block', flex: 'none' }} />;
 }
 
 // Archive glyphs supplied by the user: outline box for the toolbar, solid-lid box for the sidebar.

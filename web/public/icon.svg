@@ -1,48 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="86 136 340 240">
   <defs>
-    <path id="v1-squircle" d="M 164,0 L 348,0 C 424,0 456,0 484,28 C 512,56 512,88 512,164 L 512,348 C 512,424 512,456 484,484 C 456,512 424,512 348,512 L 164,512 C 88,512 56,512 28,484 C 0,456 0,424 0,348 L 0,164 C 0,88 0,56 28,28 C 56,0 88,0 164,0 Z" />
-    <clipPath id="v1-squircleClip"><use href="#v1-squircle" /></clipPath>
-    <clipPath id="v1-envClip"><rect x="64" y="128" width="384" height="256" rx="38" ry="38" /></clipPath>
-    <linearGradient id="v1-bgGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#24426B" />
-      <stop offset="45%" stop-color="#162A47" />
-      <stop offset="100%" stop-color="#0B172A" />
-    </linearGradient>
-    <linearGradient id="v1-rimGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#699AD6" stop-opacity="0.65" />
-      <stop offset="40%" stop-color="#2B5282" stop-opacity="0.2" />
-      <stop offset="100%" stop-color="#050B14" stop-opacity="0.4" />
-    </linearGradient>
-    <linearGradient id="v1-sideFlap" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#E2EDF8" />
-      <stop offset="100%" stop-color="#A8C5E5" />
-    </linearGradient>
-    <linearGradient id="v1-bottomFlap" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#F5F9FE" />
-      <stop offset="100%" stop-color="#D2E4F6" />
-    </linearGradient>
-    <linearGradient id="v1-topFlap" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#FFFFFF" />
-      <stop offset="100%" stop-color="#F0F6FC" />
-    </linearGradient>
-    <filter id="v1-envShadow" x="-15%" y="-15%" width="130%" height="135%">
-      <feDropShadow dx="0" dy="7" stdDeviation="11" flood-color="#040A14" flood-opacity="0.48" />
-    </filter>
-    <filter id="v1-topShadow" x="-15%" y="-15%" width="130%" height="135%">
-      <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#142B47" flood-opacity="0.25" />
-    </filter>
+    <clipPath id="env-clip-standalone">
+      <rect x="86" y="136" width="340" height="240" rx="32" />
+    </clipPath>
   </defs>
-  <g clip-path="url(#v1-squircleClip)">
-    <use href="#v1-squircle" fill="url(#v1-bgGrad)" />
-    <use href="#v1-squircle" fill="none" stroke="url(#v1-rimGrad)" stroke-width="8" />
-  </g>
-  <g filter="url(#v1-envShadow)">
-    <g clip-path="url(#v1-envClip)">
-      <rect x="64" y="128" width="384" height="256" fill="url(#v1-sideFlap)" />
-      <path d="M 60,356 L 236,249 Q 256,237 276,249 L 452,356" fill="none" stroke="#85ABD4" stroke-width="4" opacity="0.6" />
-      <path d="M 60,360 L 238,252 Q 256,240 274,252 L 452,360 L 452,390 L 60,390 Z" fill="url(#v1-bottomFlap)" />
-      <path d="M 60,360 L 238,252 Q 256,240 274,252 L 452,360" fill="none" stroke="#FFFFFF" stroke-width="2.5" opacity="0.92" />
-      <path d="M 60,120 L 452,120 L 452,154 L 292,288 C 270,306 242,306 220,288 L 60,154 Z" fill="url(#v1-topFlap)" filter="url(#v1-topShadow)" />
-    </g>
+  <g clip-path="url(#env-clip-standalone)">
+    <rect x="86" y="136" width="340" height="240" fill="#9EB3C4" />
+    <path d="M 86 136 L 256 266 L 86 376 Z" fill="#E2EBF2" />
+    <path d="M 426 136 L 256 266 L 426 376 Z" fill="#CBD8E3" />
+    <path d="M 76 382 L 236 256 Q 256 240 276 256 L 436 382 Z" fill="#FFFFFF" />
+    <path d="M 76 130 L 234 268 Q 256 286 278 268 L 436 130 L 436 146 L 280 282 Q 256 302 232 282 L 76 146 Z" fill="#9EB3C4" />
+    <path d="M 76 130 L 236 262 Q 256 278 276 262 L 436 130 Z" fill="#FFFFFF" />
   </g>
 </svg>

@@ -1,10 +1,10 @@
 /* Seamless service worker: offline app shell + web push */
-const SHELL_CACHE = 'seamless-shell-v5';
+const SHELL_CACHE = 'seamless-shell-v6';
 const RUNTIME_CACHE = 'seamless-runtime-v1';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(SHELL_CACHE).then((c) => c.addAll(['/', '/manifest.webmanifest', '/icon.svg'])).then(() => self.skipWaiting()),
+    caches.open(SHELL_CACHE).then((c) => c.addAll(['/', '/manifest.webmanifest', '/icon.svg?v=2.10.18'])).then(() => self.skipWaiting()),
   );
 });
 
@@ -56,8 +56,8 @@ self.addEventListener('push', (event) => {
     self.registration.showNotification(data.title, {
       body: data.body,
       tag: data.tag,
-      icon: '/icon-192.png',
-      badge: '/icon-192.png',
+      icon: '/icon-192.png?v=2.10.18',
+      badge: '/icon-192.png?v=2.10.18',
     }),
   );
 });
