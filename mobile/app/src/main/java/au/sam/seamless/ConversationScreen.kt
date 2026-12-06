@@ -11,6 +11,7 @@ import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -46,7 +47,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
-import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -214,7 +214,11 @@ private fun ExpandedMessage(mail: MailViewModel, conv: ConversationViewModel, m:
                 onShow = { conv.showImages(e.id, always = false) },
                 onAlways = { conv.showImages(e.id, always = true) },
                 sender = e.from.firstOrNull()?.email.orEmpty())
-            MessageWebView(api, session, body, m.imagesShown, conv::linkTapped)
+            if (body.html.isNullOrBlank()) {
+                SelectionContainer {
+                    Text(body.text.orEmpty(), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
+                }
+            } else MessageWebView(api, session, body, m.imagesShown, conv::linkTapped)
             body.invite?.let { InviteCard(it, onRsvp = { p -> conv.rsvp(m, p) }) }
             val listed = body.attachments.filter { it.listed }
             if (listed.isNotEmpty()) AttachmentStrip(api, session, e.id, listed)
@@ -355,12 +359,12 @@ private fun AttachmentStrip(api: Api, session: Session, emailId: String, list: L
                     chosen = null
                     scope.launch {
                         val f = withContext(Dispatchers.IO) {
-                            val dir = File(ctx.cacheDir, "attachments").apply { mkdirs() }
-                            val out = File(dir, a.filename.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "attachment" })
-                            val r = out.outputStream().use { api.downloadAttachment(session.serverUrl, emailId, a.partId, it) }
-                            if (r is ApiResult.Ok) out else null
+                            if (a.size > AttachmentCache.MAX_BYTES) null
+                            else AttachmentCache.write(ctx.cacheDir, a.filename) { stream ->
+                                api.downloadAttachment(session.serverUrl, emailId, a.partId, stream, AttachmentCache.MAX_BYTES) is ApiResult.Ok
+                            }
                         }
-                        if (f == null) { note = "Couldn't open ${a.filename}."; return@launch }
+                        if (f == null) { note = "Couldn't open ${a.filename}. Try Save to… for large attachments."; return@launch }
                         val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
                         val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, a.contentType.ifBlank { "*/*" }).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         try { ctx.startActivity(Intent.createChooser(view, "Open with").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
@@ -416,10 +420,12 @@ private fun MessageWebView(api: Api, session: Session, body: ApiBody, showImages
                         // Inline pictures of this message come from the Seamless server and need the app's own cookies.
                         if (u.startsWith("$origin/api/blob/")) {
                             val res = api.fetchForWebView(u)
-                            if (res != null && res.isSuccessful) {
+                            val stream = res?.takeIf { it.isSuccessful }?.body?.byteStream()
+                            if (stream != null) {
                                 val type = res.header("Content-Type")?.substringBefore(';') ?: "application/octet-stream"
-                                return WebResourceResponse(type, null, res.body!!.byteStream())
+                                return WebResourceResponse(type, null, stream)
                             }
+                            res?.close()
                             return blocked()
                         }
                         // Everything else the page asks for is decided by its Content-Security-Policy (no remote pictures until allowed).
@@ -434,7 +440,7 @@ private fun MessageWebView(api: Api, session: Session, body: ApiBody, showImages
                 wv.loadDataWithBaseURL(origin, html, "text/html", "utf-8", null)
             }
         },
-        onRelease = { it.destroy() },
+        onRelease = { it.stopLoading(); it.destroy() },
     )
 }
 

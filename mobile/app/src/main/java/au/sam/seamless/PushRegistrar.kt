@@ -15,13 +15,13 @@ object PushRegistrar {
     fun register(ctx: Context) {
         val app = ctx.applicationContext as? SeamlessApp ?: return
         if (!app.session.hasSession) return
-        if (!configured(ctx)) { app.session.pushActive = false; return }
+        if (!configured(ctx)) { updatePolling(app, false); return }
         try {
             FirebaseMessaging.getInstance().token.addOnCompleteListener { t ->
                 val token = t.result
-                if (t.isSuccessful && !token.isNullOrEmpty()) send(app, token) else app.session.pushActive = false
+                if (t.isSuccessful && !token.isNullOrEmpty()) send(app, token) else updatePolling(app, false)
             }
-        } catch (_: Throwable) { app.session.pushActive = false }
+        } catch (_: Throwable) { updatePolling(app, false) }
     }
 
     fun onNewToken(ctx: Context, token: String) {
@@ -33,10 +33,17 @@ object PushRegistrar {
     private fun send(app: SeamlessApp, token: String) {
         val s = app.session
         Thread {
-            val r = app.api.registerDevice(s.serverUrl, token, s.notifyMail, s.notifyAlerts, s.hideContent)
-            if (r is ApiResult.Ok) { s.fcmToken = token; s.pushActive = r.value }   // false = the admin has not added the Firebase key yet
-            else if (r !is ApiResult.Unauthorized) s.pushActive = false
+            val base = s.serverUrl
+            val r = app.api.registerDevice(base, token, s.notifyMail, s.notifyAlerts, s.hideContent)
+            if (!s.hasSession || s.serverUrl != base) return@Thread
+            if (r is ApiResult.Ok) { s.fcmToken = token; updatePolling(app, r.value) }
+            else if (r !is ApiResult.Unauthorized) updatePolling(app, false)
         }.start()
+    }
+
+    private fun updatePolling(app: SeamlessApp, pushActive: Boolean) {
+        app.session.pushActive = pushActive
+        SyncScheduler.reconcile(app, app.session)
     }
 
     /** Logout: drop the registration on the server and the token on the phone. Call before the cookie is cleared. */

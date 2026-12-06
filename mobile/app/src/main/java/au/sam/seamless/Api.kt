@@ -149,6 +149,10 @@ class Api(
         return ApiResult.Ok(EmailPage(total, ids.mapNotNull { byId[it] }))
     }
 
+    fun emailIds(baseUrl: String, filter: JsonObject, limit: Int): ApiResult<List<String>> =
+        jmapRaw(baseUrl, "Email/query", buildJsonObject { put("filter", filter); put("position", 0); put("limit", limit) })
+            .map { row -> row["ids"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty() }
+
     fun viewerSearchConfig(baseUrl: String) =
         getJson(baseUrl, "/api/viewer-search") { json.decodeFromString<ViewerSearchConfig>(it) }
 
@@ -260,13 +264,28 @@ class Api(
         call(baseUrl, "/api/invites/$inviteId/rsvp", buildJsonObject { put("partstat", partstat) }.toString()) { }
 
     /** Streams an attachment into `sink` (a SAF document or a cache file) – no storage permission needed. Returns bytes written. */
-    fun downloadAttachment(baseUrl: String, emailId: String, partId: String, sink: java.io.OutputStream): ApiResult<Long> {
+    fun downloadAttachment(baseUrl: String, emailId: String, partId: String, sink: java.io.OutputStream, maxBytes: Long = Long.MAX_VALUE): ApiResult<Long> {
         val req = Request.Builder().url("$baseUrl/api/blob/$emailId/$partId?download=1")
             .header("X-Seamless-Client", "android/$appVersion").header("X-Seamless-Device", deviceName).build()
         return try {
             client.newCall(req).execute().use { res ->
                 when {
-                    res.isSuccessful -> ApiResult.Ok(res.body!!.byteStream().use { it.copyTo(sink) })
+                    res.isSuccessful -> {
+                        val body = res.body!!
+                        if (body.contentLength() > maxBytes) return ApiResult.Failed(413, "Use Save to… for this large attachment.")
+                        var written = 0L
+                        body.byteStream().use { input ->
+                            val buffer = ByteArray(8192)
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read < 0) break
+                                if (read > maxBytes - written) return ApiResult.Failed(413, "Use Save to… for this large attachment.")
+                                sink.write(buffer, 0, read)
+                                written += read
+                            }
+                        }
+                        ApiResult.Ok(written)
+                    }
                     res.code == 401 -> { jar.clear(); onUnauthorized(); ApiResult.Unauthorized }
                     else -> ApiResult.Failed(res.code, "Couldn't download that file (error ${res.code}).")
                 }

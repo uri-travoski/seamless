@@ -1,4 +1,4 @@
-# Seamless for Android (v1.2.5)
+# Seamless for Android (v1.2.6)
 
 Kotlin + Jetpack Compose app for a Seamless server. Min SDK 26, target 36, arm64-v8a only, no native libraries. The published Android v1.2.2 APK was 2.67 MB.
 
@@ -25,7 +25,7 @@ The emulator reaches the host at `10.0.2.2`; a dev server on `:4901` is `http://
 4. Bump `versionCode` / `versionName` in `app/build.gradle.kts` for every upload.
 
 ## Sideload / LAN download
-`adb install -r seamless-1.0.0.apk`, or set `SEAMLESS_APK_PATH=/path/to/seamless.apk` on the server and open `http://<server>:<port>/downloads/seamless.apk` on the phone.
+`adb install -r seamless-1.2.6.apk`, or set `SEAMLESS_APK_PATH=/path/to/seamless.apk` on the server and open `http://<server>:<port>/downloads/seamless.apk` on the phone.
 
 ## Firebase push (optional)
 Without Firebase the app checks for mail every 15 minutes. For push:
@@ -38,3 +38,7 @@ Listing text, data-safety answers, privacy policy, reviewer notes and a checklis
 ## Search a paired Viewer
 
 Pair live Seamless and Viewer in **Settings → General** on the web. On Android, run a local search and tap **Also search Viewer**. Matching archive messages open in your browser, where you sign in to Viewer.
+
+## Background use and attachment storage
+
+When push is active, Android cancels periodic mail checks. In polling mode it first checks unread IDs and fetches message details only for new messages. Temporary **Open with…** files are kept under a 24 MiB cache budget. Use **Save to…** to stream larger attachments to a location of your choice.

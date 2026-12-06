@@ -131,6 +131,17 @@ class PushTest {
         assertTrue(SyncPlan.newAlerts(open, setOf(1)).isEmpty())
     }
 
+    @Test fun unchangedPollFetchesOnlyUnreadIds() {
+        session.notifyAlerts = false
+        val first = SyncRunner.run(api, session, { fail("Baseline should not notify") })
+        assertNull(first.error)
+        assertEquals(listOf("POST /jmap/api"), requests)
+        requests.clear()
+        val second = SyncRunner.run(api, session, { fail("Known messages should not notify again") })
+        assertNull(second.error)
+        assertEquals(listOf("POST /jmap/api"), requests)
+    }
+
     @Test fun syncRunnerBaselineThenNotifies() {
         val posted = mutableListOf<PushPayload>()
         val first = SyncRunner.run(api, session, { posted += it })

@@ -40,6 +40,22 @@ class ConversationTest {
         assertEquals("/api/message/m1/activity/2/undo", server.takeRequest().path)
     }
 
+    @Test fun attachmentCacheUsesUniqueFilesAndRemovesFailedDownloads() {
+        val root = java.nio.file.Files.createTempDirectory("seamless-test-cache").toFile()
+        try {
+            val first = AttachmentCache.write(root, "../../invoice.pdf") { it.write(1); true }!!
+            val second = AttachmentCache.write(root, "../../invoice.pdf") { it.write(2); true }!!
+            assertNotEquals(first, second)
+            assertEquals(java.io.File(root, "attachments"), first.parentFile)
+            assertEquals(1, first.readBytes().single().toInt())
+            assertNull(AttachmentCache.write(root, "partial.pdf") { it.write(3); false })
+            repeat(20) { AttachmentCache.write(root, "invoice.pdf") { file -> file.write(it); true } }
+            assertEquals(12, first.parentFile!!.listFiles()!!.size)
+            AttachmentCache.clear(root)
+            assertTrue(first.parentFile!!.listFiles()!!.isEmpty())
+        } finally { root.deleteRecursively() }
+    }
+
     // ---- links ----
     @Test fun linksOpenOnlyAfterTheRealAddressIsShown() {
         val ok = LinkGuard.check("https://example.com/a?b=1") as LinkVerdict.Allowed

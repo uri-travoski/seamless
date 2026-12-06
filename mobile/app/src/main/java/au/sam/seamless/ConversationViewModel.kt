@@ -81,7 +81,11 @@ class ConversationViewModel(
     private fun shouldShowImages(e: ApiEmail) = e.from.firstOrNull()?.email?.lowercase() in session.imageSenders
 
     fun toggleExpanded(id: String) {
-        if (id in expanded) { expanded = expanded - id; return }
+        if (id in expanded) {
+            expanded = expanded - id
+            update(id) { it.copy(body = null, activity = emptyList(), activityOpen = false) }
+            return
+        }
         expanded = expanded + id
         loadBody(id)
         scheduleRead(id)
@@ -95,7 +99,7 @@ class ConversationViewModel(
         scope.launch {
             val wantRemote = remote || messages.firstOrNull { it.email.id == id }?.imagesShown == true
             when (val r = withContext(Dispatchers.IO) { api.body(base, id, wantRemote) }) {
-                is ApiResult.Ok -> update(id) { it.copy(body = r.value, bodyError = null, imagesShown = wantRemote) }
+                is ApiResult.Ok -> if (id in expanded) update(id) { it.copy(body = r.value, bodyError = null, imagesShown = wantRemote) }
                 is ApiResult.Failed -> update(id) { it.copy(bodyError = r.message) }
                 is ApiResult.Network -> update(id) { it.copy(bodyError = r.message) }
                 ApiResult.Unauthorized -> {}
@@ -140,7 +144,7 @@ class ConversationViewModel(
         update(id) { it.copy(activityLoading = true, activityError = null) }
         scope.launch {
             when (val result = withContext(Dispatchers.IO) { api.messageActivity(base, id) }) {
-                is ApiResult.Ok -> update(id) { it.copy(activityLoading = false, activity = result.value) }
+                is ApiResult.Ok -> update(id) { it.copy(activityLoading = false, activity = if (it.activityOpen) result.value else emptyList()) }
                 else -> update(id) { it.copy(activityLoading = false, activityError = result.messageOr("Message activity is unavailable.")) }
             }
         }

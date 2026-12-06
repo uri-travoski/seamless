@@ -33,15 +33,30 @@ object SyncRunner {
         }
 
         if (session.notifyMail) {
-            val muted = (api.notificationPrefs(base) as? ApiResult.Ok)?.value?.mutedAccountIds?.toSet().orEmpty()
-            val page = api.emailPage(base, MailQuery.filter(MailQuery.UNIFIED, "u:inbox", Quick.Unread), 0, 30)
-            if (page is ApiResult.Unauthorized) return SyncOutcome(0, 0, signedOut = true)
-            if (!fail(page)) {
-                val r = SyncPlan.newMail((page as ApiResult.Ok).value.emails, session.syncSeen, muted)
-                session.syncSeen = r.seen
-                r.fresh.forEach { post(SyncPlan.payload(it)) }
-                mail = r.fresh.size
-            }
+            val ids = api.emailIds(base, MailQuery.filter(MailQuery.UNIFIED, "u:inbox", Quick.Unread), 30)
+            if (ids is ApiResult.Unauthorized) return SyncOutcome(0, 0, signedOut = true)
+            if (ids is ApiResult.Ok) {
+                val seen = session.syncSeen
+                val known = seen.orEmpty().toHashSet()
+                val fresh = if (seen == null) emptyList() else ids.value.filterNot(known::contains)
+                if (fresh.isEmpty()) {
+                    session.syncSeen = (ids.value + seen.orEmpty()).distinct().take(SyncPlan.KEEP)
+                } else {
+                    val prefs = api.notificationPrefs(base)
+                    if (prefs is ApiResult.Unauthorized) return SyncOutcome(0, 0, signedOut = true)
+                    if (prefs is ApiResult.Ok) {
+                        val messages = api.emailsByIds(base, fresh)
+                        if (messages is ApiResult.Unauthorized) return SyncOutcome(0, 0, signedOut = true)
+                        if (messages is ApiResult.Ok) {
+                            val byId = messages.value.associateBy { it.id }
+                            val planned = SyncPlan.newMail(fresh.mapNotNull(byId::get), seen, prefs.value.mutedAccountIds.toSet())
+                            session.syncSeen = planned.seen
+                            planned.fresh.forEach { post(SyncPlan.payload(it)) }
+                            mail = planned.fresh.size
+                        } else fail(messages)
+                    } else fail(prefs)
+                }
+            } else fail(ids)
         }
         if (session.notifyAlerts) {
             val al = api.alerts(base)
@@ -72,7 +87,12 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
 object SyncScheduler {
     private const val NAME = "seamless-sync"
 
-    fun schedule(ctx: Context) {
+    fun reconcile(ctx: Context, session: Session) {
+        if (!session.hasSession || session.pushActive || (!session.notifyMail && !session.notifyAlerts)) cancel(ctx)
+        else schedule(ctx)
+    }
+
+    private fun schedule(ctx: Context) {
         val req = PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .build()

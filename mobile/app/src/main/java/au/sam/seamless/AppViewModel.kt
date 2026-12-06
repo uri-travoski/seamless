@@ -63,7 +63,10 @@ class AppViewModel(private val app: SeamlessApp) : ViewModel() {
     fun notificationsAsked() { session.notifyPromptShown = true; askNotifications = false }
 
     /** Re-tell the server about this phone after a notification switch changed. */
-    fun pushPrefsChanged() { PushRegistrar.register(app) }
+    fun pushPrefsChanged() {
+        SyncScheduler.reconcile(app, session)
+        PushRegistrar.register(app)
+    }
 
     // ---- app lock ----
     var locked by mutableStateOf(session.lock.enabled && session.hasSession); private set
@@ -176,7 +179,7 @@ class AppViewModel(private val app: SeamlessApp) : ViewModel() {
         pendingTarget?.let { pendingTarget = null; mail?.openTarget(it) }
         Notifier.ensureChannels(app)
         PushRegistrar.register(app)
-        SyncScheduler.schedule(app)
+        SyncScheduler.reconcile(app, session)
         if (!session.notifyPromptShown && !Notifier.allowed(app)) askNotifications = true
         settings = SettingsModel(api, session, viewModelScope, onSignedOut = { signedOut("You were signed out. Sign in again to continue.") },
             onMessage = { messages.tryEmit(it) }, onTheme = { theme = it }, onTextSize = { textDelta = it }, onPushPrefs = ::pushPrefsChanged)
@@ -198,7 +201,9 @@ class AppViewModel(private val app: SeamlessApp) : ViewModel() {
 
     private fun signedOut(message: String?) {
         SyncScheduler.cancel(app); Notifier.cancelAll(app)
-        session.clear(); mail = null; settings = null; overlay = Overlay.None
+        session.clear()
+        viewModelScope.launch(Dispatchers.IO) { AttachmentCache.clear(app.cacheDir) }
+        mail = null; settings = null; overlay = Overlay.None
         password = ""; code = ""; mfaToken = ""
         checkedUrl = session.serverUrl; address = session.serverUrl
         step = if (address.isNotEmpty()) LoginStep.Password else LoginStep.Address
