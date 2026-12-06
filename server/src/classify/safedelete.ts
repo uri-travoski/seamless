@@ -71,7 +71,7 @@ export async function sweepSafeDelete(now = Date.now()): Promise<SafeDeleteStats
       await run("UPDATE messages SET origin_state = 'removed', origin_deleted_at = ?, uid = ? WHERE id = ?", [now, -c.id, c.id]);
       stats.removed++;
       await plog(c.user_id, 'safe_delete',
-        `origin ${acct.safe_delete_mode === 'expunge' ? 'expunged' : 'trashed'} "${c.subject}" (verified archive copy kept)`, { emailId: c.id });
+        `queued provider ${acct.safe_delete_mode === 'expunge' ? 'expunge' : 'Trash move'} "${c.subject}" (verified archive copy kept)`, { emailId: c.id });
     }
     if (candidates.length) await bumpState();
   }

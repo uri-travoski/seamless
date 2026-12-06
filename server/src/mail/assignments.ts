@@ -1,3 +1,4 @@
+import { recordAssignmentActivity } from './activity.ts';
 /** Shared-inbox workflow (T4 F-32 part 2): assignment, status, internal comments. */
 import type { ApiAssignment, ApiThreadComment } from '@seamless/shared';
 import { q, one, run, withTransaction, clientQuery, bumpState } from '../db.ts';
@@ -55,11 +56,16 @@ export async function setAssignment(userId: number, accountId: number, threadId:
   if (dueAt !== null && !Number.isFinite(dueAt)) throw new BadRequest('bad dueAt');
   const now = Date.now();
   await withTransaction(async (c) => {
-    const prev = (await clientQuery<any>(c, 'SELECT assignee_id FROM assignments WHERE account_id = ? AND message_thread_id = ?', [accountId, threadId]))[0];
+    await clientQuery(c, 'SELECT id FROM accounts WHERE id = ? FOR NO KEY UPDATE', [accountId]);
+    const [prev] = await clientQuery<{ assignee_id: number | null; status: string; due_at: number | null }>(
+      c, 'SELECT assignee_id, status, due_at FROM assignments WHERE account_id = ? AND message_thread_id = ?', [accountId, threadId]);
     await clientQuery(c, `INSERT INTO assignments(message_thread_id, account_id, assignee_id, status, due_at, updated_by, updated_at) VALUES (?,?,?,?,?,?,?)
       ON CONFLICT (account_id, message_thread_id) DO UPDATE SET assignee_id = excluded.assignee_id, status = excluded.status,
         due_at = excluded.due_at, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
       [threadId, accountId, assigneeId, status, dueAt, userId, now]);
+    if (!prev || prev.assignee_id !== assigneeId || prev.status !== status || prev.due_at !== dueAt) {
+      await recordAssignmentActivity(c, accountId, threadId, userId, assigneeId, status, now);
+    }
     if (assigneeId !== null && assigneeId !== userId && (prev?.assignee_id ?? null) !== assigneeId) {
       const who = await clientQuery<any>(c, 'SELECT name, email FROM users WHERE id = ?', [userId]);
       const firstMsg = (await clientQuery<any>(c, 'SELECT id FROM messages WHERE account_id = ? AND thread_id = ? ORDER BY date DESC LIMIT 1', [accountId, threadId]))[0];

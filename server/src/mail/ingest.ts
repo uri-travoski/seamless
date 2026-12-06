@@ -1,3 +1,4 @@
+import { plog } from '../classify/settings.ts';
 import type { PoolClient } from 'pg';
 import { simpleParser, type ParsedMail, type AddressObject } from 'mailparser';
 import type { ApiAddress, ApiAttachmentMeta } from '@seamless/shared';
@@ -14,7 +15,7 @@ import { applyOnIngest } from './disposable.ts';
 import { ingestInvites } from './invites.ts';
 import { queueAttachmentIndex } from './attachmentText.ts';
 import { detectNewsletter, rawHeaders, readMinutes, applyOnIngest as newsletterOnIngest } from './newsletters.ts';
-import { evaluateFilters, loadFilters, type FilterableMessage } from './filters.ts';
+import { matchingFilters, loadFilters, type FilterableMessage } from './filters.ts';
 
 export function addressList(obj: AddressObject | AddressObject[] | undefined): ApiAddress[] {
   if (!obj) return [];
@@ -206,9 +207,12 @@ export async function ingestMessage(args: IngestArgs): Promise<IngestResult | nu
       hasAttachment,
       accountEmail: account.email,
     };
-    filterActions = evaluateFilters(fmsg, await loadFilters(userId));
+    const matched = matchingFilters(fmsg, await loadFilters(userId));
+    filterActions = matched.flatMap((filter) => filter.actions);
     await applyLocalFilterActions(rowId, filterActions);
     await queueIntegrationActions(userId, rowId, filterActions).catch((err) => console.error('[connectors] rule action failed:', err?.message ?? err));  // never blocks ingest
+    if (matched.length) await plog(userId, 'filter', `Matched ${matched.map((filter) => filter.name).join(', ')}`, { emailId: rowId })
+      .catch((error) => console.error('[filters] activity could not be saved:', error?.message ?? error));
   }
 
   if (mailbox.role === 'inbox') {   // T6.3: newsletter detection; chosen senders skip the Inbox view (never VIP / snoozed mail)

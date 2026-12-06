@@ -59,14 +59,16 @@ export async function loadFilters(userId: number): Promise<ApiFilter[]> {
  * Run enabled filters against a message; returns the combined action list
  * (execution — IMAP moves, label writes — happens in the ingest pipeline).
  */
-export function evaluateFilters(msg: FilterableMessage, filters: ApiFilter[]) {
-  const actions: ApiFilter['actions'] = [];
-  for (const f of filters) {
-    if (!f.enabled) continue;
-    if (filterMatches(msg, f)) {
-      actions.push(...f.actions);
-      if (f.stop) break;
-    }
+export function matchingFilters(msg: FilterableMessage, filters: ApiFilter[]): ApiFilter[] {
+  const matched: ApiFilter[] = [];
+  for (const filter of filters) {
+    if (!filter.enabled || !filterMatches(msg, filter)) continue;
+    matched.push(filter);
+    if (filter.stop) break;
   }
-  return actions;
+  return matched;
+}
+
+export function evaluateFilters(msg: FilterableMessage, filters: ApiFilter[]) {
+  return matchingFilters(msg, filters).flatMap((filter) => filter.actions);
 }

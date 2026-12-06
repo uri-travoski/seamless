@@ -1,3 +1,4 @@
+import MessageActivity from './MessageActivity.tsx';
 import { useEffect, useId, useRef, useState } from 'react';
 import { stopWithUndo, keepMessage, keepAllFrom } from './settings/DisposableSettings.tsx';
 import type { ApiEmail, ApiEmailBody } from '@seamless/shared';
@@ -23,7 +24,7 @@ import { actions } from '../state/actions.ts';
 import {
   EyeIcon, ImageIcon, AttachIcon, PencilIcon, ReplyIcon, ReplyAllIcon, ForwardIcon, DownloadIcon,
   EnvelopeOpenIcon, BackIcon, ArchiveIcon, ArchiveToolbarIcon, JunkIcon, TrashIcon, EnvelopeIcon, SparkleIcon, CloseIcon,
-  KebabIcon, SourceIcon, NoteIcon, CaretDownIcon, RestoreMailIcon, StarIcon, InboxIcon, ChartIcon, ShieldWarnIcon,
+  KebabIcon, SourceIcon, NoteIcon, ScheduledIcon, CaretDownIcon, RestoreMailIcon, StarIcon, InboxIcon, ChartIcon, ShieldWarnIcon,
   SnoozeIcon,
 } from '../icons.tsx';
 import { IconContext } from '@phosphor-icons/react';
@@ -321,6 +322,8 @@ function MessageCard({ email, expanded, onToggle }: { email: ApiEmail; expanded:
   const [menuOpen, setMenuOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [noteChoice, setNoteChoice] = useState<boolean>();
+  const [activityOpen, setActivityOpen] = useState(false);
+  const activityId = `message-activity-${email.id}`;
   const [noteDraft, setNoteDraft] = useState<string>();
   const noteOpen = noteChoice ?? !!body?.note;
   const notePanelId = useId();
@@ -413,6 +416,9 @@ function MessageCard({ email, expanded, onToggle }: { email: ApiEmail; expanded:
             aria-label="Personal note" aria-expanded={noteOpen} aria-controls={noteOpen ? notePanelId : undefined}
             onClick={(e) => { e.stopPropagation(); focusNote.current = !noteOpen; setNoteChoice(!noteOpen); }}><NoteIcon weight="fill" /></button>
         )}
+        {expanded && <button className="icon-btn" title="Message activity" aria-label="Message activity"
+          aria-expanded={activityOpen} aria-controls={activityOpen ? activityId : undefined}
+          onClick={(event) => { event.stopPropagation(); setActivityOpen((open) => !open); }}><ScheduledIcon /></button>}
         <div className="card-kebab" ref={menuRef} onClick={(e) => e.stopPropagation()}>
           <button className={`icon-btn ${menuOpen ? 'active' : ''}`} title="More" onClick={() => setMenuOpen((v) => !v)}><KebabIcon /></button>
           {menuOpen && (
@@ -424,6 +430,8 @@ function MessageCard({ email, expanded, onToggle }: { email: ApiEmail; expanded:
       </div>
 
       {!expanded && <div className="card-collapsed-preview">{email.preview}</div>}
+
+      {expanded && activityOpen && <MessageActivity emailId={email.id} panelId={activityId} />}
 
       {expanded && noteOpen && (
         <section id={notePanelId} className="note-box" aria-label="Personal note">

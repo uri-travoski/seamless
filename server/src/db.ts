@@ -1927,6 +1927,26 @@ ALTER TABLE accounts ADD COLUMN attachment_ocr BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE attachment_text ADD COLUMN ocr_page INTEGER;
 `,
   },
+  {
+    id: 63,
+    sql: `
+CREATE TABLE message_activity (
+  id SERIAL PRIMARY KEY,
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  message_id INTEGER REFERENCES messages(id) ON DELETE CASCADE,
+  thread_id TEXT NOT NULL,
+  actor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  kind TEXT NOT NULL,
+  summary TEXT NOT NULL,
+  from_mailbox_id INTEGER REFERENCES mailboxes(id) ON DELETE SET NULL,
+  to_mailbox_id INTEGER REFERENCES mailboxes(id) ON DELETE SET NULL,
+  created_at BIGINT NOT NULL
+);
+CREATE INDEX message_activity_message ON message_activity(message_id, id DESC);
+CREATE INDEX message_activity_thread ON message_activity(account_id, thread_id, id DESC) WHERE message_id IS NULL;
+CREATE INDEX processing_logs_email ON processing_logs(email_id, user_id, created_at DESC) WHERE email_id IS NOT NULL;
+`,
+  },
 ];
 
 /** Run `fn` in one transaction. Events emitted through the client are only turned into

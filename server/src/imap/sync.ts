@@ -1,9 +1,11 @@
+import type { PoolClient } from 'pg';
+import { sha256 } from '../crypto.ts';
 import { recordFolderCoverage } from './coverage.ts';
 import { ImapBackupSyncer, type BackupSyncResult } from './backup.ts';
 import { isViewing } from '../mode.ts';
 import { ImapFlow } from 'imapflow';
 import { EventEmitter } from 'node:events';
-import { q, one, run, bumpState } from '../db.ts';
+import { q, one, run, bumpState, clientQuery } from '../db.ts';
 import { getBlob } from '../s3.ts';
 import { detectRole } from './roles.ts';
 import { ingestMessage, deleteMessageRow, setFlagOpEnqueuer } from '../mail/ingest.ts';
@@ -205,7 +207,7 @@ class AccountSyncer extends EventEmitter {
       if (uidvalidity !== box.uidvalidity) {
         if (box.uidvalidity !== 0) {
           this.log(`uidvalidity changed for ${box.path}; resyncing`);
-          const rows = await q<{ id: number }>('SELECT id FROM messages WHERE mailbox_id = ?', [box.id]);
+          const rows = await q<{ id: number }>("SELECT id FROM messages WHERE mailbox_id = ? AND uid > 0 AND origin_state = 'present'", [box.id]);
           for (const r of rows) await deleteMessageRow(r.id);
         }
         await run('UPDATE mailboxes SET uidvalidity = ? WHERE id = ?', [uidvalidity, box.id]);
@@ -219,16 +221,19 @@ class AccountSyncer extends EventEmitter {
         }
       }
 
-      const localRows = await q<{ id: number; uid: number; unread: boolean; flagged: boolean; answered: boolean; draft: boolean; origin_state: string }>(
-        'SELECT id, uid, unread, flagged, answered, draft, origin_state FROM messages WHERE mailbox_id = ?', [box.id]);
+      const localRows = await q<{ id: number; uid: number; unread: boolean; flagged: boolean; answered: boolean; draft: boolean; origin_state: string; awaiting_move: boolean }>(
+        `SELECT id, uid, unread, flagged, answered, draft, origin_state,
+           (uid < 0 AND EXISTS (SELECT 1 FROM message_activity e WHERE e.message_id = messages.id AND e.to_mailbox_id = messages.mailbox_id)) AS awaiting_move
+         FROM messages WHERE mailbox_id = ?`, [box.id]);
       const localByUid = new Map(localRows.map((r) => [r.uid, r]));
 
       let changed = false;
+      const awaitingMove = localRows.some((row) => row.awaiting_move);
 
       // deletions — never for messages Seamless itself removed at the origin (safe delete):
       // the local copy is the record now
       for (const row of localRows) {
-        if (row.origin_state !== 'present') continue;
+        if (row.origin_state !== 'present' || row.awaiting_move) continue;
         if (!serverFlags.has(row.uid)) { await deleteMessageRow(row.id); changed = true; }
       }
 
@@ -253,6 +258,18 @@ class AccountSyncer extends EventEmitter {
         const chunk = newUids.slice(i, i + BATCH);
         for await (const msg of client.fetch(chunk.join(','), { uid: true, flags: true, internalDate: true, source: true }, { uid: true })) {
           if (!msg.source) continue;
+          // Without COPYUID, the exact original identifies a pending local move in this destination.
+          const moved = awaitingMove && await one<{ id: number }>(`
+            SELECT id FROM messages
+            WHERE mailbox_id = ? AND uid < 0 AND origin_state = 'present' AND s3_key = ?
+              AND EXISTS (SELECT 1 FROM message_activity e WHERE e.message_id = messages.id AND e.to_mailbox_id = ?)
+            ORDER BY id LIMIT 1
+          `, [box.id, `msg/${this.account.id}/${sha256(msg.source)}.eml`, box.id]);
+          if (moved && await run('UPDATE messages SET uid = ? WHERE id = ? AND uid < 0 AND mailbox_id = ?',
+            [msg.uid, moved.id, box.id])) {
+            changed = true;
+            continue;
+          }
           const result = await ingestMessage({
             accountId: this.account.id,
             mailboxId: box.id,
@@ -267,10 +284,10 @@ class AccountSyncer extends EventEmitter {
             if (result.isInboxLive) {
               const moveAction = result.filterActions.find((a) => a.type === 'move' || a.type === 'delete');
               if (moveAction) {
-                await enqueueOp(this.account.id, 'move', {
-                  mailboxId: box.id, uid: msg.uid,
-                  targetRole: moveAction.type === 'delete' ? 'trash' : moveAction.value,
-                });
+                const { moveEmail } = await import('../mail/store.ts');
+                const value = moveAction.value ?? '';
+                const target = moveAction.type === 'delete' ? 'u:trash' : value.startsWith('mb:') || value.startsWith('u:') ? value : `u:${value}`;
+                await moveEmail(this.account.user_id, `m${result.rowId}`, target, { reason: 'filter' });
               }
               this.emit('newMail', {
                 accountId: this.account.id,
@@ -348,7 +365,16 @@ class AccountSyncer extends EventEmitter {
         if (!src || !dst || src === dst) return;
         const lock = await client.getMailboxLock(src);
         try {
-          await client.messageMove(String(p.uid), dst, { uid: true });
+          const result = await client.messageMove(String(p.uid), dst, { uid: true });
+          const newUid = result && result.uidMap?.get(p.uid);
+          if (p.localMessageId && p.targetMailboxId && newUid && result && result.uidValidity) {
+            await run(`
+              UPDATE messages m SET uid = ?
+              FROM mailboxes mb WHERE mb.id = m.mailbox_id AND mb.uidvalidity = ?
+                AND m.id = ? AND m.mailbox_id = ? AND m.uid = -m.id
+                AND NOT EXISTS (SELECT 1 FROM messages other WHERE other.mailbox_id = m.mailbox_id AND other.uid = ?)
+            `, [newUid, result.uidValidity.toString(), p.localMessageId, p.targetMailboxId, newUid]);
+          }
         } finally { lock.release(); }
         break;
       }
@@ -373,14 +399,15 @@ class AccountSyncer extends EventEmitter {
   }
 }
 
-export async function enqueueOp(accountId: number, op: string, payload: unknown): Promise<void> {
+export async function enqueueOp(accountId: number, op: string, payload: unknown, tx?: PoolClient): Promise<void> {
   if (isViewing()) return;
-  // local mailboxes (POP3 / push) have no IMAP server to write to
-  const kind = await one<{ inbound_kind: string }>('SELECT inbound_kind FROM accounts WHERE id = ?', [accountId]);
-  if (kind && kind.inbound_kind !== 'imap') return;
-  await run('INSERT INTO op_queue(account_id, op, payload, created_at) VALUES (?,?,?,?)',
-    [accountId, op, JSON.stringify(payload), Date.now()]);
-  syncManager.kick(accountId);
+  const sql = `INSERT INTO op_queue(account_id, op, payload, created_at)
+    SELECT id, ?, ?, ? FROM accounts WHERE id = ? AND inbound_kind = 'imap'`;
+  const values = [op, JSON.stringify(payload), Date.now(), accountId];
+  if (tx) await clientQuery(tx, sql, values);
+  else {
+    if (await run(sql, values)) syncManager.kick(accountId);
+  }
 }
 
 setFlagOpEnqueuer((accountId, payload) => enqueueOp(accountId, 'setFlags', payload));

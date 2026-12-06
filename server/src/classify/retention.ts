@@ -49,7 +49,7 @@ export async function sweepRetention(now = Date.now()): Promise<{ trashed: numbe
         stats.dryRun++;
         await plog(u.id, 'retention', `DRY RUN: would trash "${c.subject}" from ${c.from_addr} (due ${new Date(c.delete_at).toISOString().slice(0, 10)})`, { emailId: c.id });
       } else {
-        await moveEmail(u.id, `m${c.id}`, 'u:trash');
+        await moveEmail(u.id, `m${c.id}`, 'u:trash', { reason: 'retention' });
         await run('UPDATE messages SET trashed_at = ? WHERE id = ?', [now, c.id]);
         stats.trashed++;
         await plog(u.id, 'retention', `trashed "${c.subject}" from ${c.from_addr}`, { emailId: c.id });
@@ -63,7 +63,7 @@ export async function sweepRetention(now = Date.now()): Promise<{ trashed: numbe
       WHERE m.user_id = ? AND m.disposable_id IS NOT NULL AND m.delete_at IS NOT NULL AND m.delete_at < ? AND m.keep_reason IS NULL
         AND (mb.role IS NULL OR mb.role IN ('inbox','archive')) ORDER BY m.delete_at LIMIT 500`, [u.id, now]);
     for (const c of expired) {
-      await moveEmail(u.id, `m${c.id}`, 'u:trash');
+      await moveEmail(u.id, `m${c.id}`, 'u:trash', { reason: 'retention' });
       await run('UPDATE messages SET trashed_at = ?, delete_at = NULL WHERE id = ?', [now, c.id]);
       stats.trashed++;
       await plog(u.id, 'retention', `disposable mail expired, moved to Bin: "${c.subject}" from ${c.from_addr}`, { emailId: c.id });
@@ -78,7 +78,7 @@ export async function sweepRetention(now = Date.now()): Promise<{ trashed: numbe
         await plog(u.id, 'retention', `DRY RUN: would trash Read later "${c.subject}" from ${c.from_addr}`, { emailId: c.id });
       } else {
         await run('UPDATE messages SET read_later = false WHERE id = ?', [c.id]);
-        await moveEmail(u.id, `m${c.id}`, 'u:trash');
+        await moveEmail(u.id, `m${c.id}`, 'u:trash', { reason: 'retention' });
         await run('UPDATE messages SET trashed_at = ? WHERE id = ?', [now, c.id]);
         stats.trashed++;
         await plog(u.id, 'retention', `trashed Read later "${c.subject}" from ${c.from_addr}`, { emailId: c.id });

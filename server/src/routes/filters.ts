@@ -1,3 +1,4 @@
+import { plog } from '../classify/settings.ts';
 /** Filter engine CRUD + run-over-existing. */
 import type { FastifyInstance } from 'fastify';
 import { q, one, run, insertId, bumpState } from '../db.ts';
@@ -55,7 +56,8 @@ export function register(app: FastifyInstance): void {
         applied++;
         await applyLocalFilterActions(r.id, filter.actions);
         const move = filter.actions.find((a) => a.type === 'move' || a.type === 'delete');
-        if (move) await moveEmail(userId, `m${r.id}`, move.type === 'delete' ? 'u:trash' : (move.value?.startsWith('mb:') || move.value?.startsWith('u:') ? move.value : `u:${move.value}`));
+        if (move) await moveEmail(userId, `m${r.id}`, move.type === 'delete' ? 'u:trash' : (move.value?.startsWith('mb:') || move.value?.startsWith('u:') ? move.value : `u:${move.value}`), { reason: 'filter' });
+        await plog(userId, 'filter', `Applied ${filter.name} to existing mail`, { emailId: r.id });
       }
     }
     await bumpState(); broadcast({ type: 'stateChange' }, userId);

@@ -144,3 +144,28 @@ describe('presence', () => {
     expect(activePresence(acct, threadId)).toEqual([]);
   });
 });
+
+it('shows private automation and shared activity with permission-checked, single-use move undo', async () => {
+  const { run, one } = await import('../src/db.ts');
+  const { plog } = await import('../src/classify/settings.ts');
+  const { moveEmail } = await import('../src/mail/store.ts');
+  const { id } = (await one<{ id: number }>('SELECT id FROM messages WHERE account_id = ? AND thread_id = ?', [acct, threadId]))!;
+  await run("UPDATE accounts SET inbound_kind = 'pop3' WHERE id = ?", [acct]);
+  await makeMailbox(acct, 'Archive', 'archive');
+  await plog(A, 'filter', 'Private automation', { emailId: id });
+  await assign('A', { assigneeId: C, status: 'pending' });
+  await moveEmail(A, `m${id}`, 'u:archive');
+  const path = `/api/message/m${id}/activity`;
+  const owner = (await api('A', 'GET', path)).json().items;
+  expect(owner.map((event: { kind: string }) => event.kind)).toEqual(expect.arrayContaining(['assignment', 'move', 'filter']));
+  const undoId = owner.find((event: { kind: string }) => event.kind === 'move').undoId;
+  expect(undoId).toBeGreaterThan(0);
+  const viewer = (await api('B', 'GET', path)).json().items;
+  expect(viewer.some((event: { kind: string }) => event.kind === 'filter')).toBe(false);
+  expect(viewer.every((event: { undoId: number | null }) => event.undoId === null)).toBe(true);
+  expect((await api('B', 'POST', `${path}/${undoId}/undo`)).statusCode).toBe(403);
+  expect((await api('D', 'GET', path)).statusCode).toBe(404);
+  expect((await api('A', 'POST', `${path}/${undoId}/undo`)).statusCode).toBe(200);
+  expect((await one('SELECT mailbox_id FROM messages WHERE id = ?', [id]))?.mailbox_id).toBe(inbox);
+  expect((await api('A', 'POST', `${path}/${undoId}/undo`)).statusCode).toBe(409);
+});

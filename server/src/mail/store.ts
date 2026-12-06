@@ -1,7 +1,7 @@
 import type { ApiEmail, ApiMailbox, EmailQueryRequest, EmailQueryResponse, MailboxRole } from '@seamless/shared';
-import { q, one, run, bumpState, currentState } from '../db.ts';
+import { q, one, run, bumpState, currentState, withTransaction, clientQuery } from '../db.ts';
 import { parseSearch } from './searchparse.ts';
-import { enqueueOp } from '../imap/sync.ts';
+import { enqueueOp, syncManager } from '../imap/sync.ts';
 import { deleteMessageRow } from './ingest.ts';
 import { newsletterInfo } from './newsletters.ts';
 import { VIP_SQL, isVipSender } from './vip.ts';
@@ -78,6 +78,7 @@ export interface MsgRow {
   gmail_folder_roles: string[] | null;
   imap_backup_missing: boolean;
   inbound_kind?: string;
+  origin_state?: string;
   subject: string; snippet: string; from_name: string; from_addr: string;
   to_json: string; cc_json: string; reply_to_json: string; delivered_to: string | null;
   date: number; size: number; unread: boolean; flagged: boolean; answered: boolean; draft: boolean;
@@ -545,7 +546,8 @@ async function recordCorrection(userId: number, row: MsgRow, before: number[], a
 }
 
 /** Move to a mailbox ("mb:<id>" same-account, or "u:<role>" resolved per account). */
-export async function moveEmail(userId: number, emailId: string, target: string): Promise<void> {
+export async function moveEmail(userId: number, emailId: string, target: string,
+  options: { reason?: 'filter' | 'retention'; undoId?: number } = {}): Promise<void> {
   const row = await getMsgRow(userId, emailId, 'write');
   if (!row) return;
   if (row.inbound_kind === 'imap_backup') throw Object.assign(new Error('Backed-up mail is protected from moves and deletion.'), { statusCode: 409 });
@@ -562,25 +564,63 @@ export async function moveEmail(userId: number, emailId: string, target: string)
   }
   if (!targetMailboxId || (targetMailboxId === row.mailbox_id && !row.gmail_folder_roles)) return;
 
-  const targetRoleRow = await one<{ role: string | null }>('SELECT role FROM mailboxes WHERE id = ?', [targetMailboxId]);
-  const realUid = row.uid;
-  // optimistic local move: placeholder uid until the next sync reconciles
-  await run('UPDATE messages SET mailbox_id = ?, uid = ?, gmail_folder_roles = NULL WHERE id = ?', [targetMailboxId, -row.id, row.id]);
-  if (targetRoleRow?.role === 'trash') {
-    await run('UPDATE messages SET trashed_at = COALESCE(trashed_at, ?) WHERE id = ?', [Date.now(), row.id]);
-  } else if (row.mailbox_role === 'trash') {
-    // restored from trash by the user: clear the purge clock and protect from re-trashing
-    await run("UPDATE messages SET trashed_at = NULL, user_touched = true, disposition = 'keep', delete_at = NULL, keep_reason = 'restored from trash' WHERE id = ?", [row.id]);
+  const targetFolder = await one<{ role: string | null; name: string }>('SELECT role, name FROM mailboxes WHERE id = ?', [targetMailboxId]);
+  if (!targetFolder) return;
+  const original = await one<{ name: string }>('SELECT name FROM mailboxes WHERE id = ?', [row.mailbox_id]);
+  const moveLabel = options.undoId ? 'Restored' : options.reason === 'retention' ? 'Retention moved' : options.reason === 'filter' ? 'Filter moved' : 'Moved';
+  const now = Date.now();
+  const moved = await withTransaction(async (tx) => {
+    const updated = await clientQuery(tx, `
+      UPDATE messages SET mailbox_id = ?, uid = ?, gmail_folder_roles = NULL WHERE id = ? AND mailbox_id = ? AND uid = ?
+      AND (?::integer IS NULL OR ? = (SELECT MAX(id) FROM message_activity WHERE message_id = ? AND kind = 'move'))
+      RETURNING id
+    `, [targetMailboxId, -row.id, row.id, row.mailbox_id, row.uid, options.undoId ?? null, options.undoId ?? null, row.id]);
+    if (!updated.length) return false;
+    if (targetFolder.role === 'trash') {
+      await clientQuery(tx, 'UPDATE messages SET trashed_at = COALESCE(trashed_at, ?) WHERE id = ?', [now, row.id]);
+    } else if (row.mailbox_role === 'trash') {
+      await clientQuery(tx, "UPDATE messages SET trashed_at = NULL, user_touched = true, disposition = 'keep', delete_at = NULL, keep_reason = 'restored from trash' WHERE id = ?", [row.id]);
+    }
+    if (row.uid > 0) {
+      await enqueueOp(row.account_id, 'move', { mailboxId: row.mailbox_id, uid: row.uid, targetMailboxId, localMessageId: row.id }, tx);
+    }
+    await clientQuery(tx, `
+      INSERT INTO message_activity(account_id, message_id, thread_id, actor_id, kind, summary, from_mailbox_id, to_mailbox_id, created_at)
+      VALUES (?,?,?,?,'move',?,?,?,?)
+    `, [row.account_id, row.id, row.thread_id, options.reason ? null : userId,
+      `${moveLabel} from ${original?.name || 'previous folder'} to ${targetFolder.name}`, row.mailbox_id, targetMailboxId, now]);
+    return true;
+  });
+  if (!moved) {
+    if (options.undoId) throw Object.assign(new Error('The message has moved since this action.'), { statusCode: 409 });
+    return;
   }
-  if (realUid > 0) {
-    await enqueueOp(row.account_id, 'move', { mailboxId: row.mailbox_id, uid: realUid, targetMailboxId });
-  }
+  if (row.uid > 0) syncManager.kick(row.account_id);
   // T8.10: moving mail the AI/rules filed is a correction (same storage, no prompt)
-  if (row.user_id === userId) {
+  if (row.user_id === userId && !options.reason) {
     const { recordHandCorrection } = await import('../classify/memory.ts');
-    await recordHandCorrection(userId, row, [], [], 'move', targetRoleRow?.role ?? 'folder').catch(() => {});
+    await recordHandCorrection(userId, row, [], [], 'move', targetFolder.role ?? 'folder').catch(() => {});
   }
   await bumpState();
+}
+
+export async function undoMessageMove(userId: number, emailId: string, eventId: number): Promise<boolean> {
+  const row = await getMsgRow(userId, emailId, 'write');
+  if (!row) return false;
+  const event = await one<{ from_mailbox_id: number; to_mailbox_id: number }>(`
+    SELECT e.from_mailbox_id, e.to_mailbox_id FROM message_activity e
+    JOIN mailboxes mb ON mb.id = e.from_mailbox_id AND mb.account_id = e.account_id
+    WHERE e.id = ? AND e.account_id = ? AND e.message_id = ? AND e.kind = 'move'
+  `, [eventId, row.account_id, row.id]);
+  if (!event || event.to_mailbox_id !== row.mailbox_id || !historyMoveReady(row)) {
+    throw Object.assign(new Error('This move can no longer be undone.'), { statusCode: 409 });
+  }
+  await moveEmail(userId, emailId, `mb:${event.from_mailbox_id}`, { undoId: eventId });
+  return true;
+}
+
+export function historyMoveReady(row: MsgRow) {
+  return row.inbound_kind !== 'imap_backup' && (row.inbound_kind !== 'imap' || row.uid > 0 || row.origin_state === 'removed');
 }
 
 // Set by scheduler wiring to cancel a pending send when its Scheduled message is deleted.

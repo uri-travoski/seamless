@@ -1,15 +1,41 @@
+import { readMessageActivity } from '../mail/activity.ts';
+import { canSendRole, roleFor } from '../auth/access.ts';
+import { isViewing } from '../mode.ts';
 /** Message body, tracking info, blobs, notes, original source, raw .eml. */
 import type { FastifyInstance } from 'fastify';
 import { getBlob } from '../s3.ts';
 import { getEmailBody, getParsed, getTracking } from '../mail/body.ts';
 import { buildOriginalPage } from '../mail/original.ts';
-import { getMsgRow, setNote } from '../mail/store.ts';
+import { getMsgRow, historyMoveReady, setNote, undoMessageMove } from '../mail/store.ts';
 import { broadcast } from '../ws.ts';
 import { attachmentThumbnail } from '../mail/imagePreview.ts';
 import { uid } from './util.ts';
 import { openReport } from '../mail/tracking.ts';
 
 export function register(app: FastifyInstance): void {
+  app.get<{ Params: { id: string } }>('/api/message/:id/activity', async (req, reply) => {
+    const userId = uid(req);
+    const row = await getMsgRow(userId, req.params.id);
+    if (!row) return reply.code(404).send({ error: 'Message not found.' });
+    const allowUndo = !isViewing() && historyMoveReady(row) && canSendRole(await roleFor(userId, row.account_id));
+    return { items: await readMessageActivity(row, userId, allowUndo) };
+  });
+
+  app.post<{ Params: { id: string; event: string } }>('/api/message/:id/activity/:event/undo', async (req, reply) => {
+    if (isViewing()) return reply.code(409).send({ error: 'Move undo is available in live Seamless.' });
+    const event = Number(req.params.event);
+    if (!Number.isSafeInteger(event) || event <= 0) return reply.code(400).send({ error: 'Invalid history item.' });
+    try {
+      if (!(await undoMessageMove(uid(req), req.params.id, event))) return reply.code(404).send({ error: 'Message not found.' });
+      broadcast({ type: 'stateChange' }, uid(req));
+      return { ok: true };
+    } catch (error) {
+      const e = error as Error & { statusCode?: number };
+      if (e.statusCode) return reply.code(e.statusCode).send({ error: e.message });
+      throw error;
+    }
+  });
+
   // ---- message body / blobs ----
   app.get('/api/message/:id/body', async (req, reply) => {
     const allowRemote = (req.query as any).remote === '1';

@@ -158,3 +158,7 @@ and the sender is remembered as *Unsubscribed*. Delete the filter to undo it.
 - Where an unsubscribed sender's mail goes (Bin or Archive), and the list of senders you have decided on.
 
 There is no newsletter digest email.
+
+## Message activity
+
+Open the clock icon in a message header to see recorded folder moves, classification decisions, filter matches, retention and provider cleanup events, and shared-thread assignments. Your automation details are private. Mailbox members can see shared moves and assignment changes. An **Undo move** button appears when the latest move can still be reversed and you have permission to move the message. Provider cleanup and permanent deletion have no undo in this panel.

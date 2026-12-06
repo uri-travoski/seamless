@@ -1,3 +1,4 @@
+import { recordAssignmentActivity } from './activity.ts';
 /**
  * Team settings of a shared mailbox (T8.3): shared snooze and round-robin assignment, both opt-in per mailbox.
  * Rotation: `rr_cursor` is the user id that was assigned last; the next pick is the first eligible member with a
@@ -112,8 +113,11 @@ export async function assignOnArrival(accountId: number, threadId: string, subje
     if (!active.length) return null;
     const next = active.find((id) => id > (cur.rr_cursor ?? 0)) ?? active[0];
     await clientQuery(c, 'UPDATE mailbox_team_settings SET rr_cursor = ? WHERE account_id = ?', [next, accountId]);
-    await clientQuery(c, `INSERT INTO assignments(message_thread_id, account_id, assignee_id, status, updated_by, updated_at) VALUES (?,?,?,'open',NULL,?)
-      ON CONFLICT (account_id, message_thread_id) DO NOTHING`, [threadId, accountId, next, Date.now()]);
+    const now = Date.now();
+    const rows = await clientQuery(c, `INSERT INTO assignments(message_thread_id, account_id, assignee_id, status, updated_by, updated_at) VALUES (?,?,?,'open',NULL,?)
+      ON CONFLICT (account_id, message_thread_id) DO NOTHING RETURNING assignee_id`, [threadId, accountId, next, now]);
+    if (!rows.length) return null;
+    await recordAssignmentActivity(c, accountId, threadId, null, next, 'open', now);
     const u = (await clientQuery<any>(c, 'SELECT name, email FROM users WHERE id = ?', [next]))[0];
     await emitEvent(next, 'assignment.changed', { type: 'thread', id: threadId },
       { accountId, threadId, subject, auto: true, assignee: u?.name || u?.email, messageId }, c);
