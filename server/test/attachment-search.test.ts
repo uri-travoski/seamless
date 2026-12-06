@@ -1,5 +1,7 @@
 /** T6.2 F-41: attachment content search. */
 import { describe, it, expect, beforeEach } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import sharp from 'sharp';
 import MailComposer from 'nodemailer/lib/mail-composer/index.js';
 import JSZip from 'jszip';
 import ExcelJS from 'exceljs';
@@ -10,7 +12,7 @@ const { q, one } = await import('../src/db.ts');
 const { runDueJobs } = await import('../src/jobs/runner.ts');
 const { queryEmails } = await import('../src/mail/store.ts');
 const { parseSearch } = await import('../src/mail/searchparse.ts');
-const { extractText, indexMessageAttachments, startBackfill, runBackfillBatch, backfillStatus, BACKFILL_BATCH } = await import('../src/mail/attachmentText.ts');
+const { extractText, indexMessageAttachments, startBackfill, runBackfillBatch, backfillStatus, BACKFILL_BATCH, setMailboxOcr } = await import('../src/mail/attachmentText.ts');
 const { getUserSetting } = await import('../src/classify/settings.ts');
 const { makeApp, login, resetLimiters } = await import('./app.ts');
 
@@ -156,3 +158,17 @@ describe('backfill', () => {
     expect(await getUserSetting(A, 'attach_backfill_state')).toBe('');
   });
 });
+
+it.skipIf(spawnSync('tesseract', ['--version']).status !== 0)('indexes opt-in scanned attachment text and removes it on opt-out', async () => {
+  const png = await sharp(Buffer.from('<svg width="900" height="180" xmlns="http://www.w3.org/2000/svg"><rect width="900" height="180" fill="white"/><text x="40" y="120" font-family="DejaVu Sans" font-size="70">VERMILION</text></svg>')).png().toBuffer();
+  const message = await ingest(acct, inbox, await mail([{ filename: 'scan.png', content: png }]));
+  expect(message).toBeTruthy();
+  expect(await indexMessageAttachments(message!.rowId)).toBe(0);
+  expect(await setMailboxOcr(B, acct, true)).toBe(false);
+  expect(await setMailboxOcr(A, acct, true)).toBe(true);
+  expect(await indexMessageAttachments(message!.rowId)).toBe(1);
+  expect((await ids(A, 'attachment:vermilion')).ids).toEqual([`m${message!.rowId}`]);
+  expect((await ids(B, 'attachment:vermilion')).ids).toEqual([]);
+  expect(await setMailboxOcr(A, acct, false)).toBe(true);
+  expect((await ids(A, 'attachment:vermilion')).ids).toEqual([]);
+}, 15_000);

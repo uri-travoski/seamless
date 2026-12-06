@@ -1,3 +1,4 @@
+import AttachmentOcr from './AttachmentOcr';
 import ArchiveCoverage from './ArchiveCoverage';
 /** Settings → Health (T2 F-21): one page for everything that can quietly go wrong. Refreshes every 30 s. */
 import { NoChannelBanner } from '../AlertItems.tsx';
@@ -70,6 +71,7 @@ export default function HealthSettings() {
 
       <div className="health-grid">
         <ArchiveCoverage isAdmin={r.isAdmin} resync={resync} />
+        <AttachmentOcr />
         <Card title="Mailboxes" status={r.mailboxes.length ? r.mailboxes.filter((m) => !m.ignored).reduce<Light>((a, m) => (m.status === 'red' || a === 'red' ? 'red' : m.status === 'warn' || a === 'warn' ? 'warn' : 'ok'), 'ok') : 'warn'}>
           {r.mailboxes.length === 0 && <p className="dim">No mailboxes connected.</p>}
           {r.mailboxes.map((m) => (

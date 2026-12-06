@@ -413,18 +413,18 @@ export async function queryEmails(userId: number, req: EmailQueryRequest): Promi
 }
 
 /** "Matched in invoice-1234.pdf: …snippet…" for the rows on this page whose attachment text matches the search. */
-async function attachmentMatchSnippets(text: string | undefined, rowIds: number[]): Promise<Record<string, { filename: string; snippet: string }> | undefined> {
+async function attachmentMatchSnippets(text: string | undefined, rowIds: number[]): Promise<Record<string, { filename: string; snippet: string; page?: number }> | undefined> {
   if (!text) return undefined;
   const p = parseSearch(text);
   const tsq = [p.fts, p.attachment].filter(Boolean).join(' & ');
   if (!tsq) return undefined;
-  const hits = await q<{ message_id: number; filename: string; snippet: string }>(`
-    SELECT DISTINCT ON (message_id) message_id, filename,
+  const hits = await q<{ message_id: number; filename: string; snippet: string; ocr_page: number | null }>(`
+    SELECT DISTINCT ON (message_id) message_id, filename, ocr_page,
            ts_headline('simple', text, to_tsquery('simple', ?), 'MaxFragments=1, MaxWords=18, MinWords=6, StartSel=<<, StopSel=>>') AS snippet
     FROM attachment_text WHERE message_id = ANY(?::int[]) AND tsv @@ to_tsquery('simple', ?)
     ORDER BY message_id, id`, [tsq, rowIds, tsq]);
-  const out: Record<string, { filename: string; snippet: string }> = {};
-  for (const h of hits) out[`m${h.message_id}`] = { filename: h.filename, snippet: h.snippet.replace(/\s+/g, ' ').trim() };
+  const out: Record<string, { filename: string; snippet: string; page?: number }> = {};
+  for (const h of hits) out[`m${h.message_id}`] = { filename: h.filename, snippet: h.snippet.replace(/\s+/g, ' ').trim(), ...(h.ocr_page ? { page: h.ocr_page } : {}) };
   return out;
 }
 

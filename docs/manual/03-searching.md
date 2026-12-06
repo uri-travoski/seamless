@@ -112,5 +112,5 @@ Plain search words also look inside attachments, so searching `plumbing` finds t
 
 - New mail is indexed in the background a moment after it arrives.
 - Supported: PDF, Word (`.docx`), Excel (`.xlsx`), CSV, PowerPoint (`.pptx`), text, Markdown and HTML. Up to 200 KB of text is kept per attachment, and files over 20 MB are skipped. Password-protected or damaged files are skipped quietly.
-- **Scanned documents and photos are not searchable** (no OCR). You can still find them by file name with `filename:`.
+- **Scanned documents and attached photos** can be searched after you turn on **Scanned attachment search** for their mailbox in **Settings → Health**. Seamless reads English text locally, up to 10 pages per scanned PDF. Search the recognized text with `attachment:` and see the matching PDF page in the result. Enabling the setting queues existing mail for indexing. Disabling it removes the recognized text. You can search by name with `filename:` at any time.
 - **Existing mail**: an admin opens **Settings → Health → Attachment search** and presses **Index attachments of existing mail**. It works through 100 messages at a time, can be interrupted and carries on where it stopped, and shows its progress on that page.

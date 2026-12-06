@@ -1920,6 +1920,13 @@ CREATE TABLE imap_folder_coverage (
 );
 `,
   },
+  {
+    id: 62,
+    sql: `
+ALTER TABLE accounts ADD COLUMN attachment_ocr BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE attachment_text ADD COLUMN ocr_page INTEGER;
+`,
+  },
 ];
 
 /** Run `fn` in one transaction. Events emitted through the client are only turned into

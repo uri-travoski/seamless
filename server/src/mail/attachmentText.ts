@@ -1,12 +1,11 @@
 /**
  * Attachment content search (T6.2 F-41). Text is pulled out of PDF / DOCX / XLSX / CSV / PPTX / TXT / MD / HTML
  * attachments by the `attachments.extract` job and stored in `attachment_text`, which the search joins with the body.
- *
- * OCR is deliberately NOT built (heavy dependency, off by default in the spec). Extension point: add an entry to
- * `pickExtractor` for image/* that returns the recognised text — nothing else needs to change.
+ * Optional local OCR adds searchable text from attached images and scanned PDFs.
  */
 import { simpleParser } from 'mailparser';
-import { q, one, run } from '../db.ts';
+import { q, one, run, clientQuery, withTransaction } from '../db.ts';
+import { ocrDocumentKind, recognizeAttachment } from './ocr.ts';
 import { getBlob } from '../s3.ts';
 import { registerJob, enqueueJob } from '../jobs/runner.ts';
 import { getUserSetting, setUserSetting } from '../classify/settings.ts';
@@ -76,7 +75,7 @@ export function pickExtractor(filename: string, mime: string): Extractor | null 
   if (ext === 'pptx' || m.includes('presentationml')) return pptx;
   if (ext === 'html' || ext === 'htm' || m === 'text/html') return html;
   if (['txt', 'md', 'csv', 'tsv', 'log', 'json', 'xml'].includes(ext) || m === 'text/plain' || m === 'text/csv' || m === 'text/markdown') return plain;
-  return null;   // images (OCR not built), archives, unknown binaries
+  return null;   // images use the optional OCR path
 }
 
 export async function extractText(buf: Buffer, filename: string, mime: string): Promise<string | null> {
@@ -91,22 +90,46 @@ export async function extractText(buf: Buffer, filename: string, mime: string): 
 
 /** Index every attachment of one message. Returns how many were stored. Idempotent. */
 export async function indexMessageAttachments(messageId: number): Promise<number> {
-  const row = await one<{ user_id: number; s3_key: string | null; has_attachments: boolean }>(
-    'SELECT user_id, s3_key, has_attachments FROM messages WHERE id = ?', [messageId]);
+  const row = await one<{ user_id: number; account_id: number; attachment_ocr: boolean; s3_key: string | null; has_attachments: boolean }>(
+    'SELECT m.user_id, m.account_id, a.attachment_ocr, m.s3_key, m.has_attachments FROM messages m JOIN accounts a ON a.id = m.account_id WHERE m.id = ?', [messageId]);
   if (!row || !row.s3_key || !row.has_attachments) return 0;
   const parsed = await simpleParser(await getBlob(row.s3_key));
   let n = 0;
+  const ocrDeadline = Date.now() + 35_000;
   for (let i = 0; i < parsed.attachments.length; i++) {
     const att = parsed.attachments[i];
-    if (att.contentDisposition === 'inline' && att.cid) continue;
+    if (att.contentDisposition !== 'attachment' && (att.related || (att.contentDisposition === 'inline' && att.cid))) continue;
     const filename = att.filename ?? `attachment-${i}`;
     const text = await extractText(att.content, filename, att.contentType ?? '');
-    if (text === null) continue;
-    await run(`
-      INSERT INTO attachment_text(user_id, message_id, part_id, filename, mime, text, created_at) VALUES (?,?,?,?,?,?,?)
-      ON CONFLICT (message_id, part_id) DO UPDATE SET filename = excluded.filename, mime = excluded.mime, text = excluded.text
-    `, [row.user_id, messageId, String(i), filename, att.contentType ?? '', text, Date.now()]);
-    n++;
+    if (text) {
+      await run(`
+        INSERT INTO attachment_text(user_id, message_id, part_id, filename, mime, text, created_at) VALUES (?,?,?,?,?,?,?)
+        ON CONFLICT (message_id, part_id) DO UPDATE SET filename = excluded.filename, mime = excluded.mime, text = excluded.text
+      `, [row.user_id, messageId, String(i), filename, att.contentType ?? '', text, Date.now()]);
+      n++;
+    }
+    if (!row.attachment_ocr || text || att.content.length > MAX_INPUT || Date.now() >= ocrDeadline) continue;
+    const kind = ocrDocumentKind(filename, att.contentType ?? '');
+    if (!kind) continue;
+    const pages = await recognizeAttachment(att.content, kind, ocrDeadline).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') throw new Error('OCR tools are unavailable. Install Tesseract and Poppler.');
+      // Damaged and unsupported files are common in archived mail.
+      return [];
+    });
+    for (const { page, text: recognized } of pages) {
+      if (!recognized) continue;
+      n += (await withTransaction(async (tx) => {
+        const [account] = await clientQuery<{ attachment_ocr: boolean }>(tx, 'SELECT attachment_ocr FROM accounts WHERE id = ? FOR SHARE', [row.account_id]);
+        if (!account?.attachment_ocr) return 0;
+        const inserted = await clientQuery(tx, `
+          INSERT INTO attachment_text(user_id, message_id, part_id, filename, mime, text, created_at, ocr_page)
+          SELECT ?, id, ?, ?, ?, ?, ?, ? FROM messages WHERE id = ?
+          ON CONFLICT(message_id, part_id) DO UPDATE SET text = excluded.text
+          RETURNING id
+        `, [row.user_id, `${i}:${page}`, filename, att.contentType ?? '', recognized.slice(0, MAX_TEXT), Date.now(), page, messageId]);
+        return inserted.length;
+      }));
+    }
   }
   return n;
 }
@@ -149,3 +172,36 @@ export async function runBackfillBatch(userId: number): Promise<number> {
 
 registerJob('attachments.extract', async (job) => { await indexMessageAttachments(Number(job.payload.messageId)); });
 registerJob('attachments.backfill', async (job) => { if (job.user_id) await runBackfillBatch(job.user_id); });
+
+/** Change a mailbox's OCR preference and queue a resumable index of its existing mail. */
+export async function setMailboxOcr(userId: number, accountId: number, enabled: boolean) {
+  return withTransaction(async (tx) => {
+    const [account] = await clientQuery<{ attachment_ocr: boolean }>(tx,
+      'SELECT attachment_ocr FROM accounts WHERE id = ? AND user_id = ? FOR UPDATE', [accountId, userId]);
+    if (!account) return false;
+    if (account.attachment_ocr === enabled) return true;
+    await clientQuery(tx, 'UPDATE accounts SET attachment_ocr = ? WHERE id = ?', [enabled, accountId]);
+    if (enabled) {
+      await enqueueJob(userId, 'attachments.ocr-backfill', Date.now(), { accountId, cursor: 0 }, tx);
+    } else {
+      await clientQuery(tx, `
+        DELETE FROM attachment_text t USING messages m
+        WHERE t.message_id = m.id AND m.account_id = ? AND t.ocr_page IS NOT NULL
+      `, [accountId]);
+    }
+    return true;
+  });
+}
+
+registerJob('attachments.ocr-backfill', async (job) => {
+  const accountId = Number(job.payload.accountId);
+  const cursor = Number(job.payload.cursor);
+  const batchSize = 1;
+  const rows = await q<{ id: number }>(`
+    SELECT m.id FROM messages m JOIN accounts a ON a.id = m.account_id
+    WHERE a.id = ? AND a.user_id = ? AND a.attachment_ocr AND m.has_attachments AND m.id > ?
+    ORDER BY m.id LIMIT ?
+  `, [accountId, job.user_id, cursor, batchSize]);
+  for (const row of rows) await indexMessageAttachments(row.id);
+  if (rows.length === batchSize) await enqueueJob(job.user_id, 'attachments.ocr-backfill', Date.now(), { accountId, cursor: rows.at(-1)!.id });
+});

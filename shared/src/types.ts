@@ -156,7 +156,7 @@ export interface ApiEmail {
   followupDueAt: string | null;
   followupStatus: 'waiting' | 'due' | null;
   /** T6.2: set client-side from the query response ('Matched in invoice.pdf: …'). */
-  attachmentMatch?: { filename: string; snippet: string } | null;
+  attachmentMatch?: { filename: string; snippet: string; page?: number } | null;
   bounced: { recipient: string; status: string; diagnostic: string }[] | null; // T3 F-22: delivery failed for these
   disposable: { id: number; address: string; label: string; status: 'active' | 'stopped'; kept: boolean; deleteAt: number | null } | null; // T3 F-25
 }
@@ -266,7 +266,7 @@ export interface EmailQueryRequest {
 export interface EmailQueryResponse {
   ids: string[];
   /** T6.2: for a text search, where an attachment (not the body) matched: email id → file + highlighted snippet. */
-  attachmentMatches?: Record<string, { filename: string; snippet: string }>;
+  attachmentMatches?: Record<string, { filename: string; snippet: string; page?: number }>;
   total: number;
   position: number;
   queryState: string;

@@ -3,17 +3,29 @@ import { checkBackupRecovery, drillBackupRestore, listBackups } from '../backup/
 import { getBackupConfig } from '../backup/schedule.ts';
 import { currentMode } from '../mode.ts';
 import type { FastifyInstance } from 'fastify';
-import { one, run } from '../db.ts';
+import { one, q, run } from '../db.ts';
 import { healthReport, mailboxHealth, liveness, storageProbe } from '../health/status.ts';
 import { syncManager } from '../imap/sync.ts';
 import { broadcast } from '../ws.ts';
 import { uid, isAdmin } from './util.ts';
-import { startBackfill, backfillStatus } from '../mail/attachmentText.ts';
+import { startBackfill, backfillStatus, setMailboxOcr } from '../mail/attachmentText.ts';
 
 export function register(app: FastifyInstance): void {
   app.get('/api/health', async (req) => healthReport(uid(req), isAdmin(req)));
 
   app.get('/api/health/archive-coverage', async (req) => archiveCoverage(uid(req)));
+
+  app.get('/api/health/attachment-ocr', async (req) => q<{ id: number; email: string; attachment_ocr: boolean }>(
+    'SELECT id, email, attachment_ocr FROM accounts WHERE user_id = ? ORDER BY email, id', [uid(req)]));
+
+  app.put<{ Params: { id: string }; Body: { enabled?: boolean } }>('/api/health/attachment-ocr/:id', async (req, reply) => {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id < 1 || typeof req.body?.enabled !== 'boolean') {
+      return reply.code(400).send({ error: 'Choose a mailbox and an OCR setting.' });
+    }
+    if (!(await setMailboxOcr(uid(req), id, req.body.enabled))) return reply.code(404).send({ error: 'Mailbox not found.' });
+    return { ok: true };
+  });
 
   let checkingRecovery = false;
   app.post('/api/health/recovery-check', async (req, reply) => {
