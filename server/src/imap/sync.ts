@@ -1,3 +1,4 @@
+import { recordFolderCoverage } from './coverage.ts';
 import { ImapBackupSyncer, type BackupSyncResult } from './backup.ts';
 import { isViewing } from '../mode.ts';
 import { ImapFlow } from 'imapflow';
@@ -168,6 +169,8 @@ class AccountSyncer extends EventEmitter {
         ON CONFLICT(account_id, path) DO UPDATE SET role = excluded.role, name = excluded.name, delimiter = excluded.delimiter
       `, [this.account.id, mb.path, mb.delimiter ?? '/', role, mb.name]);
     }
+    await run('DELETE FROM imap_folder_coverage WHERE account_id = ? AND NOT (path = ANY(?::text[]))', [this.account.id, [...seenPaths]]);
+
     // drop mailboxes that no longer exist server-side
     const stale = await q<{ id: number; path: string }>('SELECT id, path FROM mailboxes WHERE account_id = ?', [this.account.id]);
     for (const s of stale) {
@@ -188,10 +191,16 @@ class AccountSyncer extends EventEmitter {
   }
 
   private async syncMailbox(client: ImapFlow, box: { id: number; path: string; role: string | null; uidvalidity: number }): Promise<void> {
-    const lock = await client.getMailboxLock(box.path);
+    let reported: number | null = null;
+    let saved: number | null = null;
+    const lock = await client.getMailboxLock(box.path).catch(async (error: Error) => {
+      await recordFolderCoverage(this.account.id, box.path, null, null, error.message);
+      throw error;
+    });
     try {
       const mbox = client.mailbox;
       if (!mbox || typeof mbox === 'boolean') return;
+      reported = mbox.exists;
       const uidvalidity = Number(mbox.uidValidity ?? 0);
       if (uidvalidity !== box.uidvalidity) {
         if (box.uidvalidity !== 0) {
@@ -277,7 +286,14 @@ class AccountSyncer extends EventEmitter {
         }
       }
 
+      const archived = await q<{ uid: string | number }>(
+        "SELECT uid FROM messages WHERE mailbox_id = ? AND origin_state = 'present' AND s3_key IS NOT NULL", [box.id]);
+      saved = archived.filter(({ uid }) => serverFlags.has(Number(uid))).length;
+      if (this.running && client.usable) await recordFolderCoverage(this.account.id, box.path, reported, saved);
       if (changed) { await bumpState(); this.emit('changed', this.account.user_id); }
+    } catch (error) {
+      if (this.running) await recordFolderCoverage(this.account.id, box.path, reported, saved, String((error as Error).message ?? error));
+      throw error;
     } finally {
       lock.release();
     }

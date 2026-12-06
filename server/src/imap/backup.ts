@@ -1,3 +1,4 @@
+import { recordFolderCoverage } from './coverage.ts';
 /** Read-only IMAP acquisition for Viewer. Remote UIDs describe membership, never storage ownership. */
 import { EventEmitter } from 'node:events';
 import { ImapFlow, type FetchMessageObject, type ListResponse } from 'imapflow';
@@ -81,6 +82,9 @@ export async function syncImapBackup(account: AccountRow, client: BackupClient, 
     skipped: [...folders.filter((folder) => !paths.has(folder.path)).map(({ path }) => path), ...unavailable],
     errors: unavailable.map((path) => `${path}: folder is unavailable`),
   };
+  await run('DELETE FROM imap_folder_coverage WHERE account_id = ? AND NOT (path = ANY(?::text[]))',
+    [account.id, [...paths, ...unavailable]]);
+  for (const path of unavailable) await recordFolderCoverage(account.id, path, null, null, 'Folder is unavailable');
   const mailboxId = await localMailboxId(account.id, 'archive');
   if (!mailboxId) throw new Error('Could not open the local archive.');
   const affected = new Set<number>();
@@ -92,10 +96,13 @@ export async function syncImapBackup(account: AccountRow, client: BackupClient, 
     for (const folder of selected) {
       if (stopped()) return result;
       let lock;
+      let reported: number | null = null;
+      let saved = 0;
       try {
         lock = await client.getMailboxLock(folder.path, { readOnly: true });
         const box = client.mailbox;
         if (!box || !box.uidValidity) throw new Error('Server did not provide UIDVALIDITY.');
+        reported = box.exists;
         const validity = box.uidValidity.toString();
         const known = await q<{ uid: string; message_id: number; present: boolean; role: string | null; labels: string[]; flags: string[] }>(
           'SELECT uid, message_id, present, role, labels, flags FROM imap_backup_memberships WHERE account_id = ? AND path = ? AND uid_validity = ?',
@@ -104,6 +111,7 @@ export async function syncImapBackup(account: AccountRow, client: BackupClient, 
         const seen = new Set<number>();
         const missing: FetchMessageObject[] = [];
         const save = async (meta: FetchMessageObject, id: number) => {
+          saved++;
           const { role, labels, flags } = folderMetadata(folder, meta);
           const snapshotLabels = labels.sort();
           const snapshotFlags = flags.sort();
@@ -157,10 +165,13 @@ export async function syncImapBackup(account: AccountRow, client: BackupClient, 
           RETURNING message_id
         `, [account.id, folder.path, validity, [...seen]]);
         for (const { message_id } of stale) affected.add(message_id);
+        await recordFolderCoverage(account.id, folder.path, reported, saved);
         result.folders++;
       } catch (error) {
         if (stopped()) return result;
-        result.errors.push(`${folder.path}: ${error instanceof Error ? error.message : String(error)}`);
+        const detail = error instanceof Error ? error.message : String(error);
+        await recordFolderCoverage(account.id, folder.path, reported, saved, detail);
+        result.errors.push(`${folder.path}: ${detail}`);
       } finally {
         lock?.release();
       }

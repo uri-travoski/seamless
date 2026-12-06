@@ -3,7 +3,7 @@ import { blobStore, resetDb, makeAccount, makeMailbox, ingest, rawEmail, TEST_US
 import { q, one, run, migrate, setSetting } from '../src/db.ts';
 import { config } from '../src/config.ts';
 import { setMailStore, getBlob, type BlobStore } from '../src/s3.ts';
-import { createBackup, restoreBackup, verifyBackup, listBackups } from '../src/backup/engine.ts';
+import { checkBackupRecovery, drillBackupRestore, createBackup, restoreBackup, verifyBackup, listBackups } from '../src/backup/engine.ts';
 import { sweepMirror, mirrorPrefix } from '../src/backup/mirror.ts';
 import { isDue, nextDueAt, runBackup, getBackupConfig, setBackupConfig, intervalHours, type BackupConfig } from '../src/backup/schedule.ts';
 
@@ -48,6 +48,9 @@ describe('backup email mirror', () => {
     expect(mirrored()).toHaveLength(5);
     expect((await one<{ c: number }>('SELECT COUNT(*)::int c FROM backup_blob_index'))!.c).toBe(5);
     await verifyBackup(m2.key, { store });
+    expect(await checkBackupRecovery(m2.key, PREFIX, store)).toMatchObject({ checked: 5, includesEmails: true, missing: 0 });
+    blobStore.set(mirrored()[0], Buffer.from('corrupted'));
+    await expect(checkBackupRecovery(m2.key, PREFIX, store)).rejects.toThrow('checksum');
   });
 
   it('does nothing when includeEmails is off', async () => {
@@ -55,6 +58,9 @@ describe('backup email mirror', () => {
     const m = await createBackup({ prefix: PREFIX, store });
     expect(m.blobs).toBeUndefined();
     expect(mirrored()).toHaveLength(0);
+    expect(await drillBackupRestore(m.key, PREFIX, store)).toMatchObject({ restored: m.rows, includesEmails: false });
+    expect(await q("SELECT datname FROM pg_database WHERE datname LIKE 'seamless_drill_%'")).toEqual([]);
+    expect((await one('SELECT COUNT(*) AS count FROM messages'))?.count).toBe(2);
   });
 
   it('detects a corrupted mirror object during the sample check', async () => {

@@ -1906,6 +1906,20 @@ INSERT INTO settings(key, value) VALUES('state', '1')
   ON CONFLICT(key) DO UPDATE SET value = (settings.value::bigint + 1)::text;
 `,
   },
+  {
+    id: 61,
+    sql: `
+CREATE TABLE imap_folder_coverage (
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  path TEXT NOT NULL,
+  reported INTEGER,
+  saved INTEGER,
+  last_error TEXT NOT NULL DEFAULT '',
+  checked_at BIGINT NOT NULL,
+  PRIMARY KEY (account_id, path)
+);
+`,
+  },
 ];
 
 /** Run `fn` in one transaction. Events emitted through the client are only turned into

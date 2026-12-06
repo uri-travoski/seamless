@@ -18,6 +18,11 @@ import { ensureLocalMailboxes } from '../mail/localbox.ts';
 import '../transport/inbound/pop3.ts'; // registers the POP3 poller with the sync manager
 import { testPop3Incoming } from '../mail/connTest.ts';
 
+function validPreviewGrace(query: unknown): number | undefined {
+  const days = Number((query as { graceDays?: string })?.graceDays);
+  return Number.isInteger(days) && days >= 1 && days <= 36500 ? days : undefined;
+}
+
 export function register(app: FastifyInstance): void {
   // ---- accounts ----
   app.get('/api/accounts', async (req) => {
@@ -215,7 +220,7 @@ export function register(app: FastifyInstance): void {
   });
 
   app.get('/api/accounts/:id/safe-delete/preview', async (req) =>
-    safeDeletePreview(uid(req), Number((req.params as any).id)));
+    safeDeletePreview(uid(req), Number((req.params as any).id), validPreviewGrace(req.query)));
 
   app.post('/api/safe-delete/run', async () => sweepSafeDelete());
 }

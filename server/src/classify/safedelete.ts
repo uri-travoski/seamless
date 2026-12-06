@@ -1,7 +1,9 @@
 import { isViewing } from '../mode.ts';
 import { q, one, run, bumpState } from '../db.ts';
 import { sha256 } from '../crypto.ts';
-import { getBlob } from '../s3.ts';
+import { backupSharesMailBucket, backupStore, getBlob } from '../s3.ts';
+import { readKeysFile } from '../backup/mirror.ts';
+import { listBackupsForUi } from '../backup/schedule.ts';
 import { enqueueOp, type AccountRow } from '../imap/sync.ts';
 import { plog } from './settings.ts';
 
@@ -77,17 +79,31 @@ export async function sweepSafeDelete(now = Date.now()): Promise<SafeDeleteStats
 }
 
 /** Preview for the UI: how many messages a live run would remove right now. */
-export async function safeDeletePreview(userId: number, accountId: number): Promise<{ count: number; oldest: string | null }> {
+export async function safeDeletePreview(userId: number, accountId: number, graceDays?: number) {
   const acct = await one<AccountRow>('SELECT * FROM accounts WHERE id = ? AND user_id = ?', [accountId, userId]);
-  if (!acct) return { count: 0, oldest: null };
-  const rows = await q<{ c: number; oldest: number | null }>(`
-    SELECT COUNT(*) AS c, MIN(m.date) AS oldest
+  if (!acct) return { count: 0, oldest: null, mirror: null };
+  const cutoff = Date.now() - (graceDays ?? (acct.safe_delete_grace_days || 30)) * 86_400_000;
+  const candidates = `
     FROM messages m JOIN mailboxes mb ON mb.id = m.mailbox_id
     WHERE m.account_id = ? AND m.origin_state = 'present' AND m.uid > 0
       AND m.classify_state IN ('classified','needs_review') AND m.s3_key IS NOT NULL
       AND m.date < ? AND (mb.role IS NULL OR mb.role IN ('inbox','archive'))
-  `, [accountId, Date.now() - (acct.safe_delete_grace_days || 30) * 86_400_000]);
-  return { count: rows[0]?.c ?? 0, oldest: rows[0]?.oldest ? new Date(rows[0].oldest).toISOString() : null };
+  `;
+  const stats = await one<{ c: string; oldest: number | null }>(`SELECT COUNT(*) AS c, MIN(m.date) AS oldest ${candidates}`, [accountId, cutoff]);
+  const count = Number(stats?.c ?? 0);
+  let mirror: { count: number; createdAt: number } | null = null;
+  if (count && !backupSharesMailBucket) {
+    try {
+      const [backup] = await listBackupsForUi();
+      const keys = backup && await readKeysFile(backupStore, backup.key);
+      if (keys) {
+        const listed = new Set(keys);
+        const rows = await q<{ s3_key: string }>(`SELECT m.s3_key ${candidates}`, [accountId, cutoff]);
+        mirror = { count: rows.filter(({ s3_key }) => listed.has(s3_key)).length, createdAt: backup.createdAt };
+      }
+    } catch { /* Coverage is unavailable when backup storage cannot be read. */ }
+  }
+  return { count, oldest: stats?.oldest ? new Date(stats.oldest).toISOString() : null, mirror };
 }
 
 export function startSafeDelete(): void {

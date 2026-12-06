@@ -1,3 +1,6 @@
+import { archiveCoverage } from '../imap/coverage.ts';
+import { checkBackupRecovery, drillBackupRestore, listBackups } from '../backup/engine.ts';
+import { getBackupConfig } from '../backup/schedule.ts';
 import { currentMode } from '../mode.ts';
 import type { FastifyInstance } from 'fastify';
 import { one, run } from '../db.ts';
@@ -9,6 +12,27 @@ import { startBackfill, backfillStatus } from '../mail/attachmentText.ts';
 
 export function register(app: FastifyInstance): void {
   app.get('/api/health', async (req) => healthReport(uid(req), isAdmin(req)));
+
+  app.get('/api/health/archive-coverage', async (req) => archiveCoverage(uid(req)));
+
+  let checkingRecovery = false;
+  app.post('/api/health/recovery-check', async (req, reply) => {
+    if (!isAdmin(req)) return reply.code(403).send({ error: 'admins only' });
+    if (checkingRecovery) return reply.code(409).send({ error: 'A recovery check is already running.' });
+    checkingRecovery = true;
+    try {
+      const { prefix } = await getBackupConfig();
+      const [latest] = await listBackups({ prefix });
+      if (!latest || !latest.key.startsWith(prefix)) return reply.code(404).send({ error: 'No backup found.' });
+      const drill = (req.body as { drill?: boolean } | undefined)?.drill === true;
+      return await (drill ? drillBackupRestore(latest.key, prefix) : checkBackupRecovery(latest.key, prefix));
+    } catch (error) {
+      req.log.warn(error, 'Backup recovery check failed');
+      return reply.code(422).send({ error: error instanceof Error ? error.message : 'Recovery check failed.' });
+    } finally {
+      checkingRecovery = false;
+    }
+  });
 
   // the status dot in the top bar: only the mailboxes that matter (not the ones set to "ignore")
   app.get('/api/health/mailboxes', async (req) => {

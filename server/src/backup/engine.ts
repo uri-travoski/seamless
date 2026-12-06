@@ -1,12 +1,13 @@
 import { markBusy } from '../maintenance/busy.ts';
 import { gzipSync, gunzipSync } from 'node:zlib';
-import type pg from 'pg';
+import pg from 'pg';
+import { randomUUID } from 'node:crypto';
 import { pool, q, one, migrate, BACKFILL_ATTACHMENT_FLAGS_SQL } from '../db.ts';
 import { config } from '../config.ts';
 import { encryptBuffer, decryptBuffer, sha256 } from '../crypto.ts';
-import { backupStore, backupStoreConfig, mailStoreLocation, type BlobStore, type S3Config } from '../s3.ts';
+import { backupStore, backupStoreConfig, getBlob, mailStoreLocation, type BlobStore, type S3Config } from '../s3.ts';
 import { saveMailStoreConfig, adoptRestoredMailStore, verifyMailBlobs, type BlobCheck } from './mailref.ts';
-import { mirrorBlobs, writeKeysFile, adoptMirrorMailStore, mailStoreIsMirror, type BlobsManifest } from './mirror.ts';
+import { mirrorBlobs, mirrorPrefix, readKeysFile, SAMPLE_SIZE, writeKeysFile, adoptMirrorMailStore, mailStoreIsMirror, type BlobsManifest } from './mirror.ts';
 
 /** Logical backup of the whole Postgres database.
  *
@@ -202,7 +203,7 @@ async function loadManifest(store: BlobStore, dir: string): Promise<BackupManife
 /** Reads the backup end to end without touching the database: checksum, then the
  *  secret, then a full decrypt+gunzip+parse. This is what "Verify" in Settings runs,
  *  and what the scheduler runs after every write — an unverified backup is a rumour. */
-export async function verifyBackup(dir: string, opts: { store?: BlobStore } = {}): Promise<{ ok: true; manifest: BackupManifest; rows: number }> {
+async function readVerifiedBackup(dir: string, opts: { store?: BlobStore } = {}) {
   const store = opts.store ?? backupStore;
   const manifest = await loadManifest(store, dir);
 
@@ -215,10 +216,61 @@ export async function verifyBackup(dir: string, opts: { store?: BlobStore } = {}
     throw new Error('SEAMLESS_SECRET does not match the one this backup was written with');
   }
 
-  const lines = gunzipSync(decryptBuffer(cipher)).toString('utf8');
-  const rows = lines ? lines.split('\n').filter((l) => l && !l.startsWith('{"__table"')).length : 0;
+  const lines = gunzipSync(decryptBuffer(cipher)).toString('utf8').split('\n');
+  const rows = lines.filter((line) => line && !line.startsWith('{"__table"')).length;
   if (rows !== manifest.rows) throw new Error(`row count mismatch: manifest says ${manifest.rows}, payload holds ${rows}`);
+  return { manifest, rows, lines };
+}
+
+export async function verifyBackup(dir: string, opts: { store?: BlobStore } = {}): Promise<{ ok: true; manifest: BackupManifest; rows: number }> {
+  const { manifest, rows } = await readVerifiedBackup(dir, opts);
   return { ok: true, manifest, rows };
+}
+
+/** Replay into a new, randomly named database on the same cluster. */
+export async function drillBackupRestore(dir: string, prefix: string, store: BlobStore = backupStore) {
+  const backup = await readVerifiedBackup(dir, { store });
+  const checked = await checkRecoveryObjects(dir, prefix, store, backup);
+  const { lines } = backup;
+  const name = 'seamless_drill_' + randomUUID().replace(/-/g, '');
+  const url = new URL(config.databaseUrl);
+  url.pathname = '/' + name;
+  const scratch = new pg.Pool({ connectionString: url.toString(), max: 2 });
+  await pool.query(`CREATE DATABASE ${ident(name)} TEMPLATE template0`);
+  try {
+    const identity = await scratch.query<{ name: string }>('SELECT current_database() AS name');
+    if (identity.rows[0]?.name !== name) throw new Error('The restore drill could not connect to its temporary database.');
+    await migrate(scratch);
+    const { applied, skippedColumns } = await replayDump(scratch, lines);
+    return { ...checked, restored: Object.values(applied).reduce((sum, rows) => sum + rows, 0), skippedColumns };
+  } finally {
+    await scratch.end();
+    await pool.query(`DROP DATABASE ${ident(name)}`);
+  }
+}
+
+/** Verify a backup and a sample of its mirrored originals without changing the live stores. */
+export async function checkBackupRecovery(dir: string, prefix: string, store: BlobStore = backupStore) {
+  return checkRecoveryObjects(dir, prefix, store, await readVerifiedBackup(dir, { store }));
+}
+
+async function checkRecoveryObjects(dir: string, prefix: string, store: BlobStore, { manifest, rows }: { manifest: BackupManifest; rows: number }) {
+  let checked = 0;
+  if (manifest.blobs) {
+    const keys = await readKeysFile(store, dir);
+    if (!keys || keys.length + manifest.blobs.missing !== manifest.blobs.total) {
+      throw new Error('The email mirror list is missing or incomplete.');
+    }
+    const step = Math.max(1, Math.floor(keys.length / SAMPLE_SIZE));
+    for (let i = 0; i < keys.length && checked < SAMPLE_SIZE; i += step) {
+      const key = keys[i];
+      const copy = await store.get(mirrorPrefix(prefix) + key);
+      const hash = key.match(/([a-f0-9]{64})\.eml$/)?.[1] ?? sha256(await getBlob(key));
+      if (sha256(copy) !== hash) throw new Error('A mirrored email failed its checksum check.');
+      checked++;
+    }
+  }
+  return { createdAt: manifest.createdAt, rows, checked, includesEmails: !!manifest.blobs, missing: manifest.blobs?.missing ?? 0 };
 }
 
 export interface RestoreReport {
@@ -244,13 +296,9 @@ export interface RestoreReport {
  *  transaction: a failure part-way leaves the existing database untouched. */
 export async function restoreBackup(dir: string, opts: { store?: BlobStore; mailFromMirror?: boolean; storeConfig?: S3Config } = {}): Promise<RestoreReport> {
   const store = opts.store ?? backupStore;
-  const { manifest } = await verifyBackup(dir, { store });
+  const { manifest, lines } = await readVerifiedBackup(dir, { store });
 
   await migrate(); // a bare disaster-recovery database has no schema yet
-
-  const cipher = await store.get(`${dir}data.ndjson.gz.enc`);
-  const text = gunzipSync(decryptBuffer(cipher)).toString('utf8');
-  const lines = text ? text.split('\n') : [];
 
   const { applied, skippedColumns } = await replayDump(pool, lines);
 

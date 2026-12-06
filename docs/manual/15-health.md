@@ -53,3 +53,11 @@ database can't be reached. It deliberately reveals nothing else.
 ## Database cleanups
 
 Health shows a cleanup that keeps failing as a critical alert. The cleanups themselves (old logs, finished jobs, expired tokens, orphaned files, vacuum) and their log live in **Settings → Storage → Database maintenance**: see [Database maintenance](34-database-maintenance.md).
+
+## Archive coverage and recovery
+
+In **Settings → Health**, open **Archive coverage** to compare the number reported by each IMAP folder with the number recorded locally at the last scan. Retry a folder with a gap or error to resync its account. Folder counts can overlap when a provider shows the same message in several folders.
+
+An admin can select **Check latest backup recovery** to decrypt and check the database backup and read a sample of any mirrored originals by checksum. The check leaves the running database and archive untouched. Safe delete preview shows how many candidates are listed in the latest email backup when it is stored in a separate bucket.
+
+**Run isolated restore drill** also replays the backup into a temporary database on the same PostgreSQL server and removes that database after the check. The PostgreSQL role needs permission to create databases and the same privileges as a normal Seamless restore.

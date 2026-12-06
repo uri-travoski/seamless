@@ -96,11 +96,18 @@ export function SafeDeletePanel({ account, onClose, onSaved }: { account: any; o
   const [enabled, setEnabled] = useState<boolean>(account.safeDeleteEnabled);
   const [mode, setMode] = useState<string>(account.safeDeleteMode ?? 'trash');
   const [graceDays, setGraceDays] = useState<number>(account.safeDeleteGraceDays ?? 30);
-  const [preview, setPreview] = useState<{ count: number; oldest: string | null } | null>(null);
+  type Preview = { count: number; oldest: string | null; mirror: { count: number; createdAt: number } | null };
+  const [preview, setPreview] = useState<Preview | null>(null);
 
   useEffect(() => {
-    void api.get<{ count: number; oldest: string | null }>(`/api/accounts/${account.id}/safe-delete/preview`).then(setPreview).catch(() => {});
-  }, [account.id]);
+    let current = true;
+    setPreview(null);
+    const timer = setTimeout(() => {
+      void api.get<Preview>(`/api/accounts/${account.id}/safe-delete/preview?graceDays=${graceDays}`)
+        .then((result) => { if (current) setPreview(result); }).catch(() => {});
+    }, 300);
+    return () => { current = false; clearTimeout(timer); };
+  }, [account.id, graceDays]);
 
   const save = async () => {
     if (enabled && !account.safeDeleteEnabled) {
@@ -137,8 +144,11 @@ export function SafeDeletePanel({ account, onClose, onSaved }: { account: any; o
       </div>
       {preview && (
         <p style={{ fontSize: 12.5, color: 'var(--md-text-soft)' }}>
-          A run right now would remove <b>{preview.count}</b> messages from the origin
+          <b>{preview.count}</b> messages qualify for a checksum check before removal
           {preview.oldest ? ` (oldest: ${new Date(preview.oldest).toLocaleDateString()})` : ''}.
+          {preview.count > 0 && <><br />{preview.mirror
+            ? `${preview.mirror.count} of these messages are listed in the separate email backup from ${new Date(preview.mirror.createdAt).toLocaleString()}.`
+            : 'Separate email backup coverage is unavailable.'}</>}
         </p>
       )}
       <div style={{ display: 'flex', gap: 8 }}>

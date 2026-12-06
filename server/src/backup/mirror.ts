@@ -89,7 +89,7 @@ export async function writeKeysFile(store: BlobStore, dir: string, keys: string[
   await store.put(keysFileOf(dir), gzipSync(Buffer.from(keys.join('\n'))), 'application/gzip');
 }
 
-async function readKeysFile(store: BlobStore, dir: string): Promise<string[] | null> {
+export async function readKeysFile(store: BlobStore, dir: string): Promise<string[] | null> {
   try { const t = gunzipSync(await store.get(keysFileOf(dir))).toString('utf8'); return t ? t.split('\n') : []; }
   catch { return null; }
 }
