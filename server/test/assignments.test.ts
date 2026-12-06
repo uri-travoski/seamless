@@ -102,6 +102,16 @@ describe('comments + mentions', () => {
     expect((await post('A', 'x'.repeat(5001))).statusCode).toBe(400);
     expect((await post('A', '   ')).statusCode).toBe(400);
   });
+  it('Viewer supports team notes while retaining shared-mailbox permissions', async () => {
+    const { setStoredMode } = await import('../src/mode.ts');
+    await setStoredMode('viewing');
+    expect((await post('C', 'Note from Viewer')).statusCode).toBe(200);
+    const url = `/api/threads/${threadId}/comments?accountId=${acct}`;
+    expect((await api('B', 'GET', url)).json()).toEqual([expect.objectContaining({ body: 'Note from Viewer' })]);
+    expect((await post('B', 'Read-only share')).statusCode).toBe(403);
+    expect((await api('D', 'GET', url)).statusCode).toBe(404);
+    expect((await assign('A', { assigneeId: C })).statusCode).toBe(409);
+  });
   it('comments are never part of any sent mail and not visible across mailboxes (isolation)', async () => {
     await post('A', 'secret');
     const other = await makeAccount('mine@x.test', { userId: D });

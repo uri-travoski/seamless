@@ -151,7 +151,7 @@ export function registerRoutes(app: FastifyInstance): void {
     const pattern = `${req.method} ${req.routeOptions?.url ?? req.url}`;
     const path = req.routeOptions?.url ?? req.url;
     const liveOnly = /^\/api\/(?:leads|lead-sources|catchall|push-inboxes|transports|assignments|disposable|rules|filters|templates|followups|snooze|safe-delete|retention)(?:[/-]|$)/.test(path) ||
-      /^\/api\/threads\/[^/]+\/(?:assignment|comments)$/.test(path) ||
+      /^\/api\/threads\/[^/]+\/assignment$/.test(path) ||
       /^\/api\/accounts\/[^/]+\/(?:transport|safe-delete)(?:\/|$)/.test(path) ||
       /^\/api\/message\/[^/]+\/(?:tracking|opens)$/.test(path) ||
       path === '/api/storage/spool/reingest';

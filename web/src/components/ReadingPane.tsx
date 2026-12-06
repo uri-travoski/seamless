@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { stopWithUndo, keepMessage, keepAllFrom } from './settings/DisposableSettings.tsx';
 import type { ApiEmail, ApiEmailBody } from '@seamless/shared';
 import { useMail } from '../state/mail.ts';
@@ -320,8 +320,18 @@ function MessageCard({ email, expanded, onToggle }: { email: ApiEmail; expanded:
   const [linksOn, setLinksOn] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const [noteOpen, setNoteOpen] = useState(false);
-  const [noteDraft, setNoteDraft] = useState('');
+  const [noteChoice, setNoteChoice] = useState<boolean>();
+  const [noteDraft, setNoteDraft] = useState<string>();
+  const noteOpen = noteChoice ?? !!body?.note;
+  const notePanelId = useId();
+  const noteEditor = useRef<HTMLTextAreaElement>(null);
+  const focusNote = useRef(false);
+  useEffect(() => {
+    if (expanded && noteOpen && body && focusNote.current) {
+      focusNote.current = false;
+      noteEditor.current?.focus();
+    }
+  }, [expanded, noteOpen, body]);
   const [trackOpen, setTrackOpen] = useState(false);
   const [tracking, setTracking] = useState<TrackingInfo | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -343,18 +353,23 @@ function MessageCard({ email, expanded, onToggle }: { email: ApiEmail; expanded:
     setBody(null);
     setRemoteLoaded(settings.allowRemoteImages);
     // cache first, then network
-    void cache.getBody(email.id).then((hit) => { if (alive && hit && !settings.allowRemoteImages) { setBody(hit); setNoteDraft(hit.note ?? ''); setNoteOpen(!!hit.note); } });
+    void cache.getBody(email.id).then((hit) => { if (alive && hit && !settings.allowRemoteImages) setBody(hit); });
     fetchBody(email.id, settings.allowRemoteImages)
-      .then((b) => { if (alive) { setBody(b); setNoteDraft(b.note); setNoteOpen(!!b.note); if (!settings.allowRemoteImages && !b.pgp?.decrypted && !b.smime?.decrypted) void cache.putBody(email.id, b); } })
+      .then((b) => { if (alive) { setBody(b); if (!settings.allowRemoteImages && !b.pgp?.decrypted && !b.smime?.decrypted) void cache.putBody(email.id, b); } })
       .catch(() => {});
     return () => { alive = false; };
   }, [email.id, expanded, settings.allowRemoteImages]);
 
-  const persistNote = async (val: string) => {
+  const persistNote = async () => {
+    if (noteDraft === undefined || noteDraft === body?.note) return;
+    const val = noteDraft;
     try {
       await saveNote(email.id, val);
       const has = val.trim() !== '';
       patchEmail(email.id, { hasNote: has });
+      setBody((current) => current ? { ...current, note: val } : current);
+      const cached = await cache.getBody(email.id);
+      if (cached) await cache.putBody(email.id, { ...cached, note: val });
     } catch { toast('Could not save note', 'error'); }
   };
 
@@ -395,7 +410,8 @@ function MessageCard({ email, expanded, onToggle }: { email: ApiEmail; expanded:
         <div className="when">{when}</div>
         {expanded && (
           <button className={`icon-btn note-btn ${email.hasNote || noteOpen ? 'has-note' : ''}`} title={email.hasNote ? 'Personal note' : 'Add note'}
-            onClick={(e) => { e.stopPropagation(); setNoteOpen((v) => !v); }}><NoteIcon weight="fill" /></button>
+            aria-label="Personal note" aria-expanded={noteOpen} aria-controls={noteOpen ? notePanelId : undefined}
+            onClick={(e) => { e.stopPropagation(); focusNote.current = !noteOpen; setNoteChoice(!noteOpen); }}><NoteIcon weight="fill" /></button>
         )}
         <div className="card-kebab" ref={menuRef} onClick={(e) => e.stopPropagation()}>
           <button className={`icon-btn ${menuOpen ? 'active' : ''}`} title="More" onClick={() => setMenuOpen((v) => !v)}><KebabIcon /></button>
@@ -408,6 +424,15 @@ function MessageCard({ email, expanded, onToggle }: { email: ApiEmail; expanded:
       </div>
 
       {!expanded && <div className="card-collapsed-preview">{email.preview}</div>}
+
+      {expanded && noteOpen && (
+        <section id={notePanelId} className="note-box" aria-label="Personal note">
+          <div className="note-head"><NoteIcon size={14} weight="fill" /> Personal note <span className="note-hint">Only you can see this</span></div>
+          <textarea ref={noteEditor} className="note-text" aria-label="Personal note"
+            disabled={!body} value={noteDraft ?? body?.note ?? ''} placeholder="Add a note about this email…"
+            onChange={(e) => setNoteDraft(e.target.value)} onBlur={() => void persistNote()} />
+        </section>
+      )}
 
       {expanded && (
         <>
@@ -525,13 +550,7 @@ function MessageCard({ email, expanded, onToggle }: { email: ApiEmail; expanded:
               </>
             )}
           </div>
-          {noteOpen && (
-            <div className="note-box">
-              <div className="note-head"><NoteIcon size={14} weight="fill" /> Private note <span className="note-hint">only you can see this</span></div>
-              <textarea className="note-text" value={noteDraft} placeholder="Add a personal note about this email…"
-                onChange={(e) => setNoteDraft(e.target.value)} onBlur={() => void persistNote(noteDraft)} />
-            </div>
-          )}
+
         </>
       )}
     </article>
@@ -712,6 +731,7 @@ export default function ReadingPane() {
             {summary}
           </div>
         )}
+        {!selected.keywords.$draft && <SharedThread key={`${selected.accountId}:${selected.threadId}`} email={selected} />}
         {thread.map((e) => (
           <MessageCard
             key={e.id}
@@ -724,7 +744,7 @@ export default function ReadingPane() {
             }}
           />
         ))}
-        {!selected.keywords.$draft && <SharedThread email={selected} />}
+
       </div>
     </section>
   );

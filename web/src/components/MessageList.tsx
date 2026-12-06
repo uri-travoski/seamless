@@ -93,18 +93,32 @@ function BounceChip({ email }: { email: ApiEmail }) {
   return <span className="bounce-chip" title={email.bounced.map((b) => `${b.recipient}: ${b.diagnostic || b.status}`).join('\n')}>Bounced</span>;
 }
 
-/** Shield on rows with a phishing / lookalike warning. */
+/** A filled star by the date identifies a VIP sender. */
 function VipBadge({ email }: { email: ApiEmail }) {
-  return email.vip ? <StarIcon size={14} weight="fill" className="vip-badge" aria-label="VIP sender" /> : null;
+  return email.vip ? <span title="VIP sender" role="img" aria-label="VIP sender"><StarIcon size={14} weight="fill" className="vip-badge" /></span> : null;
 }
 
 function RiskFlag({ email }: { email: ApiEmail }) {
   if (!email.risk) return null;
   return (
-    <span className={`risk-flag ${email.risk.level}`} title={email.risk.reasons.map((r) => r.text).join('\n')}>
-      <span aria-label={email.risk.level === 'high' ? 'Possible phishing' : 'Be careful'}>!</span>
+    <span className={`risk-flag ${email.risk.level}`} title={email.risk.reasons.map((r) => r.text).join('\n')}
+      role="img" aria-label={email.risk.level === 'high' ? 'Possible phishing' : 'Be careful'}>!
     </span>
   );
+}
+
+function MessageIndicators({ email }: { email: ApiEmail }) {
+  const viewing = useSession((s) => s.mode === 'viewing');
+  return <>
+    <VipBadge email={email} />
+    <AssigneeChip email={email} />
+    <BounceChip email={email} />
+    <RiskFlag email={email} />
+    {!viewing && <OpenBadge email={email} />}
+    {email.hasNote && <span title="Personal note" role="img" aria-label="Has a private note"><NoteIcon size={18} weight="fill" className="note-flag" /></span>}
+    {email.hasAttachment && <span title="Has attachment" role="img" aria-label="Has attachment"><AttachClipIcon size={14} /></span>}
+    <TtlBadge email={email} />
+  </>;
 }
 
 /** Hover actions: archive, delete, read/unread, spam (T1 F-16). */
@@ -184,23 +198,15 @@ function Row({ email, selected, onMenu }: { email: ApiEmail; selected: boolean; 
         <div className="star-col">
           <input type="checkbox" className="row-check" checked={isChecked} title="Select (x)" aria-label="Select"
             onClick={(e) => e.stopPropagation()} onChange={(e) => toggleChecked(email.id, e.target.checked)} />
-          <button className={`star ${email.keywords.$flagged ? 'on' : ''}`} title="Star (s)" aria-label="Star"
+          <button className={`star ${email.keywords.$flagged ? 'on' : ''}`} title="Star (s)" aria-label="Star" aria-pressed={!!email.keywords.$flagged}
             onClick={(e) => { e.stopPropagation(); actions.star(email.id); }}><StarIcon weight={email.keywords.$flagged ? 'fill' : 'regular'} size={18} /></button>
-          {unread && <span className="unread-dot" />}
+          {unread && <span className="unread-dot" title="Unread" role="img" aria-label="Unread" />}
         </div>
         <div className="rest">
           <div className="line1">
             <span className="from">{who}</span>
             <span className="meta-icons">
-              <VipBadge email={email} />
-              <AssigneeChip email={email} />
-              <BounceChip email={email} />
-              <BounceChip email={email} />
-        <RiskFlag email={email} />
-              <OpenBadge email={email} />
-              {email.hasNote && <NoteIcon size={18} weight="fill" className="note-flag" aria-label="Has a private note" />}
-              {email.hasAttachment && <AttachClipIcon size={14} aria-label="Has attachment" />}
-              <TtlBadge email={email} />
+              <MessageIndicators email={email} />
             </span>
             <span className="date">{dateCell(email)}</span>
           </div>
@@ -237,7 +243,7 @@ function TableRow({ email, selected, onMenu }: { email: ApiEmail; selected: bool
       <span className="acct-bar" style={{ background: email.accountColor }} title={email.accountEmail} />
       <input type="checkbox" className="row-check" checked={isChecked} title="Select (x)" aria-label="Select"
         onClick={(e) => e.stopPropagation()} onChange={(e) => toggleChecked(email.id, e.target.checked)} />
-      <button className={`star ${email.keywords.$flagged ? 'on' : ''}`} title="Star (s)" aria-label="Star"
+      <button className={`star ${email.keywords.$flagged ? 'on' : ''}`} title="Star (s)" aria-label="Star" aria-pressed={!!email.keywords.$flagged}
         onClick={(e) => { e.stopPropagation(); actions.star(email.id); }}><StarIcon weight={email.keywords.$flagged ? 'fill' : 'regular'} size={18} /></button>
       <span className="tbl-from">{who}</span>
       <span className="tbl-main">
@@ -247,13 +253,8 @@ function TableRow({ email, selected, onMenu }: { email: ApiEmail; selected: bool
         <AttachmentMatch email={email} />
       </span>
       <span className="tbl-metas">
-        <VipBadge email={email} />
-        <AssigneeChip email={email} />
-        <RiskFlag email={email} />
-        <OpenBadge email={email} />
-        {email.hasNote && <NoteIcon size={18} weight="fill" className="note-flag" aria-label="Has a private note" />}
-        {email.hasAttachment && <AttachClipIcon size={14} aria-label="Has attachment" />}
-        <TtlBadge email={email} />
+        {unread && <span className="unread-dot" title="Unread" role="img" aria-label="Unread" />}
+        <MessageIndicators email={email} />
         <span className="tbl-date">{dateCell(email)}</span>
       </span>
       <RowActions email={email} />

@@ -1,0 +1,152 @@
+.imap-backup-page {
+  width: min(100%, 820px);
+  margin-inline: auto;
+  padding: 12px 0 34px;
+  display: grid;
+  gap: 20px;
+  color: var(--md-text);
+}
+.imap-backup-page h2, .imap-backup-page h3, .imap-backup-page p { margin: 0; }
+.settings-content .imap-backup-page h3 { text-transform: none; letter-spacing: normal; color: var(--md-text); }
+.imap-page-heading { padding-right: 28px; }
+.imap-backup-page .imap-page-heading h2 { margin-bottom: 7px; font-size: clamp(27px, 4vw, 36px); letter-spacing: -.04em; line-height: 1.12; }
+.imap-page-heading p, .imap-form-header p { color: var(--md-text-soft); line-height: 1.55; }
+.imap-readonly {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border: 1px solid var(--md-border);
+  background: var(--md-bg);
+  border-radius: 8px;
+  color: var(--md-text-soft);
+  line-height: 1.45;
+}
+.imap-readonly svg { flex-shrink: 0; margin-top: 1px; color: var(--md-blue-dark); }
+.imap-readonly strong { color: var(--md-text); }
+.imap-card {
+  min-width: 0;
+  padding: 21px;
+  border: 1px solid var(--md-border);
+  border-radius: 12px;
+  background: var(--md-surface);
+}
+.imap-card h3 { font-size: 17px; line-height: 1.35; }
+.imap-empty { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; }
+.imap-empty p { margin-top: 4px; color: var(--md-text-soft); line-height: 1.45; }
+.imap-source-icon {
+  display: inline-grid;
+  width: 39px;
+  height: 39px;
+  place-items: center;
+  color: var(--md-blue-dark);
+  background: var(--md-blue-light);
+  border-radius: 10px;
+}
+.imap-section-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; }
+.imap-section-heading h3 { font-size: 16px; }
+.imap-section-heading .btn { flex-shrink: 0; white-space: nowrap; }
+.imap-source-list { display: grid; gap: 12px; }
+.imap-source-heading { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 11px; }
+.imap-source-heading p { color: var(--md-text-soft); font-size: 13px; margin-top: 3px; overflow-wrap: anywhere; }
+.imap-source-heading h3 { overflow-wrap: anywhere; }
+.imap-status {
+  display: inline-flex; gap: 6px; align-items: center;
+  font-size: 12px; font-weight: 650; line-height: 1.3;
+  padding: 5px 8px; border-radius: 15px; background: var(--md-bg);
+}
+.imap-status::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.imap-status.ok { color: var(--md-ok); }
+.imap-status.connecting { color: var(--md-blue-dark); }
+.imap-status.error { color: var(--md-danger); }
+.imap-status.paused { color: var(--md-text-soft); }
+.imap-facts {
+  display: grid; grid-template-columns: 1.35fr 1fr 1fr; gap: 12px;
+  margin: 16px 0; padding: 12px 14px; border-radius: 8px; background: var(--md-bg);
+}
+.imap-facts dt { font-size: 12px; color: var(--md-text-soft); margin-bottom: 3px; }
+.imap-facts dd { margin: 0; font-weight: 620; line-height: 1.4; }
+.imap-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.imap-actions .btn, .imap-empty .btn, .imap-section-heading .btn { min-height: 38px; display: inline-flex; align-items: center; gap: 7px; }
+.imap-export { margin-left: auto; text-decoration: none; }
+.imap-backup-page .imap-error {
+  padding: 10px 12px; border: 1px solid var(--md-danger); border-radius: 8px;
+  color: var(--md-danger); line-height: 1.45; overflow-wrap: anywhere;
+}
+.imap-card .imap-error, .imap-card .imap-skipped { margin-bottom: 13px; }
+.imap-skipped { color: var(--md-text-soft); font-size: 13px; }
+.imap-skipped summary { cursor: pointer; color: var(--md-blue-dark); width: fit-content; }
+.imap-skipped ul { margin: 8px 0; padding-left: 20px; }
+.imap-form { display: grid; gap: 17px; }
+.imap-form-header h3 { font-size: 21px; letter-spacing: -.025em; }
+.imap-form-header p { margin-top: 5px; }
+.imap-connected { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; overflow-wrap: anywhere; }
+.imap-connected svg { flex-shrink: 0; color: var(--md-blue-dark); }
+.imap-form fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.imap-fields { display: grid; gap: 14px; }
+.imap-fields label { display: grid; gap: 5px; min-width: 0; font-weight: 650; }
+.imap-fields legend { margin-bottom: 7px; padding: 0; font-size: 14px; font-weight: 650; }
+.imap-fields input:not([type=radio], [type=checkbox]), .imap-fields select {
+  width: 100%; min-width: 0; min-height: 40px; padding: 7px 10px;
+  border: 1px solid var(--md-border-strong); border-radius: 7px;
+  background: var(--md-surface); color: var(--md-text); font-size: 14px;
+}
+.imap-fields input[type=checkbox], .imap-fields input[type=radio] { accent-color: var(--md-blue); }
+.imap-fields .imap-provider { display: flex; flex-wrap: wrap; gap: 8px; }
+.imap-fields .imap-provider label, .imap-fields .imap-choice {
+  display: flex; align-items: center; gap: 8px; cursor: pointer; border: 1px solid var(--md-border-strong);
+  border-radius: 8px; padding: 9px 11px;
+}
+.imap-provider label.selected, .imap-choice:has(input:checked) { border-color: var(--md-blue); background: var(--md-blue-light); }
+.imap-fields .imap-choice + .imap-choice { margin-top: 7px; }
+.imap-choice small { display: block; margin-top: 2px; color: var(--md-text-soft); font-size: 12px; font-weight: 400; }
+.imap-field-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(120px, .6fr); gap: 12px; }
+.imap-field-grid.connection-fields { grid-template-columns: minmax(0, 1.6fr) minmax(70px, .45fr) minmax(92px, .65fr); }
+.imap-field-note { color: var(--md-text-soft); font-size: 13px; line-height: 1.55; }
+.imap-field-note a { color: var(--md-blue-dark); }
+.imap-folder-header {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; margin: 10px 0 5px; color: var(--md-text-soft); font-size: 13px;
+}
+.imap-folder-list { max-height: 220px; overflow-y: auto; border: 1px solid var(--md-border); border-radius: 8px; }
+.imap-folder-list:empty { display: none; }
+.imap-fields .imap-folder-list label {
+  display: flex; align-items: center; gap: 8px; padding: 7px 9px; cursor: pointer; font-weight: 400;
+}
+.imap-folder-list label + label { border-top: 1px solid var(--md-border); }
+.imap-folder-list svg { flex-shrink: 0; color: var(--md-text-soft); }
+.imap-folder-list span { overflow-wrap: anywhere; }
+.imap-fields .imap-skipped { margin-bottom: 0; }
+.imap-fields .imap-skipped label { margin-top: 10px; }
+.imap-form-actions { justify-content: flex-end; padding-top: 14px; border-top: 1px solid var(--md-border); }
+.imap-import { padding: 0; }
+.imap-import-toggle {
+  display: flex; align-items: center; gap: 11px; width: 100%; padding: 15px 17px;
+  color: var(--md-text); border: 0; border-radius: inherit; background: transparent; text-align: left; cursor: pointer;
+}
+.imap-import-toggle:hover { background: var(--md-hover); }
+.imap-import-toggle svg { flex-shrink: 0; color: var(--md-blue-dark); }
+.imap-import-toggle strong, .imap-import-toggle small { display: block; }
+.imap-import-toggle small { color: var(--md-text-soft); margin-top: 4px; font-size: 13px; }
+.imap-import-caret { margin-left: auto; color: var(--md-text-soft); font-size: 19px; }
+.imap-import-body { padding: 16px 17px; border-top: 1px solid var(--md-border); }
+.imap-import-body form { display: grid; gap: 12px; }
+.imap-import-body .btn { width: fit-content; }
+.imap-import-body p:empty { display: none; }
+
+@media (max-width: 600px) {
+  .imap-backup-page { gap: 14px; padding-top: 5px; }
+  .imap-card:not(.imap-import) { padding: 14px; }
+  .imap-empty { grid-template-columns: auto minmax(0, 1fr); }
+  .imap-empty .btn { grid-column: 1 / -1; justify-content: center; }
+  .imap-facts { grid-template-columns: 1fr 1fr; }
+  .imap-facts div:first-child { grid-column: 1 / -1; }
+  .imap-export { margin-left: 0; }
+  .imap-source-heading { grid-template-columns: auto minmax(0, 1fr); }
+  .imap-source-heading .imap-status { grid-column: 2; justify-self: start; }
+}
+@media (max-width: 420px) {
+  .imap-field-grid { grid-template-columns: 1fr; }
+  .imap-field-grid.connection-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .imap-field-grid.connection-fields label:first-child { grid-column: 1 / -1; }
+}

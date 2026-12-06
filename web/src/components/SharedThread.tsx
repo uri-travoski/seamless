@@ -1,4 +1,4 @@
-/** Shared-inbox panel under a thread (T4 F-32): assignee, status, presence, internal comments. */
+/** Shared-inbox panel above a thread (T4 F-32): assignee, status, presence, internal comments. */
 import { useEffect, useState } from 'react';
 import type { ApiAssignment, ApiEmail, ApiThreadComment } from '@seamless/shared';
 import { useSession } from '../state/session.ts';
@@ -22,6 +22,7 @@ export function AssigneeChip({ email }: { email: ApiEmail }) {
 }
 
 export default function SharedThread({ email }: { email: ApiEmail }) {
+  const viewing = useSession((s) => s.mode === 'viewing');
   const me = useSession((s) => s.user);
   const overview = useMail((s) => s.overview);
   const ownedShared = useShared((s) => s.ownedShared);
@@ -31,20 +32,25 @@ export default function SharedThread({ email }: { email: ApiEmail }) {
   const [people, setPeople] = useState<{ id: number; name: string; email: string; role: string }[]>([]);
   const [comments, setComments] = useState<ApiThreadComment[]>([]);
   const [text, setText] = useState('');
+  const [commentError, setCommentError] = useState('');
+  const [sending, setSending] = useState(false);
   const [, tick] = useState(0);
   const role = email.accountId && overview?.shared?.find((s) => s.id === email.accountId)?.role;
   const canWork = !role || role !== 'viewer';
   const shared = !!overview?.shared?.some((s) => s.id === email.accountId) || ownedShared.includes(email.accountId);
 
-  const load = () => {
-    fetchAssignment(email.accountId, email.threadId).then(setAsg).catch(() => {});
-    fetchComments(email.accountId, email.threadId).then(setComments).catch(() => {});
-  };
   useEffect(() => {
     if (!shared) return;
-    load();
-    fetchPeople(email.accountId).then(setPeople).catch(() => {});
-  }, [email.accountId, email.threadId, shared, overview]);
+    let active = true;
+    if (!viewing) {
+      void fetchAssignment(email.accountId, email.threadId).then((value) => { if (active) setAsg(value); }).catch(() => {});
+      void fetchPeople(email.accountId).then((value) => { if (active) setPeople(value); }).catch(() => {});
+    }
+    void fetchComments(email.accountId, email.threadId).then((value) => {
+      if (active) { setComments(value); setCommentError(''); }
+    }).catch(() => { if (active) setCommentError('Could not load team notes.'); });
+    return () => { active = false; };
+  }, [email.accountId, email.threadId, shared, overview, viewing]);
 
   // presence: "viewing" now and every 30 s; "left" on unmount
   const replying = windows.some((w) => w.replyToEmailId && w.replyToEmailId.startsWith('m') && (useMail.getState().emails[w.replyToEmailId]?.threadId === email.threadId));
@@ -73,9 +79,14 @@ export default function SharedThread({ email }: { email: ApiEmail }) {
     } catch (e: any) { toast(e?.message ?? 'Could not save', 'error'); }
   };
   const send = async () => {
-    if (!text.trim()) return;
-    try { await postComment(email.accountId, email.threadId, text); setText(''); setComments(await fetchComments(email.accountId, email.threadId)); }
-    catch (e: any) { toast(e?.message ?? 'Could not comment', 'error'); }
+    if (sending || !text.trim()) return;
+    setSending(true);
+    try {
+      const comment = await postComment(email.accountId, email.threadId, text);
+      setComments((current) => [...current.filter((entry) => entry.id !== comment.id), comment]);
+      setText('');
+    } catch (e) { toast(e instanceof Error ? e.message : 'Could not comment', 'error'); }
+    finally { setSending(false); }
   };
   const status = asg?.status ?? 'open';
 
@@ -83,7 +94,7 @@ export default function SharedThread({ email }: { email: ApiEmail }) {
     <div className="shared-thread">
       {replier && <div className="presence-line">✎ {replier.userName} is replying…</div>}
       {!replier && viewers.length > 0 && <div className="presence-line dim">{viewers.map((v) => v.userName).join(', ')} {viewers.length > 1 ? 'are' : 'is'} viewing</div>}
-      <div className="assign-bar">
+      {!viewing && <div className="assign-bar">
         <label>Assigned to{' '}
           <select value={asg?.assigneeId ?? ''} disabled={!canWork} aria-label="Assign to…"
             onChange={(e) => void save({ assigneeId: e.target.value ? Number(e.target.value) : null })}>
@@ -96,23 +107,25 @@ export default function SharedThread({ email }: { email: ApiEmail }) {
             <button key={s} className={`chip-choice ${status === s ? 'on' : ''}`} disabled={!canWork} onClick={() => void save({ status: s })}>{s[0].toUpperCase() + s.slice(1)}</button>
           ))}
         </span>
-      </div>
-      <div className="comments-panel" aria-label="Team internal comments">
-        <div className="comments-head">Team internal comments <span className="dim">never sent to anyone outside</span></div>
-        {comments.map((c) => (
+      </div>}
+      <details className="comments-panel">
+        <summary className="comments-head">Team notes {comments.length > 0 && <span className="dim">({comments.length})</span>}</summary>
+        <p className="comments-hint">Visible to teammates with access to this mailbox.</p>
+        {commentError && <p role="alert">{commentError}</p>}
+        {comments.length > 0 && <div className="comments-list" tabIndex={0} role="region" aria-label="Team notes history">{comments.map((c) => (
           <div key={c.id} className="comment">
             <b>{c.userName}</b> <span className="dim">{new Date(c.createdAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</span>
             <div className="comment-body">{c.body}</div>
           </div>
-        ))}
+        ))}</div>}
         {canWork && (
           <div className="comment-form">
-            <textarea value={text} maxLength={5000} placeholder="Add a team internal comment… use @name to mention someone" onChange={(e) => setText(e.target.value)}
+            <textarea value={text} aria-label="Add a team note" disabled={sending} maxLength={5000} placeholder="Add a team internal comment… use @name to mention someone" onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void send(); }} />
-            <button className="btn" disabled={!text.trim()} onClick={() => void send()}>Comment</button>
+            <button className="btn" disabled={sending || !text.trim()} onClick={() => void send()}>{sending ? 'Posting…' : 'Post note'}</button>
           </div>
         )}
-      </div>
+      </details>
     </div>
   );
 }

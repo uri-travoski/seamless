@@ -42,7 +42,7 @@ export function attachmentMeta(parsed: ParsedMail): ApiAttachmentMeta[] {
     contentType: att.contentType,
     size: att.size,
     cid: att.cid ?? null,
-    inline: att.contentDisposition === 'inline' && !!att.cid,
+    inline: att.contentDisposition !== 'attachment' && (!!att.related || (att.contentDisposition === 'inline' && !!att.cid)),
   }));
 }
 
@@ -120,6 +120,7 @@ export async function ingestMessage(args: IngestArgs): Promise<IngestResult | nu
   };
   const deliveredTo = args.deliveredTo ?? headerText('delivered-to') ?? headerText('x-original-to');
   const atts = attachmentMeta(parsed);
+  const hasAttachment = atts.some((part) => !part.inline);
   const bodyText = parsed.text ?? textSnippet(parsed);
   const date = (parsed.date ?? args.internalDate ?? new Date()).getTime();
   const trackingToken = extractTrackingToken(args.raw.toString('utf8'));
@@ -152,7 +153,7 @@ export async function ingestMessage(args: IngestArgs): Promise<IngestResult | nu
     args.flags.has('\\Flagged'),
     args.flags.has('\\Answered'),
     args.flags.has('\\Draft') || mailbox.role === 'drafts',
-    atts.some((a) => !a.inline),
+    hasAttachment,
     JSON.stringify(atts), s3Key, trackingToken, JSON.stringify(keyHeaders), Date.now(), date,
   ].map(sanitizeParam);
   const insertFts = 'INSERT INTO message_fts(message_id, subject, body, addrs) VALUES (?,?,?,?)';
@@ -202,7 +203,7 @@ export async function ingestMessage(args: IngestArgs): Promise<IngestResult | nu
       cc: cc.map((a) => `${a.name} <${a.email}>`).join(', '),
       subject: parsed.subject ?? '',
       body: bodyText,
-      hasAttachment: atts.some((a) => !a.inline),
+      hasAttachment,
       accountEmail: account.email,
     };
     filterActions = evaluateFilters(fmsg, await loadFilters(userId));
@@ -220,7 +221,7 @@ export async function ingestMessage(args: IngestArgs): Promise<IngestResult | nu
     }).catch((err) => console.error('[team] round robin failed:', err?.message ?? err));
   }
   if (isInboxLive) await import('../leads/leads.ts').then((m) => m.captureLead(userId, rowId, parsed)).catch((err) => console.error('[leads] capture failed:', err?.message ?? err));   // lazy import: leads → store → sync → ingest would be a cycle; never blocks ingest
-  if (atts.some((a) => !a.inline)) await queueAttachmentIndex(userId, rowId).catch((err) => console.error('[attachments] queue failed:', err?.message ?? err));   // text extraction runs as a job; never blocks ingest
+  if (hasAttachment) await queueAttachmentIndex(userId, rowId).catch((err) => console.error('[attachments] queue failed:', err?.message ?? err));   // text extraction runs as a job; never blocks ingest
   await ingestInvites(userId, args.accountId, rowId, parsed);
   await assessAndStore(userId, rowId, parsed, mailbox.role).catch((err) => console.error('[risk] assess failed:', err?.message ?? err));  // never breaks ingest
   if (isInboxLive) await recordBounce(userId, parsed).catch((err) => console.error('[dsn] bounce handling failed:', err?.message ?? err));

@@ -1375,7 +1375,10 @@ mark[data-ai-pending], mark[data-unknown-var] { outline: 1px dashed var(--md-bor
 .assign-bar select { margin-left: 4px; padding: 3px 6px; border: 1px solid var(--md-border-strong); border-radius: 6px; background: var(--md-surface); color: var(--md-text); }
 .status-group { display: inline-flex; gap: 4px; }
 .comments-panel { border: 1px dashed var(--md-border-strong); background: var(--md-blue-light); border-radius: 8px; padding: 10px 12px; }
-.comments-head { font-weight: 600; font-size: 13px; margin-bottom: 6px; }
+.comments-head { font-weight: 600; font-size: 13px; cursor: pointer; }
+.comments-hint { margin: 8px 0; color: var(--md-text-soft); font-size: 12px; }
+.comments-list { max-height: min(240px, 35dvh); overflow-y: auto; overscroll-behavior: contain; }
+.comment-body { overflow-wrap: anywhere; }
 .comments-head .dim { font-weight: 400; margin-left: 6px; color: var(--md-text-faint); font-size: 12px; }
 .comment { padding: 6px 0; border-top: 1px solid var(--md-border); font-size: 13px; }
 .comment-body { white-space: pre-wrap; margin-top: 2px; }

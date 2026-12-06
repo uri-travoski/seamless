@@ -19,6 +19,8 @@ it has no MX record of its own. That means:
 DNS (MX, SPF, DKIM, DMARC) always belongs to whoever receives or sends the mail. Seamless never changes your DNS; its
 **Check DNS** button only reads it ([Accounts & providers](05-accounts-providers.md)).
 
+To keep mail in Seamless and clear the original mailbox, compare [Safe delete, POP3, and catch-all delivery](05-accounts-providers.md#keep-mail-in-seamless-and-remove-it-from-the-provider).
+
 ## Recipe 1 — Gmail or Microsoft account
 
 1. **Settings → Accounts → Add mailbox.** The wizard has seven steps: Address, Provider, Incoming, Outgoing, Test,

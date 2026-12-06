@@ -62,6 +62,9 @@ export function sanitizeEmailHtml(html: string, opts: {
       a: ['href', 'name', 'target', 'rel', 'style', 'class'],
       img: ['src', 'alt', 'width', 'height', 'style', 'class', 'data-md-src'],
       font: ['face', 'size', 'color'],
+      // Newsletter layout tables use spanning cells to keep independent sections aligned.
+      td: ['colspan', 'rowspan'],
+      th: ['colspan', 'rowspan'],
     },
     allowedSchemes: ['http', 'https', 'mailto', 'cid', 'data'],
     transformTags: {

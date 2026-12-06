@@ -66,6 +66,16 @@ describe('html sanitization', () => {
     expect(out.hasBlockedRemote).toBe(true);
   });
 
+  it('preserves newsletter table spans while keeping remote images blocked', () => {
+    const html = '<table><tr><th colspan="2">Offers</th></tr><tr><td rowspan="2"><img src="https://example.test/offer.png"></td><td>Offer</td></tr><tr><td>Details</td></tr></table>';
+    const result = sanitizeEmailHtml(html, { rowId: 1, cids: new Map(), allowRemote: false, trackingToken: null });
+    expect(result.html).toContain('<th colspan="2">');
+    expect(result.html).toContain('<td rowspan="2">');
+    expect(result.html).toContain('data-md-src="https://example.test/offer.png"');
+    expect(result.html).not.toMatch(/\ssrc="https:/);
+    expect(result.hasBlockedRemote).toBe(true);
+  });
+
   it('allows remote images when requested and rewrites cid refs', () => {
     const html = `<img src="https://remote.test/a.png"><img src="cid:part1@x">`;
     const out = sanitizeEmailHtml(html, {

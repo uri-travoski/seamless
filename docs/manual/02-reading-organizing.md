@@ -11,11 +11,16 @@ Each row shows, left to right:
 - **Account color dot** — a colored dot at the very start of the row showing which connected account the mail belongs to (see below).
 - **Checkbox** — select for bulk actions.
 - **Star** — click to flag; starred mail also appears under **Starred**.
+- **Unread dot** — you have not marked the message as read.
 - **Sender**, then **subject** and a preview of the body.
 - **Label chips** — the colored labels applied to the mail.
 - **Badges** on the right:
   - **Eye + number** — open tracking. On your **sent** mail it means the recipient opened it. On an **inbox** row, a reply-arrow + eye means *your reply in that thread was opened*.
-  - **Paperclip** — the message has attachments.
+  - **Paperclip** — the message has attached files. Inline photos, signature images and externally loaded images are part of the email body.
+  - **Small filled VIP star** — the sender is marked as a VIP.
+  - **Initials or status chip** — the assignee or current status of a shared thread.
+  - **Bounced** — delivery of a sent message failed.
+  - **Exclamation mark** — Seamless flagged a possible phishing or lookalike risk.
   - **Countdown** (orange `Nd`) — the retention sweep will move this to Trash in N days. Open it and keep it to cancel.
   - **Note icon** — a private note is attached.
 - **Date**.
@@ -74,7 +79,7 @@ Snooze hides a conversation from your Inbox and brings it back, unread and at th
 
 ## Private notes
 
-Open a message and add a **private note** — a personal reminder attached to that email. It is only visible to you and is never sent. This is different from **Teach the AI**, which changes how future mail is handled.
+Open a message and select the **Personal note** icon beside the date. The note opens above the email body. Add a **private note** — a personal reminder attached to that email. It is only visible to you and is never sent. This is different from **Teach the AI**, which changes how future mail is handled.
 
 ## Moving & cleaning up
 

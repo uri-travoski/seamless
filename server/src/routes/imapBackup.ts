@@ -107,7 +107,11 @@ export function register(app: FastifyInstance): void {
     const body = (req.body ?? {}) as SourceInput & { id?: number };
     const account = body.id ? await lookup(uid(req), body.id) : connection(body);
     if (!account) return reply.code(404).send({ error: 'IMAP backup source not found.' });
-    const client = await openBackupClient(account);
+    const password = body.id && body.password;
+    const testAccount = password
+      ? { ...account, imap_pass_enc: encrypt(account.imap_host.toLowerCase() === 'imap.gmail.com' ? password.replace(/\s/g, '') : password) }
+      : account;
+    const client = await openBackupClient(testAccount);
     try {
       await client.connect();
       return { folders: selectableFolders(await client.list()).map(({ path }) => path) };

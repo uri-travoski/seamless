@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import MailComposer from 'nodemailer/lib/mail-composer/index.js';
 import sharp from 'sharp';
-import { ingest, makeAccount, makeMailbox, makeUser, resetDb } from './helpers.ts';
+import { ingest, TEST_USER, makeAccount, makeMailbox, makeUser, resetDb } from './helpers.ts';
 import { login, makeApp } from './app.ts';
 import { pdfWith } from './fixtures/pdf.ts';
 
@@ -69,4 +69,50 @@ it('previews attached images, PDFs and embedded images larger than 450px', async
   } finally {
     await app.close();
   }
+});
+
+
+it('flags attached files and excludes signature and remote images, including after backfill', async () => {
+  await resetDb();
+  const { run, BACKFILL_ATTACHMENT_FLAGS_SQL } = await import('../src/db.ts');
+  const { getEmails, queryEmails } = await import('../src/mail/store.ts');
+  const account = await makeAccount('inline@example.test');
+  const inbox = await makeMailbox(account, 'INBOX', 'inbox');
+
+  const makeMessage = (options: Pick<ConstructorParameters<typeof MailComposer>[0], 'subject' | 'html' | 'attachments'>) =>
+    new MailComposer({ from: 'sender@example.test', to: 'inline@example.test', ...options }).compile().build();
+  const picture = await sharp({ create: { width: 6, height: 6, channels: 3, background: '#2788be' } }).png().toBuffer();
+  const inline = await ingest(account, inbox, await makeMessage({
+    subject: 'Embedded image file',
+    html: '<img src="cid:embedded">',
+    attachments: [{ filename: 'embedded.png', content: picture, contentType: 'image/png', cid: 'embedded' }],
+  }));
+  const attached = await ingest(account, inbox, await makeMessage({
+    subject: 'Attached image file with embedded signature',
+    html: '<img src="cid:logo">',
+    attachments: [
+      { filename: 'logo.png', content: picture, contentType: 'image/png', cid: 'logo' },
+      { filename: 'photo.png', content: picture, contentType: 'image/png' },
+    ],
+  }));
+  const attachedId = `m${attached!.rowId}`;
+  const remote = await ingest(account, inbox, await makeMessage({ subject: 'Remote image', html: '<img src="https://example.test/remote.png">' }));
+  const inlineId = `m${inline!.rowId}`;
+  const remoteId = `m${remote!.rowId}`;
+
+  const check = async () => {
+    const list = await getEmails(TEST_USER, [attachedId, inlineId, remoteId]);
+    expect(list.find((message) => message.id === inlineId)?.hasAttachment).toBe(false);
+    expect(list.find((message) => message.id === remoteId)?.hasAttachment).toBe(false);
+    expect(list.find((message) => message.id === attachedId)?.hasAttachment).toBe(true);
+    for (const filter of [{ hasAttachment: true }, { text: 'has:attachment' }]) {
+      const matches = await queryEmails(TEST_USER, { filter, position: 0, limit: 10 });
+      expect(matches.ids).toEqual([attachedId]);
+    }
+  };
+  await check();
+  await run('UPDATE messages SET has_attachments = true WHERE id = ?', [inline!.rowId]);
+  await run('UPDATE messages SET has_attachments = false WHERE id = ?', [attached!.rowId]);
+  await run(BACKFILL_ATTACHMENT_FLAGS_SQL);
+  await check();
 });

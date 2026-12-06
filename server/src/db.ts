@@ -34,6 +34,25 @@ export async function insertId(sql: string, params: unknown[] = []): Promise<num
   return res.rows[0] ? Number(res.rows[0].id) : 0;
 }
 
+/** Reclassify saved MIME metadata, including rows restored from older backups. */
+export const BACKFILL_ATTACHMENT_FLAGS_SQL = `
+WITH attachment_flags AS (
+  SELECT id, EXISTS (
+    SELECT 1
+    FROM jsonb_array_elements(CASE
+      WHEN attachments_json IS JSON ARRAY THEN attachments_json::jsonb
+      ELSE '[]'::jsonb
+    END) AS part
+    WHERE part->>'inline' IS DISTINCT FROM 'true'
+  ) AS has_files
+  FROM messages
+  WHERE attachments_json IS JSON ARRAY
+)
+UPDATE messages m SET has_attachments = flags.has_files
+FROM attachment_flags flags
+WHERE m.id = flags.id AND m.has_attachments IS DISTINCT FROM flags.has_files
+`;
+
 export const MIGRATIONS: { id: number; sql: string }[] = [
   {
     id: 1,
@@ -1866,6 +1885,25 @@ CREATE TABLE imap_backup_memberships (
 CREATE INDEX imap_backup_by_message ON imap_backup_memberships (message_id);
 ALTER TABLE messages ADD COLUMN imap_backup_labels TEXT[] NOT NULL DEFAULT '{}';
 ALTER TABLE messages ADD COLUMN imap_backup_missing BOOLEAN NOT NULL DEFAULT FALSE;
+`,
+  },
+  {
+    id: 59,
+    sql: `
+UPDATE messages SET has_attachments = true
+WHERE NOT has_attachments AND CASE
+  WHEN attachments_json IS JSON ARRAY THEN jsonb_array_length(attachments_json::jsonb) > 0
+  ELSE false
+END;
+INSERT INTO settings(key, value) VALUES('state', '1')
+  ON CONFLICT(key) DO UPDATE SET value = (settings.value::bigint + 1)::text;
+`,
+  },
+  {
+    id: 60,
+    sql: `${BACKFILL_ATTACHMENT_FLAGS_SQL};
+INSERT INTO settings(key, value) VALUES('state', '1')
+  ON CONFLICT(key) DO UPDATE SET value = (settings.value::bigint + 1)::text;
 `,
   },
 ];

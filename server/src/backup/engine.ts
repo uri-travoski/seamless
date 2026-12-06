@@ -1,7 +1,7 @@
 import { markBusy } from '../maintenance/busy.ts';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import type pg from 'pg';
-import { pool, q, one, migrate } from '../db.ts';
+import { pool, q, one, migrate, BACKFILL_ATTACHMENT_FLAGS_SQL } from '../db.ts';
 import { config } from '../config.ts';
 import { encryptBuffer, decryptBuffer, sha256 } from '../crypto.ts';
 import { backupStore, backupStoreConfig, mailStoreLocation, type BlobStore, type S3Config } from '../s3.ts';
@@ -369,6 +369,7 @@ export async function replayDump(db: pg.Pool, lines: string[], opts: { transform
     }
     await flush();
     if (legacyGmailFolderRoles) await client.query('SELECT backfill_gmail_takeout_roles()');
+    if (applied.messages) await client.query(BACKFILL_ATTACHMENT_FLAGS_SQL);
 
     // TRUNCATE ... RESTART IDENTITY rewound every sequence to 1, and the rows went back
     // in with explicit ids — without this the next insert collides on the PK. Only tables

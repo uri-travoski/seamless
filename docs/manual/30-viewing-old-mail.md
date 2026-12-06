@@ -6,7 +6,7 @@ Viewer stores mail in its own database and object storage. It keeps backed-up me
 
 ## Choose how to bring in mail
 
-- **Read-only IMAP backup** → **Settings → IMAP backup → Add IMAP backup**. Viewer copies selected folders on a schedule.
+- **Read-only IMAP backup** → **Settings → IMAP backup → Connect mailbox**. Viewer copies selected folders on a schedule.
 
 - **Gmail Takeout ZIP or Gmail MBOX** → **Settings → IMAP backup → Import Gmail Takeout**. This creates a local Gmail archive mailbox.
 - **Seamless archive in an S3-compatible bucket, as a ZIP or in a server folder** → **Settings → Archives**. This adds selected archived mailboxes and can merge selected settings.
@@ -66,9 +66,9 @@ is re-filed.
 
 ## Back up a live mailbox over IMAP
 
-Open **Settings → IMAP backup → Add IMAP backup**. Enter your provider’s hostname, port, username and password, then choose **Test connection and list folders**. Select individual folders or leave **All folders, including folders created later** enabled. **Start backup** begins the first sync. Viewer checks the source every 30 minutes by default. **Sync now** starts a check immediately, and **Pause** keeps the archive while stopping future syncs.
+Open **Settings → IMAP backup → Connect mailbox**. Enter your provider’s hostname, port, username and password, then choose **Test connection**. Select individual folders or leave **All folders, including folders created later** enabled. **Start backup** begins the first sync. Viewer checks the source every 30 minutes by default. **Sync now** starts a check immediately, and **Pause** keeps the archive while stopping future syncs.
 
-For Gmail, choose **Use Gmail settings** and enter your full Gmail address and a Google app password. Your Google account or administrator must allow app passwords. Enable **Show in IMAP** for the Gmail folders and labels you want and remove any IMAP folder-size limit. Select **All Mail** for archived messages and include **Sent**, **Drafts**, **Spam**, and **Trash** for those folders. Viewer can copy the messages Gmail exposes at the time of the sync. Messages already permanently removed from Gmail require an earlier backup. Where app passwords are unavailable, use a Google Takeout export.
+For Gmail, choose **Gmail** as the provider and enter your full Gmail address and a Google app password. Your Google account or administrator must allow app passwords. Enable **Show in IMAP** for the Gmail folders and labels you want and remove any IMAP folder-size limit. Select **All Mail** for archived messages and include **Sent**, **Drafts**, **Spam**, and **Trash** for those folders. Viewer can copy the messages Gmail exposes at the time of the sync. Messages already permanently removed from Gmail require an earlier backup. Where app passwords are unavailable, use a Google Takeout export.
 
 Viewer reads the source folders without changing messages or flags at the provider. Gmail messages that appear in several folders share one archived original. In Viewer the standard folders appear in the sidebar and custom IMAP folders or Gmail labels appear under **Labels**. Messages that disappear from the source keep their last archived location and display **Archived copy** when opened. Check **Settings → IMAP backup** for the last successful sync, skipped folders and failures.
 
