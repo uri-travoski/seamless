@@ -104,6 +104,9 @@ describe('indexing + search', () => {
     expect((await ids(A, 'filename:quote*.pdf')).ids).toEqual([`m${a!.rowId}`]);
     expect((await ids(A, 'filename:*.png')).ids).toEqual([`m${b!.rowId}`]);               // works for files that have no extractable text
     expect((await ids(A, 'filename:quote*.docx')).total).toBe(0);
+    expect((await ids(A, 'filetype:pdf mailbox:a@demo.test viewer:yes')).ids).toEqual([`m${a!.rowId}`]);
+    expect((await ids(A, 'filetype:pdf filename:*.png')).total).toBe(0);
+    expect((await ids(A, 'filetype:pdf mailbox:b@demo.test')).total).toBe(0);
   });
 
   it('re-indexing is idempotent and cascades with the message', async () => {

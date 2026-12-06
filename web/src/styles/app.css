@@ -1861,3 +1861,7 @@ mark[data-ai-pending], mark[data-unknown-var] { outline: 1px dashed var(--md-bor
   .help-navigation nav.expanded { display: block; }
   .help-manual .help-content { padding: 26px 20px 42px; }
 }
+
+.viewer-search-results { flex: 0 1 auto; max-height: 34%; overflow: auto; border-bottom: 1px solid var(--md-border); }
+.viewer-search-results > summary { cursor: pointer; text-align: left; }
+.adv-search { max-height: calc(100dvh - 5rem); overflow-y: auto; }

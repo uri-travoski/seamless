@@ -1,3 +1,4 @@
+import { viewerSearchQuery } from '../ViewerSearchResults.tsx';
 /** Gmail-style "show search options" panel: builds a search, or turns the same boxes into a filter. */
 import { useEffect, useState } from 'react';
 import type { FilterAction, FilterCondition } from '@seamless/shared';
@@ -9,8 +10,8 @@ import { useMail } from '../../state/mail.ts';
 const WITHIN = [['', 'Any time'], ['1d', '1 day'], ['3d', '3 days'], ['1w', '1 week'], ['2w', '2 weeks'], ['1m', '1 month'], ['2m', '2 months'], ['6m', '6 months'], ['1y', '1 year']] as const;
 const quote = (v: string) => (/\s/.test(v) ? `"${v.replace(/"/g, '')}"` : v);
 
-interface Form { from: string; to: string; subject: string; words: string; sizeOp: '>' | '<'; sizeNum: string; sizeUnit: 'kb' | 'mb'; within: string; hasAttachment: boolean; unread: boolean }
-const EMPTY: Form = { from: '', to: '', subject: '', words: '', sizeOp: '>', sizeNum: '', sizeUnit: 'mb', within: '', hasAttachment: false, unread: false };
+interface Form { mailbox: string; label: string; after: string; before: string; filetype: string; filename: string; viewer: boolean; from: string; to: string; subject: string; words: string; sizeOp: '>' | '<'; sizeNum: string; sizeUnit: 'kb' | 'mb'; within: string; hasAttachment: boolean; unread: boolean }
+const EMPTY: Form = { mailbox: '', label: '', after: '', before: '', filetype: '', filename: '', viewer: false, from: '', to: '', subject: '', words: '', sizeOp: '>', sizeNum: '', sizeUnit: 'mb', within: '', hasAttachment: false, unread: false };
 
 export function buildQuery(f: Form, forFilter = false): string {
   const p: string[] = [];
@@ -20,9 +21,16 @@ export function buildQuery(f: Form, forFilter = false): string {
   if (f.words.trim()) p.push(f.words.trim());
   if (f.hasAttachment) p.push('has:attachment');
   if (forFilter) return p.join(' ');            // size, date and unread can't be filter conditions
+  if (f.mailbox) p.push(`mailbox:${quote(f.mailbox)}`);
+  if (f.label) p.push(`label:${quote(f.label)}`);
+  if (f.after) p.push(`after:${f.after}`);
+  if (f.before) p.push(`before:${f.before}`);
+  if (f.filetype) p.push(`filetype:${f.filetype}`);
+  if (f.filename.trim()) p.push(`filename:${quote(f.filename.trim())}`);
   if (f.unread) p.push('is:unread');
   if (Number(f.sizeNum) > 0) p.push(`size${f.sizeOp}${Number(f.sizeNum)}${f.sizeUnit}`);
   if (f.within) p.push(`newer_than:${f.within}`);
+  if (p.length && f.viewer) p.push('viewer:yes');
   return p.join(' ');
 }
 
@@ -40,7 +48,17 @@ export function buildConditions(f: Form): FilterCondition[] {
 export default function AdvancedSearch({ initial, onSearch, onClose }: { initial?: string; onSearch: (q: string) => void; onClose: () => void }) {
   const viewing = useSession((s) => s.mode === 'viewing');
   const labels = useMail((s) => s.labels);
-  const [f, setF] = useState<Form>({ ...EMPTY, words: initial ?? '' });
+  const overview = useMail((s) => s.overview);
+  const [paired, setPaired] = useState(false);
+  useEffect(() => {
+    if (viewing) return;
+    void api.get<{ available: boolean; connected: boolean }>('/api/viewer-search')
+      .then((r) => setPaired(r.available && r.connected)).catch(() => {});
+  }, [viewing]);
+  const [f, setF] = useState<Form>(() => {
+    const initialQuery = viewerSearchQuery(initial ?? '');
+    return { ...EMPTY, words: initialQuery.text, viewer: initialQuery.requested };
+  });
   const [step, setStep] = useState<'search' | 'filter'>('search');
   const [skipInbox, setSkipInbox] = useState(false);
   const [markRead, setMarkRead] = useState(false);
@@ -53,7 +71,7 @@ export default function AdvancedSearch({ initial, onSearch, onClose }: { initial
   const set = (patch: Partial<Form>) => setF((x) => ({ ...x, ...patch }));
   const conditions = buildConditions(f);
   const query = buildQuery(f);
-  const droppedForFilter = (Number(f.sizeNum) > 0 || !!f.within || f.unread);
+  const droppedForFilter = Number(f.sizeNum) > 0 || f.within || f.unread || f.after || f.before || f.mailbox || f.label || f.filetype || f.filename || f.viewer;
 
   const actions: FilterAction[] = [];
   if (skipInbox) actions.push({ type: 'move', value: 'archive' });
@@ -97,6 +115,22 @@ export default function AdvancedSearch({ initial, onSearch, onClose }: { initial
           {row('To', txt('to'))}
           {row('Subject', txt('subject'))}
           {row('Has the words', txt('words'))}
+          {row('Mailbox', <select className="text-input" value={f.mailbox} onChange={(e) => set({ mailbox: e.target.value })}>
+            <option value="">Current scope</option>
+            {[...new Set([...(overview?.mailboxes ?? []), ...(overview?.shared ?? [])].map((mailbox) => mailbox.email))]
+              .map((email) => <option key={email}>{email}</option>)}
+          </select>)}
+          {row('Label', <select className="text-input" value={f.label} onChange={(e) => set({ label: e.target.value })}>
+            <option value="">Any label</option>{labels.map((label) => <option key={label.id}>{label.name}</option>)}
+          </select>)}
+          {row('From date', <input className="text-input" type="date" value={f.after} onChange={(e) => set({ after: e.target.value })} />)}
+          {row('Before date', <input className="text-input" type="date" value={f.before} onChange={(e) => set({ before: e.target.value })} />)}
+          {row('Attachment type', <select className="text-input" value={f.filetype} onChange={(e) => set({ filetype: e.target.value })}>
+            <option value="">Any type</option>
+            {Object.entries({ pdf: 'PDF', image: 'Image', document: 'Document', spreadsheet: 'Spreadsheet', presentation: 'Presentation', archive: 'Compressed archive' })
+              .map(([value, title]) => <option key={value} value={value}>{title}</option>)}
+          </select>)}
+          {row('Attachment filename', <input className="text-input" value={f.filename} onChange={(e) => set({ filename: e.target.value })} placeholder="invoice*.pdf" />)}
           {row('Size', (
             <span className="adv-inline">
               <select className="text-input" value={f.sizeOp} onChange={(e) => set({ sizeOp: e.target.value as any })}><option value=">">greater than</option><option value="<">less than</option></select>
@@ -109,6 +143,7 @@ export default function AdvancedSearch({ initial, onSearch, onClose }: { initial
             <label><input type="checkbox" checked={f.hasAttachment} onChange={(e) => set({ hasAttachment: e.target.checked })} /> Has attachment</label>
             <label><input type="checkbox" checked={f.unread} onChange={(e) => set({ unread: e.target.checked })} /> Unread only</label>
           </div>
+          {paired && <label className="checkbox-line"><input type="checkbox" checked={f.viewer} onChange={(e) => set({ viewer: e.target.checked })} /> Also search Seamless Viewer</label>}
           <div className="adv-foot">
             <button className="linklike" onClick={() => setF({ ...EMPTY })}>Reset</button>
             <span style={{ flex: 1 }} />
@@ -120,7 +155,7 @@ export default function AdvancedSearch({ initial, onSearch, onClose }: { initial
         <>
           <p className="adv-note">When a message <strong>arrives</strong> that matches
             {' '}{conditions.map((c) => `${c.field === 'has_attachment' ? 'has an attachment' : `${c.field} contains “${c.value}”`}`).join(' and ')}, then:</p>
-          {droppedForFilter && <p className="adv-warn">Size, date and “unread only” can’t be used in a filter, so they are left out.</p>}
+          {droppedForFilter && <p className="adv-warn">Only the sender, recipient, subject, words and attachment checkbox apply to incoming-mail filters.</p>}
           <div className="adv-checks col">
             <label><input type="checkbox" checked={skipInbox} onChange={(e) => setSkipInbox(e.target.checked)} /> Skip the Inbox (Archive it)</label>
             <label><input type="checkbox" checked={markRead} onChange={(e) => setMarkRead(e.target.checked)} /> Mark it as read</label>

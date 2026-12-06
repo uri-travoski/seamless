@@ -258,3 +258,25 @@ describe('OpenAPI', () => {
     for (const [method, url] of [['GET', '/api/v1/messages'], ['POST', '/api/v1/send'], ['GET', '/api/v1/events'], ['POST', '/api/v1/subscriptions'], ['GET', '/api/v1/contacts']]) expect(listed.has(`${method} ${url}`)).toBe(true);
   });
 });
+
+it('gives a Viewer search token access only to matching metadata in the owner’s mailboxes', async () => {
+  const { setStoredMode } = await import('../src/mode.ts');
+  const id = await addMail('Archive quote');
+  const other = await makeAccount('b@demo.test', { userId: B });
+  const box = await makeMailbox(other, 'Inbox', 'inbox');
+  await ingest(other, box, rawEmail({ from: 'bob@shop.test', to: 'b@demo.test', subject: 'Archive quote hidden' }));
+  await setStoredMode('viewing');
+  try {
+    const created = (await cookieApi(cka, 'POST', '/api/viewer-search/token')).json();
+    const results = await v1(created.token, 'GET', '/archive-search?query=subject:archive');
+    expect(results.statusCode).toBe(200);
+    expect(results.json()).toMatchObject({ total: 1, items: [{ id: `m${id}`, subject: 'Archive quote' }] });
+    expect(results.json().items[0]).not.toHaveProperty('preview');
+    expect((await v1(created.token, 'GET', '/messages')).statusCode).toBe(403);
+    expect((await cookieApi(ckb, 'DELETE', `/api/viewer-search/token/${created.id}`)).statusCode).toBe(404);
+    expect((await cookieApi(cka, 'DELETE', `/api/viewer-search/token/${created.id}`)).statusCode).toBe(200);
+    expect((await v1(created.token, 'GET', '/archive-search?query=quote')).statusCode).toBe(401);
+  } finally {
+    await setStoredMode('live');
+  }
+});

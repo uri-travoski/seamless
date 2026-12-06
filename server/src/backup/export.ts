@@ -119,9 +119,10 @@ function reencryptor(from: Buffer, to: Buffer): RowTransform {
   return (table, names, row) => {
     const out = row.slice();
     names.forEach((n, i) => { if (n.endsWith('_enc')) out[i] = swap(row[i], `${table}.${n}`); });
-    if (table === 'settings') {
+    if (table === 'settings' || table === 'user_settings') {
       const k = names.indexOf('key'), v = names.indexOf('value');
-      if (k >= 0 && v >= 0 && row[k] === 'mail_s3') out[v] = swap(row[v], 'settings.mail_s3');
+      const key = table === 'settings' ? 'mail_s3' : 'viewer_search_token';
+      if (k >= 0 && v >= 0 && row[k] === key) out[v] = swap(row[v], `${table}.${key}`);
     }
     return out;
   };

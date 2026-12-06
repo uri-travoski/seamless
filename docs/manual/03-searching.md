@@ -114,3 +114,9 @@ Plain search words also look inside attachments, so searching `plumbing` finds t
 - Supported: PDF, Word (`.docx`), Excel (`.xlsx`), CSV, PowerPoint (`.pptx`), text, Markdown and HTML. Up to 200 KB of text is kept per attachment, and files over 20 MB are skipped. Password-protected or damaged files are skipped quietly.
 - **Scanned documents and attached photos** can be searched after you turn on **Scanned attachment search** for their mailbox in **Settings → Health**. Seamless reads English text locally, up to 10 pages per scanned PDF. Search the recognized text with `attachment:` and see the matching PDF page in the result. Enabling the setting queues existing mail for indexing. Disabling it removes the recognized text. You can search by name with `filename:` at any time.
 - **Existing mail**: an admin opens **Settings → Health → Attachment search** and presses **Index attachments of existing mail**. It works through 100 messages at a time, can be interrupted and carries on where it stopped, and shows its progress on that page.
+
+## Search a paired Viewer
+
+Search options includes mailbox, label, dates, filename and attachment type. The search covers all folders in the current scope, and the bookmark beside the search box saves it as a smart view. Use `filetype:pdf` or `filetype:image` to find attached files of that type.
+
+For a paired install, set `SEAMLESS_VIEWER_URL` in the live Seamless environment to the Viewer address reachable from the server. If browsers use a different address, set `SEAMLESS_VIEWER_PUBLIC_URL` for the result links. In Viewer, create a search token in **Settings → General** and enter it in the same section in live Seamless. Select **Also search Seamless Viewer** in Search options to send that query to Viewer. Viewer results open in a separate tab and are limited to the mailboxes accessible to the account that issued the token. Revoke the token in Viewer to stop its use.

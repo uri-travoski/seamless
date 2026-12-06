@@ -1,3 +1,4 @@
+import ViewerSearchSettings from './ViewerSearchSettings.tsx';
 import { useEffect, useState } from 'react';
 import { useSession } from '../../state/session.ts';
 import { api } from '../../api/client.ts';
@@ -61,6 +62,7 @@ export default function GeneralSettings() {
       </div>
 
       <ModeSection />
+      <ViewerSearchSettings />
 
       <h3>Privacy</h3>
       <label className="checkbox-line">

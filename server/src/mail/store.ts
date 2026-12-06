@@ -322,10 +322,31 @@ export async function queryEmails(userId: number, req: EmailQueryRequest): Promi
       }
     }
     if (p.attachment) { where.push("m.id IN (SELECT message_id FROM attachment_text WHERE tsv @@ to_tsquery('simple', ?))"); params.push(p.attachment); }
-    if (p.filename) {
-      const like = p.filename.replace(/[\\%_]/g, '\\$&').replace(/\*/g, '%').replace(/\?/g, '_');
-      where.push("EXISTS (SELECT 1 FROM jsonb_array_elements(m.attachments_json::jsonb) a WHERE a->>'filename' ILIKE ?)");
-      params.push(like);
+    if (p.filename || p.attachmentType) {
+      const conditions = ["a->>'inline' IS DISTINCT FROM 'true'"];
+      if (p.filename) {
+        conditions.push("a->>'filename' ILIKE ?");
+        params.push(p.filename.replace(/[\\%_]/g, '\\$&').replace(/\*/g, '%').replace(/\?/g, '_'));
+      }
+      if (p.attachmentType) {
+        const types = {
+          pdf: ['^application/pdf$', '[.]pdf$'],
+          image: ['^image/', '[.](png|jpe?g|gif|webp|tiff?|bmp|heic|avif)$'],
+          document: ['wordprocessingml|(^application/msword$)|(^text/plain$)', '[.](docx?|odt|rtf|txt)$'],
+          spreadsheet: ['spreadsheetml|(^application/vnd.ms-excel$)|(^text/csv$)', '[.](xlsx?|ods|csv|tsv)$'],
+          presentation: ['presentationml|(^application/vnd.ms-powerpoint$)', '[.](pptx?|odp)$'],
+          archive: ['^application/(zip|gzip|x-7z-compressed|x-rar-compressed|x-tar|vnd.rar)$', '[.](zip|7z|rar|tar|gz)$'],
+        };
+        conditions.push("(a->>'contentType' ~* ? OR a->>'filename' ~* ?)");
+        params.push(...types[p.attachmentType]);
+      }
+      where.push(`m.has_attachments AND EXISTS (SELECT 1 FROM jsonb_array_elements(
+        CASE WHEN m.attachments_json IS JSON ARRAY THEN m.attachments_json::jsonb ELSE '[]'::jsonb END
+      ) a WHERE ${conditions.join(' AND ')})`);
+    }
+    if (p.mailbox) {
+      where.push('EXISTS (SELECT 1 FROM accounts a WHERE a.id = m.account_id AND lower(a.email) = lower(?))');
+      params.push(p.mailbox);
     }
     if (p.from) { where.push('(m.from_addr ILIKE ? OR m.from_name ILIKE ?)'); params.push(`%${p.from}%`, `%${p.from}%`); }
     if (p.subject) { where.push('m.subject ILIKE ?'); params.push(`%${p.subject.replace(/[\\%_]/g, '\\$&')}%`); }

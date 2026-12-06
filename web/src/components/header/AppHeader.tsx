@@ -79,7 +79,7 @@ export default function AppHeader({ onMenu, connected }: { onMenu: () => void; c
           <>
             <div className="adv-scrim" onMouseDown={() => setAdvOpen(false)} />
             <AdvancedSearch initial={search.trim()} onClose={() => setAdvOpen(false)}
-              onSearch={(q) => { setSearch(q); setAdvOpen(false); runSearch(q); }} />
+              onSearch={(q) => { setSearch(q); setAdvOpen(false); navigate({ page: 'mail', scope: slug(), folder: 'search', q }); }} />
           </>
         )}
       </div>

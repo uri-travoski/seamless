@@ -12,6 +12,8 @@ export interface ParsedSearch {
   to: string | null;
   subject: string | null;     // T5.4: subject:"New quote request" (substring of the subject line)
   label: string | null;
+  mailbox: string | null;
+  attachmentType: 'pdf' | 'image' | 'document' | 'spreadsheet' | 'presentation' | 'archive' | null;
   category: string | null;    // mailbox category key or name (T1 F-07)
   inRole: string | null;
   unread: boolean | null;
@@ -76,7 +78,7 @@ const yesNo = (v: string): boolean | null => (/^(yes|true|y)$/i.test(v) ? true :
 
 export function parseSearch(query: string): ParsedSearch {
   const out: ParsedSearch = {
-    fts: null, from: null, to: null, subject: null, label: null, category: null, inRole: null,
+    fts: null, from: null, to: null, subject: null, label: null, mailbox: null, attachmentType: null, category: null, inRole: null,
     unread: null, starred: null, hasAttachment: null, attachment: null, filename: null, disposable: null, stopped: null, disposableAddr: null, business: null, assigned: null, status: null, risk: null,
     opened: null, replied: null, olderThanMs: null, newerThanMs: null, sizeMin: null, sizeMax: null, waiting: null, snoozed: null, vip: null, before: null, after: null,
   };
@@ -93,6 +95,11 @@ export function parseSearch(query: string): ParsedSearch {
         case 'to': out.to = val; continue;
         case 'subject': out.subject = val; continue;
         case 'label': out.label = val; continue;
+        case 'mailbox': out.mailbox = val; continue;
+        case 'viewer': continue;  // the web client requests paired Viewer results separately
+        case 'filetype':
+          if (val === 'pdf' || val === 'image' || val === 'document' || val === 'spreadsheet' || val === 'presentation' || val === 'archive') out.attachmentType = val;
+          continue;
         case 'category': out.category = val; continue;
         case 'business': out.business = val; continue;
         case 'in': {

@@ -8,9 +8,16 @@ export const openapi = {
   openapi: '3.1.0',
   info: { title: 'Seamless REST API', version: 'v1', description: 'Personal API tokens (Settings → Integrations → API tokens). Send `Authorization: Bearer sk_sl_…`. Cookie sessions are not accepted.' },
   servers: [{ url: '/api/v1' }],
-  components: { securitySchemes: { bearer: { type: 'http', scheme: 'bearer', description: 'API token. Scopes: mail:read, labels:write, mail:send, events:subscribe, contacts:read' } } },
+  components: { securitySchemes: { bearer: { type: 'http', scheme: 'bearer', description: 'API token. Scopes: archive:search, mail:read, labels:write, mail:send, events:subscribe, contacts:read' } } },
   paths: {
     '/openapi.json': { get: { summary: 'This document (public)', responses: { '200': { description: 'OpenAPI 3.1 JSON' } } } },
+    '/archive-search': { get: {
+      summary: 'Search Viewer message metadata', security: sec('archive:search'),
+      parameters: [
+        { name: 'query', in: 'query', schema: { type: 'string', maxLength: 2048 } },
+        { name: 'position', in: 'query', schema: { type: 'integer', minimum: 0, maximum: 100000 } },
+        { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 25 } },
+      ], responses: ok('{ items, total }') } },
     '/messages': { get: {
       summary: 'Search / list messages', security: sec('mail:read'),
       parameters: [

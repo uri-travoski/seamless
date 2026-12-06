@@ -1,3 +1,4 @@
+import { isViewing } from '../mode.ts';
 /** REST v1 (T5 F-37, bearer tokens only) and the token manager used by Settings → Integrations (cookie session). */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { q, one, bumpState } from '../db.ts';
@@ -49,6 +50,22 @@ export function register(app: FastifyInstance): void {
     app[method](`/api/v1${path}`, async (req, reply) => guard(reply, async () => { need(req, scope); return fn(req, reply); }));
 
   app.get('/api/v1/openapi.json', async () => openapi);
+
+  v1('get', '/archive-search', 'archive:search', async (req) => {
+    if (!isViewing()) throw new ApiError(409, 'Archive search is served by Viewer.');
+    const query = String(req.query.query ?? '').trim();
+    const position = Number(req.query.position ?? 0);
+    const limit = Number(req.query.limit ?? 15);
+    if (query.length > 2048 || !Number.isSafeInteger(position) || position < 0 || position > 100_000 ||
+        !Number.isSafeInteger(limit) || limit < 1 || limit > 25) throw new ApiError(400, 'Invalid search options.');
+    if (!query) return { items: [], total: 0 };
+    const result = await queryEmails(uid(req), { filter: { text: query }, position, limit });
+    const items = await getEmails(uid(req), result.ids);
+    return {
+      total: result.total,
+      items: items.map(({ id, subject, from, receivedAt, accountEmail }) => ({ id, subject, from, receivedAt, accountEmail })),
+    };
+  });
 
   v1('get', '/messages', 'mail:read', async (req) => {
     const qs = req.query as any;

@@ -4,7 +4,7 @@ import { q, one, run } from '../db.ts';
 import { sha256 } from '../crypto.ts';
 import { apiLimiter } from '../security/ratelimit.ts';
 
-export const SCOPES = ['mail:read', 'labels:write', 'mail:send', 'events:subscribe', 'contacts:read'] as const;
+export const SCOPES = ['archive:search', 'mail:read', 'labels:write', 'mail:send', 'events:subscribe', 'contacts:read'] as const;
 export type Scope = typeof SCOPES[number];
 
 export class ApiError extends Error { constructor(public status: number, msg: string) { super(msg); } }
