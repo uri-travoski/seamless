@@ -64,7 +64,7 @@ fun ConversationScreen(mail: MailViewModel, conv: ConversationViewModel, api: Ap
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbar, Modifier.navigationBarsPadding()) },
         contentWindowInsets = WindowInsets(0),
-        topBar = { ConvTopBar(conv) },
+        topBar = { ConvTopBar(conv, mail.viewingMode) },
         bottomBar = { ReplyBar(mail, conv) },
     ) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
@@ -94,17 +94,17 @@ private fun ErrorBlockSimple(message: String, retry: () -> Unit) {
 }
 
 @Composable
-private fun ConvTopBar(conv: ConversationViewModel) {
+private fun ConvTopBar(conv: ConversationViewModel, viewing: Boolean) {
     Surface(color = MaterialTheme.colorScheme.background) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton({ conv.leave() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             Spacer(Modifier.weight(1f))
-            IconButton(conv::archive) { Icon(Icons.Default.Archive, "Archive") }
-            IconButton(conv::delete) { Icon(Icons.Default.Delete, "Delete") }
+            if (!viewing) IconButton(conv::archive) { Icon(Icons.Default.Archive, "Archive") }
+            if (!viewing) IconButton(conv::delete) { Icon(Icons.Default.Delete, "Delete") }
             IconButton(conv::markUnread) { Icon(Icons.Default.MarkEmailUnread, "Mark as unread") }
             IconButton({ conv.sheet = ConvSheet.Label }) { Icon(Icons.AutoMirrored.Filled.Label, "Labels") }
-            IconButton({ conv.sheet = ConvSheet.Snooze }) { Icon(Icons.Default.Snooze, "Snooze") }
-            Box {
+            if (!viewing) IconButton({ conv.sheet = ConvSheet.Snooze }) { Icon(Icons.Default.Snooze, "Snooze") }
+            if (!viewing) Box {
                 IconButton({ conv.moreOpen = true }) { Icon(Icons.Default.MoreVert, "More") }
                 DropdownMenu(conv.moreOpen, { conv.moreOpen = false }) {
                     DropdownMenuItem({ Text("Move to…") }, { conv.moreOpen = false; conv.sheet = ConvSheet.Move })

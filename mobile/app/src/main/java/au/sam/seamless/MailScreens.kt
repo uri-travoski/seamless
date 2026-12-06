@@ -573,8 +573,13 @@ fun SearchScreen(mail: MailViewModel, onSheet: (Sheet) -> Unit) {
             }
             HorizontalDivider()
             if (mail.searched) {
+                if (mail.viewerConnected && !mail.viewingMode) {
+                    TextButton(onClick = { if (mail.viewerOpen) mail.closeViewerSearch() else mail.searchViewer() }) {
+                        Text(if (mail.viewerOpen) "Show local results" else "Also search Viewer")
+                    }
+                }
                 val total = mail.results.total
-                EmailList(
+                if (mail.viewerOpen) ViewerResults(mail) else EmailList(
                     mail, mail.results, mail.resultItems, mail.resultStatus,
                     onRefresh = { mail.runSearch(mail.searchText) }, onMore = mail::loadMoreResults,
                     summary = if (mail.results.loaded) Format.results(total) else null, empty = "No mail matches that search",
@@ -583,6 +588,45 @@ fun SearchScreen(mail: MailViewModel, onSheet: (Sheet) -> Unit) {
         }
     }
     if (mail.searchOptionsOpen) SearchOptionsSheet(mail)
+}
+
+@Composable
+private fun ViewerResults(mail: MailViewModel) {
+    val links = LocalUriHandler.current
+    val list = mail.viewerPage
+    val status = mail.viewerStatus
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+        item {
+            Text("Seamless Viewer", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(16.dp))
+            if (status == ListStatus.Loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (status is ListStatus.Error) {
+                Text(status.message, modifier = Modifier.padding(horizontal = 16.dp))
+                TextButton(onClick = { mail.searchViewer(mail.viewerPosition) }) { Text("Retry Viewer search") }
+            } else if (list != null) {
+                Text(if (list.total == 0) "No matching Viewer messages" else "${list.total} matches · opens in your browser",
+                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp))
+            }
+        }
+        items(list?.items.orEmpty(), key = { it.id }) { hit ->
+            val url = (LinkGuard.check(hit.href) as? LinkVerdict.Allowed)?.url
+            ListItem(
+                headlineContent = { Text(hit.subject.ifBlank { "(no subject)" }) },
+                supportingContent = { Text("${hit.from.firstOrNull()?.let { it.name.ifBlank { it.email } }.orEmpty()} · ${Format.time(hit.receivedAt)}") },
+                modifier = Modifier.clickable(enabled = url != null) {
+                    if (url != null) runCatching { links.openUri(url) }
+                },
+            )
+            HorizontalDivider()
+        }
+        if (list != null && list.total > 15) item {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(onClick = { mail.searchViewer((mail.viewerPosition - 15).coerceAtLeast(0)) },
+                    enabled = mail.viewerPosition > 0 && status != ListStatus.Loading) { Text("Previous") }
+                TextButton(onClick = { mail.searchViewer(mail.viewerPosition + 15) },
+                    enabled = mail.viewerPosition + 15 < list.total && mail.viewerPosition + 15 <= 100_000 && status != ListStatus.Loading) { Text("Next") }
+            }
+        }
+    }
 }
 
 @Composable

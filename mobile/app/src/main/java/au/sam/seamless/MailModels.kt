@@ -100,3 +100,12 @@ data class EmailPage(val total: Int, val emails: List<ApiEmail>)
 @Serializable data class UndoRequest(val undoToken: String)
 
 @Serializable data class ApiContactSuggestion(val type: String = "contact", val name: String = "", val email: String = "", val org: String? = null, val members: List<ApiAddress> = emptyList())
+
+@Serializable data class ViewerSearchConfig(val available: Boolean = false, val connected: Boolean = false)
+
+@Serializable data class ViewerSearchHit(
+    val id: String, val href: String, val subject: String = "", val from: List<ApiAddress> = emptyList(),
+    val accountEmail: String = "", val receivedAt: String = "",
+)
+
+@Serializable data class ViewerSearchPage(val total: Int = 0, val items: List<ViewerSearchHit> = emptyList())

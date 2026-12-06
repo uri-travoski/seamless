@@ -149,6 +149,14 @@ class Api(
         return ApiResult.Ok(EmailPage(total, ids.mapNotNull { byId[it] }))
     }
 
+    fun viewerSearchConfig(baseUrl: String) =
+        getJson(baseUrl, "/api/viewer-search") { json.decodeFromString<ViewerSearchConfig>(it) }
+
+    fun viewerSearch(baseUrl: String, query: String, position: Int) =
+        getJson(baseUrl, "/api/viewer-search/results?q=" + java.net.URLEncoder.encode(query, "UTF-8") + "&position=$position") {
+            json.decodeFromString<ViewerSearchPage>(it)
+        }
+
     fun mailboxes(baseUrl: String, scope: String): ApiResult<List<ApiMailbox>> {
         val args = buildJsonObject { if (scope != "unified") put("scope", scope) }
         return jmapRaw(baseUrl, "Mailbox/get", args).map { v -> v["list"]?.jsonArray?.map { json.decodeFromJsonElement<ApiMailbox>(it) }.orEmpty() }

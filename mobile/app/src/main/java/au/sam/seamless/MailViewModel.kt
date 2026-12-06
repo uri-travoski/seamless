@@ -67,6 +67,12 @@ class MailViewModel(
     val results = ListModel { pos -> withContext(Dispatchers.IO) { api.emailPage(base, MailQuery.filter(scopeId, folder, Quick.All, submitted), pos) } }
         .also { it.onChange = ::touch }
     var searched by mutableStateOf(false); private set
+    var viewerConnected by mutableStateOf(false); private set
+    var viewerOpen by mutableStateOf(false); private set
+    var viewerPage by mutableStateOf<ViewerSearchPage?>(null); private set
+    var viewerPosition by mutableIntStateOf(0); private set
+    var viewerStatus by mutableStateOf<ListStatus>(ListStatus.Idle); private set
+    private var viewerGeneration = 0
 
     // reading these re-reads whenever a list changed
     val mainItems: List<ApiEmail> get() { rev; return main.items }
@@ -162,16 +168,51 @@ class MailViewModel(
     }
 
     // ---- search flow ----
-    fun openSearch() { searchOpen = true; searchText = ""; searched = false; recent = session.recentSearches }
-    fun closeSearch() { searchOpen = false; searched = false }
+    fun openSearch() {
+        searchOpen = true; searchText = ""; searched = false; recent = session.recentSearches
+        viewerConnected = false
+        if (!viewingMode) scope.launch {
+            val config = withContext(Dispatchers.IO) { api.viewerSearchConfig(base) }
+            if (searchOpen && config is ApiResult.Ok) viewerConnected = config.value.available && config.value.connected
+        }
+    }
+
+    fun closeSearch() { searchOpen = false; markEditing() }
+
     fun runSearch(q: String = searchText) {
         val t = q.trim()
         if (t.isEmpty()) return
+        closeViewerSearch()
         searchText = t; submitted = t; searched = true
         session.addRecentSearch(t); recent = session.recentSearches
         scope.launch { results.reload(keep = false); checkSignedOut(results) }
     }
-    fun markEditing() { searched = false }
+
+    fun markEditing() { searched = false; closeViewerSearch() }
+
+    fun closeViewerSearch() {
+        viewerGeneration++
+        viewerOpen = false; viewerPage = null; viewerPosition = 0; viewerStatus = ListStatus.Idle
+    }
+
+    fun searchViewer(position: Int = 0) {
+        if (!viewerConnected || !searched || viewerStatus == ListStatus.Loading || viewingMode) return
+        val generation = ++viewerGeneration
+        val query = submitted
+        viewerOpen = true; viewerStatus = ListStatus.Loading
+        scope.launch {
+            val response = withContext(Dispatchers.IO) { api.viewerSearch(base, query, position) }
+            if (generation != viewerGeneration) return@launch
+            when (response) {
+                is ApiResult.Ok -> {
+                    viewerPage = response.value; viewerPosition = position; viewerStatus = ListStatus.Idle
+                }
+                is ApiResult.Failed -> viewerStatus = ListStatus.Error(response.message)
+                is ApiResult.Network -> viewerStatus = ListStatus.Error(response.message)
+                ApiResult.Unauthorized -> onSignedOut()
+            }
+        }
+    }
     fun loadMoreResults() { scope.launch { results.loadMore() } }
     fun clearRecent() { session.recentSearches = emptyList(); recent = emptyList() }
     fun applyOptions(o: SearchOptions) { val q = o.toQuery(); if (q.isNotEmpty()) runSearch(q) }
@@ -317,6 +358,10 @@ class MailViewModel(
 
     fun act(action: String, ids: Set<String>, value: Long? = null, target: String? = null) {
         if (ids.isEmpty()) return
+        if (viewingMode && action in setOf("archive", "delete", "spam", "move", "snooze")) {
+            snacks.tryEmit(Snack("Viewer protects archived messages from moves and deletion."))
+            return
+        }
         val list = current()
         val removed = list.items.filter { it.id in ids }
         val removes = action in REMOVING && !(action == "archive" && folder == "u:archive")

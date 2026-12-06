@@ -111,6 +111,19 @@ class MailTest {
             SearchOptions(mailbox = "a@example.test", label = "Work Files", fileType = "pdf", filename = "invoice*.pdf").toQuery())
     }
 
+    @Test fun pairedViewerSearchUsesItsOwnEndpointAndEncodesSearch() {
+        server.enqueue(MockResponse().setBody("""{"available":true,"connected":true}"""))
+        server.enqueue(MockResponse().setBody("""{"total":18,"items":[{"id":"m80","href":"https://viewer.example.test/mail/msg/m80","subject":"Invoice"}]}"""))
+        assertEquals(ViewerSearchConfig(true, true), (api().viewerSearchConfig(base()) as ApiResult.Ok).value)
+        assertEquals("/api/viewer-search", server.takeRequest().path)
+        val page = (api().viewerSearch(base(), "subject:fee & quote", 15) as ApiResult.Ok).value
+        val request = server.takeRequest()
+        assertEquals("/api/viewer-search/results", request.requestUrl?.encodedPath)
+        assertEquals("subject:fee & quote", request.requestUrl?.queryParameter("q"))
+        assertEquals("15", request.requestUrl?.queryParameter("position"))
+        assertEquals("https://viewer.example.test/mail/msg/m80", page.items.single().href)
+    }
+
     @Test fun emailPageErrorsBecomeWords() {
         server.enqueue(MockResponse().setResponseCode(500))
         val r = api().emailPage(base(), MailQuery.filter("unified", "u:inbox", Quick.All), 0)

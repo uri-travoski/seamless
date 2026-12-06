@@ -1,4 +1,4 @@
-# Seamless for Android (v1.2.4)
+# Seamless for Android (v1.2.5)
 
 Kotlin + Jetpack Compose app for a Seamless server. Min SDK 26, target 36, arm64-v8a only, no native libraries. The published Android v1.2.2 APK was 2.67 MB.
 
@@ -34,3 +34,7 @@ Without Firebase the app checks for mail every 15 minutes. For push:
 
 ## Play Store
 Listing text, data-safety answers, privacy policy, reviewer notes and a checklist are in `mobile/play/`. The privacy policy URL is `https://<your server>/privacy`.
+
+## Search a paired Viewer
+
+Pair live Seamless and Viewer in **Settings → General** on the web. On Android, run a local search and tap **Also search Viewer**. Matching archive messages open in your browser, where you sign in to Viewer.
