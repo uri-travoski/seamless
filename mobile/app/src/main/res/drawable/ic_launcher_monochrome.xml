@@ -2,10 +2,10 @@
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
     <group android:scaleX="0.134" android:scaleY="0.134" android:translateX="19.696" android:translateY="19.696">
         <path android:fillColor="#000000" android:fillType="evenOdd"
-            android:pathData="M132,93H380V107H132Z M114,115H398V131H114Z
-                M96,141H416V341H96Z
-                M121,160 L247,260 Q256,267 265,260 L391,160 L397,168 L302,243 L396,321 L389,329 L294,250 L272,267 Q256,280 240,267 L218,250 L123,329 L116,321 L210,243 L115,168Z
-                M72,268H86V351H426V268H440V419H72Z
-                M218,379H294A6,6 0,0 1,294 391H218A6,6 0,0 1,218 379Z" />
+            android:pathData="M120,120H392V135H120Z M100,144H412V162H100Z
+                M80,173H432V393H80Z
+                M107.5,193.9 L246.1,303.9 Q256,311.6 265.9,303.9 L404.5,193.9 L411.1,202.7
+                L306.6,285.2 L410,371 L402.3,379.8 L297.8,292.9 L273.6,311.6 Q256,325.9 238.4,311.6
+                L214.2,292.9 L109.7,379.8 L102,371 L205.4,285.2 L100.9,202.7Z" />
     </group>
 </vector>

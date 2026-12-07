@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
-    <linearGradient id="unifiedBlueGrad" gradientUnits="userSpaceOnUse" x1="256" y1="93" x2="256" y2="419">
+    <linearGradient id="unifiedBlueGrad" gradientUnits="userSpaceOnUse" x1="256" y1="120" x2="256" y2="393">
       <stop offset="0%" stop-color="#66C7FF" />
       <stop offset="48%" stop-color="#2490FF" />
       <stop offset="100%" stop-color="#0062EB" />
@@ -8,16 +8,13 @@
   </defs>
 
   <rect x="2" y="2" width="508" height="508" rx="112" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="4" />
-  <rect x="132" y="93" width="248" height="14" fill="url(#unifiedBlueGrad)" opacity="0.72" />
-  <rect x="114" y="115" width="284" height="16" fill="url(#unifiedBlueGrad)" opacity="0.88" />
-  <rect x="96" y="141" width="320" height="200" fill="url(#unifiedBlueGrad)" />
+  <rect x="120" y="120" width="272" height="15" fill="url(#unifiedBlueGrad)" opacity="0.72" />
+  <rect x="100" y="144" width="312" height="18" fill="url(#unifiedBlueGrad)" opacity="0.88" />
+  <rect x="80" y="173" width="352" height="220" fill="url(#unifiedBlueGrad)" />
 
-  <g fill="none" stroke="#FFFFFF" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M 122,165 L 243,260.7 Q 256,271 269,260.7 L 390,165" />
-    <path d="M 122,317 L 216,239.4" />
-    <path d="M 390,317 L 296,239.4" />
+  <g fill="none" stroke="#FFFFFF" stroke-width="8.25" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 108.6,199.4 L 241.7,304.67 Q 256,316 270.3,304.67 L 403.4,199.4" />
+    <path d="M 108.6,366.6 L 212,281.24" />
+    <path d="M 403.4,366.6 L 300,281.24" />
   </g>
-
-  <path d="M 72,268 L 86,268 L 86,351 L 426,351 L 426,268 L 440,268 L 440,419 L 72,419 Z" fill="url(#unifiedBlueGrad)" />
-  <rect x="212" y="379" width="88" height="12" rx="6" fill="#FFFFFF" />
 </svg>

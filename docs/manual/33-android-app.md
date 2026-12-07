@@ -1,6 +1,6 @@
 # Seamless for Android
 
-Seamless for Android is a small, native app for your own Seamless server. It uses the same sign-in, mailboxes, labels and saved searches as the web app. This guide covers Android app **1.2.7** with a current Seamless server. The app supports **Android 8.0 and later**.
+Seamless for Android is a small, native app for your own Seamless server. It uses the same sign-in, mailboxes, labels and saved searches as the web app. This guide covers Android app **1.2.8** with a current Seamless server. The app supports **Android 8.0 and later**.
 
 ## Choose live Seamless or Viewer
 
@@ -18,7 +18,7 @@ Seamless and Viewer can run on the same machine, but the supplied stacks keep se
 2. Open the downloaded file. If Android asks whether to allow installs from that source, follow the prompt for your browser or file manager, then return to the installer and tap **Install**.
 3. Open **Seamless**. When upgrading, install an APK signed with the same key over your current app to keep its settings and sign-in. A signing mismatch can prevent an update. Ask your administrator for the matching APK before removing an existing installation.
 
-For builds installed from GitHub, open **Menu → Settings → About → Check for updates**. If the app offers an update, open the release and install its APK. Developers can build the app from `mobile/` and use `adb install -r seamless-1.2.7.apk` from a connected computer. An administrator can also arrange for their server to serve the file at `/downloads/seamless.apk` using `SEAMLESS_APK_PATH`. In Docker, the configured path must be readable inside the app container.
+For builds installed from GitHub, open **Menu → Settings → About → Check for updates**. If the app offers an update, open the release and install its APK. Developers can build the app from `mobile/` and use `adb install -r seamless-1.2.8.apk` from a connected computer. An administrator can also arrange for their server to serve the file at `/downloads/seamless.apk` using `SEAMLESS_APK_PATH`. In Docker, the configured path must be readable inside the app container.
 
 ## Connect and sign in
 
