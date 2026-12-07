@@ -10,6 +10,7 @@ COPY . .
 RUN npm run build --workspace web
 
 FROM node:20-slim
+LABEL org.opencontainers.image.source="https://github.com/uri-travoski/seamless"
 RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr-eng tesseract-ocr poppler-utils fontconfig fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
