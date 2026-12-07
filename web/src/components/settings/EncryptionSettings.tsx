@@ -61,7 +61,9 @@ export default function EncryptionSettings() {
 
       <h3>Your keys</h3>
       {own.length === 0 ? <p className="hint">No keys yet. Create one for an address you send from.</p> : (
-        <table className="plain-table"><thead><tr><th>Address</th><th>Fingerprint</th><th /></tr></thead><tbody>{own.map((k) => <Row key={k.id} k={k} />)}</tbody></table>
+        <div className="table-scroll">
+          <table className="plain-table"><thead><tr><th>Address</th><th>Fingerprint</th><th /></tr></thead><tbody>{own.map((k) => <Row key={k.id} k={k} />)}</tbody></table>
+        </div>
       )}
       <div className="field-row">
         <select className="text-input" value={identityId} onChange={(e) => setIdentityId(e.target.value ? Number(e.target.value) : '')}>
@@ -78,7 +80,9 @@ export default function EncryptionSettings() {
 
       <h3>Contact keys</h3>
       {contacts.length === 0 ? <p className="hint">None yet. Keys arrive by import, by an attached .asc file in mail you receive, or by lookup.</p> : (
-        <table className="plain-table"><thead><tr><th>Address</th><th>Fingerprint</th><th /></tr></thead><tbody>{contacts.map((k) => <Row key={k.id} k={k} />)}</tbody></table>
+        <div className="table-scroll">
+          <table className="plain-table"><thead><tr><th>Address</th><th>Fingerprint</th><th /></tr></thead><tbody>{contacts.map((k) => <Row key={k.id} k={k} />)}</tbody></table>
+        </div>
       )}
       <div className="field-row">
         <input className="text-input" placeholder="name@example.com" value={lookup} onChange={(e) => setLookup(e.target.value)} />
@@ -96,15 +100,17 @@ export default function EncryptionSettings() {
         <code>.p12</code> / <code>.pfx</code> file; the key is stored encrypted on this server. Seamless shows who signed a message and who issued the certificate,
         but does <b>not</b> check the certificate chain against a trust store.</p>
       {certs.length === 0 ? <p className="hint">No S/MIME certificates yet.</p> : (
-        <table className="plain-table"><thead><tr><th>Address</th><th>Certificate</th><th /></tr></thead><tbody>{certs.map((c) => (
-          <tr key={c.id}>
-            <td>{c.email}<div className="hint">{c.kind === 'own' ? 'yours (can sign and decrypt)' : 'contact (collected from signed mail or imported)'}</div></td>
-            <td><div>{c.subject}</div><div className="hint">issuer {c.issuer} · {c.expired ? 'EXPIRED ' : 'valid until '}{new Date(c.notAfter).toLocaleDateString()}</div></td>
-            <td className="row-actions">
-              <a className="btn ghost" href={`/api/smime/certs/${c.id}/pem`} download>Export certificate</a>
-              <button className="btn ghost" onClick={() => { if (window.confirm(`Delete the certificate for ${c.email}?${c.hasPrivate ? ' You will no longer be able to read mail encrypted to it.' : ''}`)) void runS(() => api.del(`/api/smime/certs/${c.id}`), 'Certificate deleted'); }}>Delete</button>
-            </td>
-          </tr>))}</tbody></table>
+        <div className="table-scroll">
+          <table className="plain-table"><thead><tr><th>Address</th><th>Certificate</th><th /></tr></thead><tbody>{certs.map((c) => (
+            <tr key={c.id}>
+              <td>{c.email}<div className="hint">{c.kind === 'own' ? 'yours (can sign and decrypt)' : 'contact (collected from signed mail or imported)'}</div></td>
+              <td><div>{c.subject}</div><div className="hint">issuer {c.issuer} · {c.expired ? 'EXPIRED ' : 'valid until '}{new Date(c.notAfter).toLocaleDateString()}</div></td>
+              <td className="row-actions">
+                <a className="btn ghost" href={`/api/smime/certs/${c.id}/pem`} download>Export certificate</a>
+                <button className="btn ghost" onClick={() => { if (window.confirm(`Delete the certificate for ${c.email}?${c.hasPrivate ? ' You will no longer be able to read mail encrypted to it.' : ''}`)) void runS(() => api.del(`/api/smime/certs/${c.id}`), 'Certificate deleted'); }}>Delete</button>
+              </td>
+            </tr>))}</tbody></table>
+        </div>
       )}
       <h3>Import your certificate (.p12)</h3>
       <div className="field-row">

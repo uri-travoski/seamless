@@ -86,40 +86,42 @@ function IdentityTable({ businesses, identities, reload }: { businesses: ApiBusi
     <>
       <h3>Identities</h3>
       <p className="settings-desc">One per mailbox address and alias. Give each a display name, a business, and optionally its own signature, reply-to or Bcc.</p>
-      <table className="settings-table">
-        <thead><tr><th>Address</th><th>Name</th><th>Business</th><th>Reply-to</th><th>Bcc me</th><th /></tr></thead>
-        <tbody>
-          {own.map((i) => {
-            const biz = businesses.find((x) => x.id === i.businessId);
-            if (editing === i.id) {
+      <div className="table-scroll">
+        <table className="settings-table">
+          <thead><tr><th>Address</th><th>Name</th><th>Business</th><th>Reply-to</th><th>Bcc me</th><th /></tr></thead>
+          <tbody>
+            {own.map((i) => {
+              const biz = businesses.find((x) => x.id === i.businessId);
+              if (editing === i.id) {
+                return (
+                  <tr key={i.id}>
+                    <td><code>{i.email}</code>{i.isDefault && ' (default)'}</td>
+                    <td><input className="text-input" aria-label="Display name" value={draft.name ?? ''} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></td>
+                    <td><select aria-label="Business" value={draft.businessId ?? ''} onChange={(e) => setDraft({ ...draft, businessId: e.target.value ? Number(e.target.value) : null })}>
+                      <option value="">None</option>{businesses.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></td>
+                    <td><input className="text-input" aria-label="Reply-to" value={draft.replyTo ?? ''} onChange={(e) => setDraft({ ...draft, replyTo: e.target.value })} /></td>
+                    <td><input type="checkbox" aria-label="Bcc me" checked={!!draft.bccSelf} onChange={(e) => setDraft({ ...draft, bccSelf: e.target.checked })} /></td>
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      <button className="btn primary" onClick={() => void save(i.id!)}>Save</button>
+                      <button className="btn ghost" onClick={() => setEditing(null)}>Cancel</button>
+                    </td>
+                  </tr>
+                );
+              }
               return (
                 <tr key={i.id}>
                   <td><code>{i.email}</code>{i.isDefault && ' (default)'}</td>
-                  <td><input className="text-input" aria-label="Display name" value={draft.name ?? ''} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></td>
-                  <td><select aria-label="Business" value={draft.businessId ?? ''} onChange={(e) => setDraft({ ...draft, businessId: e.target.value ? Number(e.target.value) : null })}>
-                    <option value="">None</option>{businesses.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></td>
-                  <td><input className="text-input" aria-label="Reply-to" value={draft.replyTo ?? ''} onChange={(e) => setDraft({ ...draft, replyTo: e.target.value })} /></td>
-                  <td><input type="checkbox" aria-label="Bcc me" checked={!!draft.bccSelf} onChange={(e) => setDraft({ ...draft, bccSelf: e.target.checked })} /></td>
-                  <td style={{ whiteSpace: 'nowrap' }}>
-                    <button className="btn primary" onClick={() => void save(i.id!)}>Save</button>
-                    <button className="btn ghost" onClick={() => setEditing(null)}>Cancel</button>
-                  </td>
+                  <td>{i.name}</td>
+                  <td>{biz ? <><span className="chip-dot" style={{ background: biz.brandColor, display: 'inline-block', width: 10, height: 10, borderRadius: '50%', marginRight: 6 }} />{biz.name}</> : '—'}</td>
+                  <td>{i.replyTo || '—'}</td>
+                  <td>{i.bccSelf ? 'Yes' : 'No'}</td>
+                  <td><button className="btn ghost" onClick={() => { setEditing(i.id!); setDraft(i); }}>Edit</button></td>
                 </tr>
               );
-            }
-            return (
-              <tr key={i.id}>
-                <td><code>{i.email}</code>{i.isDefault && ' (default)'}</td>
-                <td>{i.name}</td>
-                <td>{biz ? <><span className="chip-dot" style={{ background: biz.brandColor, display: 'inline-block', width: 10, height: 10, borderRadius: '50%', marginRight: 6 }} />{biz.name}</> : '—'}</td>
-                <td>{i.replyTo || '—'}</td>
-                <td>{i.bccSelf ? 'Yes' : 'No'}</td>
-                <td><button className="btn ghost" onClick={() => { setEditing(i.id!); setDraft(i); }}>Edit</button></td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+            })}
+          </tbody>
+        </table>
+      </div>
     </>
   );
 }
@@ -147,18 +149,20 @@ export default function BusinessSettings() {
         <>
           <button className="btn primary" onClick={() => setEditing({ ...BLANK })}>New business</button>
           {list.length === 0 ? <p className="dim">No businesses yet.</p> : (
-            <table className="settings-table">
-              <thead><tr><th /><th>Name</th><th>Phone</th><th>Website</th><th /></tr></thead>
-              <tbody>{list.map((b) => (
-                <tr key={b.id}>
-                  <td><span style={{ background: b.brandColor, display: 'inline-block', width: 14, height: 14, borderRadius: 3 }} /></td>
-                  <td>{b.name}</td><td>{b.phone || '—'}</td><td>{b.website || '—'}</td>
-                  <td style={{ whiteSpace: 'nowrap' }}>
-                    <button className="btn ghost" onClick={() => setEditing(b)}>Edit</button>
-                    <button className="btn ghost danger" onClick={() => void remove(b)}>Delete</button>
-                  </td>
-                </tr>))}</tbody>
-            </table>
+            <div className="table-scroll">
+              <table className="settings-table">
+                <thead><tr><th /><th>Name</th><th>Phone</th><th>Website</th><th /></tr></thead>
+                <tbody>{list.map((b) => (
+                  <tr key={b.id}>
+                    <td><span style={{ background: b.brandColor, display: 'inline-block', width: 14, height: 14, borderRadius: 3 }} /></td>
+                    <td>{b.name}</td><td>{b.phone || '—'}</td><td>{b.website || '—'}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      <button className="btn ghost" onClick={() => setEditing(b)}>Edit</button>
+                      <button className="btn ghost danger" onClick={() => void remove(b)}>Delete</button>
+                    </td>
+                  </tr>))}</tbody>
+              </table>
+            </div>
           )}
           <IdentityTable businesses={list} identities={identities} reload={() => void load()} />
         </>

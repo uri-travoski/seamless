@@ -47,7 +47,7 @@ export default function AutomationSettings() {
         Reads your rules sheet (tabs: Labels, Rules, Settings, Preferences, Forwarding Accounts, Forwarding Out)
         and seeds labels with retention, rules, and AI preferences. Preview first — nothing is written until you apply.
       </p>
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+      <div className="settings-actions">
         <input ref={fileRef} type="file" accept=".xlsx" style={{ fontSize: 13 }}
           onChange={(e) => { setFile(e.target.files?.[0] ?? null); setPreview(null); }} />
         <button className="btn primary" disabled={!file || busy} onClick={() => void upload(false)}>Preview</button>

@@ -121,12 +121,19 @@ export default function NotificationSettings() {
       <h3>Quiet hours</h3>
       <label className="checkbox-line">
         <input type="checkbox" checked={p.quiet.enabled} onChange={(e) => void persist({ ...p, quiet: { ...p.quiet, enabled: e.target.checked } })} />
-        Hold push notifications between
-        <input type="time" className="text-input compact inline" value={p.quiet.from} onChange={(e) => void persist({ ...p, quiet: { ...p.quiet, from: e.target.value } })} />
-        and
-        <input type="time" className="text-input compact inline" value={p.quiet.to} onChange={(e) => void persist({ ...p, quiet: { ...p.quiet, to: e.target.value } })} />
-        <span className="dim">({p.quiet.tz.replace('_', ' ')} time)</span>
+        Hold push notifications during quiet hours
       </label>
+      <div className="settings-actions">
+        <label className="field">
+          <span>From</span>
+          <input type="time" className="text-input" value={p.quiet.from} onChange={(e) => void persist({ ...p, quiet: { ...p.quiet, from: e.target.value } })} />
+        </label>
+        <label className="field">
+          <span>Until</span>
+          <input type="time" className="text-input" value={p.quiet.to} onChange={(e) => void persist({ ...p, quiet: { ...p.quiet, to: e.target.value } })} />
+        </label>
+      </div>
+      <p className="settings-desc">Time zone {p.quiet.tz.replaceAll('_', ' ')}</p>
 
       <VipList />
 

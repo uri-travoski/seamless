@@ -115,31 +115,33 @@ function DeliveryLog({ hookId }: { hookId: number }) {
   if (!items) return <p className="dim">Loading…</p>;
   if (items.length === 0) return <p className="dim">No deliveries yet. Try “Send test event”.</p>;
   return (
-    <table className="settings-table">
-      <thead><tr><th>When</th><th>Event</th><th>Status</th><th>HTTP</th><th>Attempts</th><th /></tr></thead>
-      <tbody>
-        {items.map((d) => (
-          <Fragment key={d.id}>
-            <tr>
-              <td>{when(d.createdAt)}</td><td>{d.eventType ?? '—'}</td>
-              <td>{d.status}{d.status === 'failed' && d.nextAttemptAt ? ` — retry ${when(d.nextAttemptAt)}` : ''}</td>
-              <td>{d.httpStatus ?? '—'}</td><td>{d.attempts}</td>
-              <td>
-                <button className="btn-link" onClick={() => setOpen(open === d.id ? null : d.id)}>{open === d.id ? 'Hide' : 'Details'}</button>{' '}
-                <button className="btn-link" onClick={() => void api.post(`/api/webhook-deliveries/${d.id}/redeliver`).then(() => { toast('Redelivery queued'); setTimeout(() => void load(), 1500); }, (e) => toast(e?.message ?? 'Failed', 'error'))}>Redeliver</button>
-              </td>
-            </tr>
-            {open === d.id && (
-              <tr><td colSpan={6}>
-                {d.lastError && <p className="dim">Error: {d.lastError}</p>}
-                <strong>Request</strong><pre className="code-block">{d.requestBody ?? '(not sent yet)'}</pre>
-                <strong>Response</strong><pre className="code-block">{d.responseSnippet || '(empty)'}</pre>
-              </td></tr>
-            )}
-          </Fragment>
-        ))}
-      </tbody>
-    </table>
+    <div className="table-scroll">
+      <table className="settings-table">
+        <thead><tr><th>When</th><th>Event</th><th>Status</th><th>HTTP</th><th>Attempts</th><th /></tr></thead>
+        <tbody>
+          {items.map((d) => (
+            <Fragment key={d.id}>
+              <tr>
+                <td>{when(d.createdAt)}</td><td>{d.eventType ?? '—'}</td>
+                <td>{d.status}{d.status === 'failed' && d.nextAttemptAt ? ` — retry ${when(d.nextAttemptAt)}` : ''}</td>
+                <td>{d.httpStatus ?? '—'}</td><td>{d.attempts}</td>
+                <td>
+                  <button className="btn-link" onClick={() => setOpen(open === d.id ? null : d.id)}>{open === d.id ? 'Hide' : 'Details'}</button>{' '}
+                  <button className="btn-link" onClick={() => void api.post(`/api/webhook-deliveries/${d.id}/redeliver`).then(() => { toast('Redelivery queued'); setTimeout(() => void load(), 1500); }, (e) => toast(e?.message ?? 'Failed', 'error'))}>Redeliver</button>
+                </td>
+              </tr>
+              {open === d.id && (
+                <tr><td colSpan={6}>
+                  {d.lastError && <p className="dim">Error: {d.lastError}</p>}
+                  <strong>Request</strong><pre className="code-block">{d.requestBody ?? '(not sent yet)'}</pre>
+                  <strong>Response</strong><pre className="code-block">{d.responseSnippet || '(empty)'}</pre>
+                </td></tr>
+              )}
+            </Fragment>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

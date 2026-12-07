@@ -102,23 +102,25 @@ function SharedWithMe({ onChanged }: { onChanged: () => void }) {
       ))}
       <h3>Shared with me</h3>
       <p className="settings-desc">Labels other people share from a mailbox they share with you. You cannot rename or delete them; responders and managers can put them on that mailbox's mail.</p>
-      <table className="tbl">
-        <thead><tr><th>From</th><th>Labels</th><th>Status</th><th></th></tr></thead>
-        <tbody>
-          {offers.map((o) => (
-            <tr key={o.accountId}>
-              <td>{o.ownerName} <span className="dim">· {o.mailbox}</span></td>
-              <td>{o.labels.map((l) => <span key={l.id} className="label-cell" style={{ marginRight: 8 }}><span className="label-dot" style={{ background: l.color }} /> {l.name}</span>)}</td>
-              <td className="dim">{o.status === 'accepted' ? 'Accepted' : o.status === 'rejected' ? 'Rejected' : 'Waiting for your answer'}</td>
-              <td className="row-btns">
-                {o.status !== 'accepted' && <button className="btn small" onClick={() => void answer(o, 'accept')}>Accept</button>}
-                {o.status === 'accepted' && <button className="btn ghost small danger" onClick={() => void answer(o, 'leave')}>Leave</button>}
-                {o.status === 'pending' && <button className="btn ghost small" onClick={() => void answer(o, 'reject')}>Reject</button>}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="table-scroll">
+        <table className="tbl">
+          <thead><tr><th>From</th><th>Labels</th><th>Status</th><th></th></tr></thead>
+          <tbody>
+            {offers.map((o) => (
+              <tr key={o.accountId}>
+                <td>{o.ownerName} <span className="dim">· {o.mailbox}</span></td>
+                <td>{o.labels.map((l) => <span key={l.id} className="label-cell" style={{ marginRight: 8 }}><span className="label-dot" style={{ background: l.color }} /> {l.name}</span>)}</td>
+                <td className="dim">{o.status === 'accepted' ? 'Accepted' : o.status === 'rejected' ? 'Rejected' : 'Waiting for your answer'}</td>
+                <td className="row-btns">
+                  {o.status !== 'accepted' && <button className="btn small" onClick={() => void answer(o, 'accept')}>Accept</button>}
+                  {o.status === 'accepted' && <button className="btn ghost small danger" onClick={() => void answer(o, 'leave')}>Leave</button>}
+                  {o.status === 'pending' && <button className="btn ghost small" onClick={() => void answer(o, 'reject')}>Reject</button>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

@@ -173,12 +173,14 @@ function TrustedSenders() {
     <div>
       <p className="settings-desc">Messages from these never show a phishing warning. Use it for people and companies you know are genuine.</p>
       {list.length === 0 ? <p className="dim">None yet.</p> : (
-        <table className="plain-table"><thead><tr><th>Sender</th><th>Type</th><th /></tr></thead><tbody>
-          {list.map((t) => (
-            <tr key={t.id}><td>{t.value}</td><td>{t.kind === 'domain' ? 'Whole domain' : 'Address'}</td>
-              <td><button className="btn ghost small" onClick={async () => { await api.del(`/api/trusted-senders/${t.id}`); load(); }}>Remove</button></td></tr>
-          ))}
-        </tbody></table>
+        <div className="table-scroll">
+          <table className="plain-table"><thead><tr><th>Sender</th><th>Type</th><th /></tr></thead><tbody>
+            {list.map((t) => (
+              <tr key={t.id}><td>{t.value}</td><td>{t.kind === 'domain' ? 'Whole domain' : 'Address'}</td>
+                <td><button className="btn ghost small" onClick={async () => { await api.del(`/api/trusted-senders/${t.id}`); load(); }}>Remove</button></td></tr>
+            ))}
+          </tbody></table>
+        </div>
       )}
       <div className="field-row" style={{ alignItems: 'flex-end', maxWidth: 560, marginTop: 10 }}>
         <div className="field" style={{ marginBottom: 0 }}><label>Add an address or domain</label>

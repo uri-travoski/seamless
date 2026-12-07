@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react';
 import { navigate } from '../../router.ts';
 
-export interface SettingsEntry { label: string; tab: string; tabName: string; words?: string; admin?: boolean }
+export interface SettingsEntry { label: string; tab: string; tabName: string; words?: string; admin?: boolean; liveOnly?: boolean }
 
 /** One row per option people look for. `words` are extra search terms. */
 const ENTRIES: Omit<SettingsEntry, 'tabName'>[] = [
@@ -11,8 +11,9 @@ const ENTRIES: Omit<SettingsEntry, 'tabName'>[] = [
   { label: 'Keyboard shortcuts on/off', tab: 'general', words: 'keys hotkeys' },
   { label: 'Theme, colour mode, accent', tab: 'appearance', words: 'dark light rolltop density font' },
   { label: 'Add a mailbox', tab: 'mailboxes', words: 'account imap smtp gmail outlook pop3 mxroute own domain cloudflare' },
-  { label: 'Mailbox "Send through" provider', tab: 'mailboxes', words: 'smtp relay outgoing' },
-  { label: 'Share a mailbox', tab: 'mailboxes', words: 'shared inbox team role' },
+  { label: 'Mailbox "Send through" provider', tab: 'mailboxes', liveOnly: true, words: 'smtp relay outgoing' },
+  { label: 'Share a mailbox', tab: 'mailboxes', liveOnly: true, words: 'shared inbox team role' },
+  { label: 'Safe delete at the mail provider', tab: 'mailboxes', liveOnly: true, words: 'origin delete archive grace period space retention' },
   { label: 'Businesses, identities, signatures', tab: 'businesses', words: 'brand logo disclaimer from address' },
   { label: 'Disposable addresses', tab: 'disposable', words: 'alias burner disposable stop start keep catch-all catchall leak expire week unknown address' },
   { label: 'Sending providers (SendGrid, Brevo, SES, Mailgun, Postmark)', tab: 'sending', words: 'smtp api bounce dns spf dkim dmarc' },
@@ -50,20 +51,20 @@ const ENTRIES: Omit<SettingsEntry, 'tabName'>[] = [
   { label: 'Users and roles', tab: 'users', admin: true, words: 'invite admin member password reset disable quota storage limit mailbox for user sign out everywhere' },
 ];
 
-export default function SettingsSearch({ tabs, isAdmin }: { tabs: { id: string; name: string; group?: string; admin?: boolean }[]; isAdmin: boolean }) {
+export default function SettingsSearch({ tabs, isAdmin, viewing }: { tabs: { id: string; name: string; group?: string; admin?: boolean }[]; isAdmin: boolean; viewing: boolean }) {
   const [q, setQ] = useState('');
   const names = useMemo(() => Object.fromEntries(tabs.map((t) => [t.id, t.name])), [tabs]);
   const hits = useMemo(() => {
     const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
     if (!terms.length) return [];
     const all: SettingsEntry[] = [
-      ...ENTRIES.map((e) => ({ ...e, tabName: names[e.tab] ?? e.tab })),
+      ...ENTRIES.filter((e) => names[e.tab] && (!viewing || !e.liveOnly)).map((e) => ({ ...e, tabName: names[e.tab]! })),
       ...tabs.map((t) => ({ label: t.name, tab: t.id, tabName: t.name, admin: t.admin, words: 'tab page' })),
     ];
     const seen = new Set<string>();
     return all.filter((e) => (!e.admin || isAdmin) && terms.every((w) => `${e.label} ${e.tabName} ${e.words ?? ''}`.toLowerCase().includes(w)))
       .filter((e) => { const k = e.tab + e.label; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 8);
-  }, [q, names, tabs, isAdmin]);
+  }, [q, names, tabs, isAdmin, viewing]);
 
   const pick = (e: SettingsEntry) => { setQ(''); navigate({ page: 'settings', tab: e.tab }); };
   return (

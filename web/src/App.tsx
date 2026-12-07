@@ -237,7 +237,7 @@ export default function App() {
       </div>
       {!viewingMode && isMail && !selectedId && <button className="mobile-compose-fab" aria-label="Compose" onClick={() => useCompose.getState().openBlank()}><ComposeIcon size={24} /></button>}
       {!viewingMode && <ComposeDock />}
-      {!viewingMode && <GettingStarted openSettings={(tab) => navigate({ page: 'settings', tab: tab === 'accounts' ? 'mailboxes' : tab })} />}
+      {!viewingMode && route.page !== 'settings' && <GettingStarted openSettings={(tab) => navigate({ page: 'settings', tab: tab === 'accounts' ? 'mailboxes' : tab })} />}
       {!viewingMode && <SnoozePopup />}
       {shortcutsOpen && <ShortcutsHelp onClose={() => setShortcutsOpen(false)} />}
       <div className="toast-wrap" role="status" aria-live="polite">

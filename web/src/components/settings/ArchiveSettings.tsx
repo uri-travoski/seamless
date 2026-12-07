@@ -136,7 +136,7 @@ export default function ArchiveSettings() {
       <div className="field-row">
         <div className="field">
           <label htmlFor="arch-years">Archive mail older than</label>
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div className="settings-actions">
             <select id="arch-years" value={sel} onChange={(e) => setSel(e.target.value)}>
               {YEARS.map((y) => <option key={y} value={y}>{y} year{y === 1 ? '' : 's'}</option>)}
               <option value="other">Other…</option>

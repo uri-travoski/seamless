@@ -26,22 +26,24 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
     <div className="overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="modal small" role="dialog" aria-label="Export everything">
         <div className="modal-title">Export everything</div>
-        <p className="hint">
-          One file with every account, label, rule, template and setting, encrypted with the password below. It imports on a
-          server with a different <code>SEAMLESS_SECRET</code>. Keep the password: it cannot be recovered.
-        </p>
-        <div className="field"><label>Password (at least {MIN} characters)</label>
-          <input className="text-input" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} /></div>
-        <div className="field"><label>Repeat password</label>
-          <input className="text-input" type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} /></div>
-        <label className="check">
-          <input type="checkbox" checked={includeMail} onChange={(e) => setIncludeMail(e.target.checked)} /> Include the mail itself (can be large)
-        </label>
-        {again && password !== again && <div className="login-err">The passwords do not match.</div>}
-        {err && <div className="login-err">{err}</div>}
-        <div className="modal-actions" style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
-          <button className="btn" onClick={onClose}>Cancel</button>
-          <button className="btn primary" disabled={!ok || busy} onClick={() => void go()}>{busy ? 'Exporting…' : 'Export'}</button>
+        <div className="modal-body">
+          <p className="settings-desc">
+            One file with every account, label, rule, template and setting, encrypted with the password below. It imports on a
+            server with a different <code>SEAMLESS_SECRET</code>. Keep the password: it cannot be recovered.
+          </p>
+          <div className="field"><label>Password (at least {MIN} characters)</label>
+            <input className="text-input" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} /></div>
+          <div className="field"><label>Repeat password</label>
+            <input className="text-input" type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} /></div>
+          <label className="checkbox-line">
+            <input type="checkbox" checked={includeMail} onChange={(e) => setIncludeMail(e.target.checked)} /> Include the mail itself (can be large)
+          </label>
+          {again && password !== again && <div className="login-err">The passwords do not match.</div>}
+          {err && <div className="login-err">{err}</div>}
+          <div className="settings-actions" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
+            <button className="btn" onClick={onClose}>Cancel</button>
+            <button className="btn primary" disabled={!ok || busy} onClick={() => void go()}>{busy ? 'Exporting…' : 'Export'}</button>
+          </div>
         </div>
       </div>
     </div>

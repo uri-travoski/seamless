@@ -529,8 +529,8 @@ export default function MailboxSettings() {
     <div>
       <h2>Accounts</h2>
       <div className="tabs" role="tablist">
-        <button role="tab" className={`tab ${tab === 'mailboxes' ? 'on' : ''}`} onClick={() => setTab('mailboxes')}>Mailboxes</button>
-        <button role="tab" className={`tab ${tab === 'categories' ? 'on' : ''}`} onClick={() => setTab('categories')}>Categories</button>
+        <button role="tab" aria-selected={tab === 'mailboxes'} className={`tab ${tab === 'mailboxes' ? 'on' : ''}`} onClick={() => setTab('mailboxes')}>Mailboxes</button>
+        <button role="tab" aria-selected={tab === 'categories'} className={`tab ${tab === 'categories' ? 'on' : ''}`} onClick={() => setTab('categories')}>Categories</button>
       </div>
 
       {tab === 'categories' ? <CategoryManager categories={categories} mailboxes={accounts} reload={load} /> : (
@@ -556,10 +556,10 @@ export default function MailboxSettings() {
                   </div>
                   <div className="mbx-actions">
                     {!a.gmailTakeout && <button className="btn" onClick={() => edit(a)}>Edit</button>}
-                    {a.inboundKind === 'push' && <button className="btn ghost" onClick={() => setPanel(panel?.kind === 'push' && panel.id === a.id ? null : { kind: 'push', id: a.id })}>Cloudflare setup</button>}
-                    <button className="btn ghost" onClick={() => setPanel(panel?.kind === 'share' && panel.id === a.id ? null : { kind: 'share', id: a.id })}>Share with…</button>
-                    {!a.gmailTakeout && <button className="btn ghost" onClick={() => setPanel(panel?.kind === 'safe' && panel.id === a.id ? null : { kind: 'safe', id: a.id })}>Safe delete</button>}
-                    {a.kind === 'gmail' && <button className="btn ghost" onClick={() => setPanel(panel?.kind === 'learn' && panel.id === a.id ? null : { kind: 'learn', id: a.id })}>Learn</button>}
+                    {a.inboundKind === 'push' && <button className="btn ghost" aria-expanded={panel?.kind === 'push' && panel.id === a.id} onClick={() => setPanel(panel?.kind === 'push' && panel.id === a.id ? null : { kind: 'push', id: a.id })}>Cloudflare setup</button>}
+                    <button className="btn ghost" aria-expanded={panel?.kind === 'share' && panel.id === a.id} onClick={() => setPanel(panel?.kind === 'share' && panel.id === a.id ? null : { kind: 'share', id: a.id })}>Share with…</button>
+                    {!a.gmailTakeout && <button className="btn ghost" aria-expanded={panel?.kind === 'safe' && panel.id === a.id} onClick={() => setPanel(panel?.kind === 'safe' && panel.id === a.id ? null : { kind: 'safe', id: a.id })}>Safe delete</button>}
+                    {a.kind === 'gmail' && <button className="btn ghost" aria-expanded={panel?.kind === 'learn' && panel.id === a.id} onClick={() => setPanel(panel?.kind === 'learn' && panel.id === a.id ? null : { kind: 'learn', id: a.id })}>Learn</button>}
                     <button className="btn ghost danger" onClick={() => void remove(a)}>Remove</button>
                   </div>
                   {panel?.id === a.id && panel?.kind === 'safe' && <SafeDeletePanel account={a} onClose={() => setPanel(null)} onSaved={load} />}
@@ -572,10 +572,12 @@ export default function MailboxSettings() {
             {accounts.length === 0 && <div className="empty-state"><p>No mailboxes yet.</p></div>}
             <AwaySwitch />
           </div>
-          <button className="btn primary" onClick={() => edit()}><PlusSimpleIcon size={15} /> Add mailbox</button>{' '}
-          <button className="btn" onClick={() => edit(undefined, 'pop3')}>Add POP3 mailbox</button>{' '}
-          <button className="btn" aria-expanded={showTakeout} onClick={() => setShowTakeout((show) => !show)}>Import Gmail Takeout</button>{' '}
-          <button className="btn" onClick={() => setPushSetup(true)}>Own domain (Cloudflare Email Routing)</button>
+          <div className="settings-actions">
+            <button className="btn primary" onClick={() => edit()}><PlusSimpleIcon size={15} /> Add mailbox</button>
+            <button className="btn" onClick={() => edit(undefined, 'pop3')}>Add POP3 mailbox</button>
+            <button className="btn" aria-expanded={showTakeout} onClick={() => setShowTakeout((show) => !show)}>Import Gmail Takeout</button>
+            <button className="btn" onClick={() => setPushSetup(true)}>Own domain (Cloudflare Email Routing)</button>
+          </div>
           {showTakeout && <GmailTakeoutSettings onImported={onImported} />}
         </>
       )}

@@ -127,29 +127,31 @@ export default function DisposableSettings() {
       {adding && data && <NewAddressForm domains={data.domains} onCancel={() => setAdding(false)} onCreated={() => { setAdding(false); void load(); }} />}
       {data && data.addresses.length === 0 && !adding && <p className="dim">No disposable addresses yet.</p>}
       {data && data.addresses.length > 0 && (
-        <table className="settings-table">
-          <thead><tr><th /><th>Address</th><th>Label</th><th>Status</th><th>Received</th><th>Last sender</th><th>Expires</th><th /></tr></thead>
-          <tbody>
-            {data.addresses.map((a) => (
-              <tr key={a.id}>
-                <td><input type="checkbox" checked={sel.has(a.id)} onChange={() => toggle(a.id)} aria-label={`Select ${a.address}`} /></td>
-                <td><code>{a.address}</code></td>
-                <td>{a.label || '—'}{a.leakDomains.length > 0 && <span title={`Also written to by ${a.leakDomains.join(', ')}`}> ⚠ leaked?</span>}</td>
-                <td title={a.status === 'stopped' ? `${a.stoppedStored} mail${a.stoppedStored === 1 ? '' : 's'} in the Bin since it was stopped` : undefined}>{a.status === 'stopped' ? `stopped ${when(a.stoppedAt)}` : 'active'}</td>
-                <td>{a.receivedCount}</td>
-                <td>{a.lastSender || '—'}</td>
-                <td>{when(a.expiresAt)}</td>
-                <td style={{ whiteSpace: 'nowrap' }}>
-                  <button className="btn ghost" onClick={() => navigate({ page: 'mail', scope: 'unified', folder: 'inbox', q: `disposable:${a.id}` })}>Mail</button>
-                  {a.status === 'active'
-                    ? <button className="btn ghost danger" onClick={() => void stopWithUndo(a.id, load)}>Stop</button>
-                    : <button className="btn ghost" onClick={() => void act(a.id, 'start')}>Start</button>}
-                  <button className="btn ghost" title="Never delete mail from this address" disabled={a.keepAll} onClick={() => void keepAllFrom(a.id, load)}>{a.keepAll ? 'Keeping all' : 'Keep all'}</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="table-scroll">
+          <table className="settings-table">
+            <thead><tr><th /><th>Address</th><th>Label</th><th>Status</th><th>Received</th><th>Last sender</th><th>Expires</th><th /></tr></thead>
+            <tbody>
+              {data.addresses.map((a) => (
+                <tr key={a.id}>
+                  <td><input type="checkbox" checked={sel.has(a.id)} onChange={() => toggle(a.id)} aria-label={`Select ${a.address}`} /></td>
+                  <td><code>{a.address}</code></td>
+                  <td>{a.label || '—'}{a.leakDomains.length > 0 && <span title={`Also written to by ${a.leakDomains.join(', ')}`}> ⚠ leaked?</span>}</td>
+                  <td title={a.status === 'stopped' ? `${a.stoppedStored} mail${a.stoppedStored === 1 ? '' : 's'} in the Bin since it was stopped` : undefined}>{a.status === 'stopped' ? `stopped ${when(a.stoppedAt)}` : 'active'}</td>
+                  <td>{a.receivedCount}</td>
+                  <td>{a.lastSender || '—'}</td>
+                  <td>{when(a.expiresAt)}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}>
+                    <button className="btn ghost" onClick={() => navigate({ page: 'mail', scope: 'unified', folder: 'inbox', q: `disposable:${a.id}` })}>Mail</button>
+                    {a.status === 'active'
+                      ? <button className="btn ghost danger" onClick={() => void stopWithUndo(a.id, load)}>Stop</button>
+                      : <button className="btn ghost" onClick={() => void act(a.id, 'start')}>Start</button>}
+                    <button className="btn ghost" title="Never delete mail from this address" disabled={a.keepAll} onClick={() => void keepAllFrom(a.id, load)}>{a.keepAll ? 'Keeping all' : 'Keep all'}</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       <CatchAllPanel onCreated={() => void load()} />
     </div>

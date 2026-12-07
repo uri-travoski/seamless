@@ -151,17 +151,19 @@ export default function CatchAllPanel({ onCreated }: { onCreated?: () => void })
       {data.domains.length === 0
         ? <p className="dim">No domain yet. Add a catch-all domain below, or an “Own domain (Cloudflare Email Routing)” mailbox in Settings → Mailboxes.</p>
         : (
-          <table className="settings-table">
-            <thead><tr><th>Domain</th><th>Delivered by</th><th>Mail to an address you have not created</th><th>Stopped addresses</th></tr></thead>
-            <tbody>{data.domains.map((d) => (
-              <tr key={d.domain}><td><code>{d.domain}</code></td><td>{d.via === 'catchall' ? 'Catch-all mailbox' : 'Cloudflare route'}</td>
-                <td><select aria-label={`Unknown address policy for ${d.domain}`} value={d.policy} onChange={(e) => void setPolicy(d, e.target.value as Policy)}>
-                  {(Object.keys(POLICY_TEXT) as Policy[]).map((p) => <option key={p} value={p}>{POLICY_TEXT[p]}</option>)}</select></td>
-                <td>{d.via === 'cloudflare'
-                  ? <label title="The Cloudflare Worker refuses mail to a stopped address at SMTP time, so nothing is stored"><input type="checkbox" checked={!!d.rejectStopped} onChange={(e) => void api.put(`/api/push-inboxes/${d.token}`, { rejectStopped: e.target.checked }).then(load, () => toast('Failed', 'error'))} /> Reject at the door</label>
-                  : <span className="dim">Bin, then deleted</span>}</td></tr>
-            ))}</tbody>
-          </table>
+          <div className="table-scroll">
+            <table className="settings-table">
+              <thead><tr><th>Domain</th><th>Delivered by</th><th>Mail to an address you have not created</th><th>Stopped addresses</th></tr></thead>
+              <tbody>{data.domains.map((d) => (
+                <tr key={d.domain}><td><code>{d.domain}</code></td><td>{d.via === 'catchall' ? 'Catch-all mailbox' : 'Cloudflare route'}</td>
+                  <td><select aria-label={`Unknown address policy for ${d.domain}`} value={d.policy} onChange={(e) => void setPolicy(d, e.target.value as Policy)}>
+                    {(Object.keys(POLICY_TEXT) as Policy[]).map((p) => <option key={p} value={p}>{POLICY_TEXT[p]}</option>)}</select></td>
+                  <td>{d.via === 'cloudflare'
+                    ? <label title="The Cloudflare Worker refuses mail to a stopped address at SMTP time, so nothing is stored"><input type="checkbox" checked={!!d.rejectStopped} onChange={(e) => void api.put(`/api/push-inboxes/${d.token}`, { rejectStopped: e.target.checked }).then(load, () => toast('Failed', 'error'))} /> Reject at the door</label>
+                    : <span className="dim">Bin, then deleted</span>}</td></tr>
+              ))}</tbody>
+            </table>
+          </div>
         )}
       {data.mailboxes.map((m) => <MailboxCard key={m.accountId} m={m} onChange={() => void load()} />)}
       {adding
@@ -171,20 +173,22 @@ export default function CatchAllPanel({ onCreated }: { onCreated?: () => void })
         <>
           <h3>Unknown addresses</h3>
           <p className="settings-desc">Mail to these addresses is held for a week. Create the address to deliver what was held, or block it to drop everything sent to it.</p>
-          <table className="settings-table">
-            <thead><tr><th>Address</th><th>Last mail</th><th>Mail</th><th /></tr></thead>
-            <tbody>{data.unknown.map((u) => (
-              <tr key={u.id}>
-                <td><code>{u.address}</code>{u.status === 'blocked' && <span className="dim"> · blocked</span>}</td>
-                <td title={u.lastSubject}>{u.lastFrom || '—'} · {when(u.lastAt)}</td>
-                <td>{u.status === 'blocked' ? `${u.droppedCount} dropped` : `${u.held} held`}</td>
-                <td style={{ whiteSpace: 'nowrap' }}>
-                  {u.status === 'quarantine' && <><button className="btn ghost" onClick={() => void unknownAct(u, 'create')}>Create this address</button><button className="btn ghost danger" onClick={() => void unknownAct(u, 'block')}>Block</button></>}
-                  <button className="btn ghost" onClick={() => void unknownAct(u, 'remove')}>{u.status === 'blocked' ? 'Unblock' : 'Discard'}</button>
-                </td>
-              </tr>
-            ))}</tbody>
-          </table>
+          <div className="table-scroll">
+            <table className="settings-table">
+              <thead><tr><th>Address</th><th>Last mail</th><th>Mail</th><th /></tr></thead>
+              <tbody>{data.unknown.map((u) => (
+                <tr key={u.id}>
+                  <td><code>{u.address}</code>{u.status === 'blocked' && <span className="dim"> · blocked</span>}</td>
+                  <td title={u.lastSubject}>{u.lastFrom || '—'} · {when(u.lastAt)}</td>
+                  <td>{u.status === 'blocked' ? `${u.droppedCount} dropped` : `${u.held} held`}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}>
+                    {u.status === 'quarantine' && <><button className="btn ghost" onClick={() => void unknownAct(u, 'create')}>Create this address</button><button className="btn ghost danger" onClick={() => void unknownAct(u, 'block')}>Block</button></>}
+                    <button className="btn ghost" onClick={() => void unknownAct(u, 'remove')}>{u.status === 'blocked' ? 'Unblock' : 'Discard'}</button>
+                  </td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
         </>
       )}
     </div>

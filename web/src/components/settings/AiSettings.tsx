@@ -95,27 +95,29 @@ export default function AiSettings() {
       )}
 
       <h3>Feature mapping</h3>
-      <table className="tbl">
-        <thead><tr><th>Feature</th><th>Provider</th><th>Model override</th><th>On</th></tr></thead>
-        <tbody>
-          {tasks.map((t) => {
-            const meta = TASKS.find((x) => x.task === t.task)!;
-            return (
-              <tr key={t.task}>
-                <td><strong>{meta.label}</strong><div style={{ fontSize: 11.5, color: 'var(--md-text-faint)' }}>{meta.desc}</div></td>
-                <td>
-                  <select className="text-input" value={t.provider_id ?? ''} onChange={(e) => patchTask(t.task, { provider_id: e.target.value ? Number(e.target.value) : null })}>
-                    <option value="">—</option>
-                    {providers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                  </select>
-                </td>
-                <td><input className="text-input" value={t.model} placeholder="(provider default)" onChange={(e) => patchTask(t.task, { model: e.target.value })} /></td>
-                <td><input type="checkbox" checked={!!t.enabled} onChange={(e) => patchTask(t.task, { enabled: e.target.checked ? 1 : 0 })} /></td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      <div className="table-scroll">
+        <table className="tbl">
+          <thead><tr><th>Feature</th><th>Provider</th><th>Model override</th><th>On</th></tr></thead>
+          <tbody>
+            {tasks.map((t) => {
+              const meta = TASKS.find((x) => x.task === t.task)!;
+              return (
+                <tr key={t.task}>
+                  <td><strong>{meta.label}</strong><div style={{ fontSize: 11.5, color: 'var(--md-text-faint)' }}>{meta.desc}</div></td>
+                  <td>
+                    <select className="text-input" value={t.provider_id ?? ''} onChange={(e) => patchTask(t.task, { provider_id: e.target.value ? Number(e.target.value) : null })}>
+                      <option value="">—</option>
+                      {providers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                    </select>
+                  </td>
+                  <td><input className="text-input" value={t.model} placeholder="(provider default)" onChange={(e) => patchTask(t.task, { model: e.target.value })} /></td>
+                  <td><input type="checkbox" checked={!!t.enabled} onChange={(e) => patchTask(t.task, { enabled: e.target.checked ? 1 : 0 })} /></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

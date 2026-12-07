@@ -93,18 +93,27 @@ export default function Settings({ tab }: { tab: string }) {
   const id = tab === 'accounts' ? 'mailboxes' : tab;
   const tabs = TABS.filter((t) => (!t.admin || isAdmin) && (!viewing || VIEWER_TABS.has(t.id)))
     .map((t) => viewing && t.id === 'mailboxes' ? { ...t, name: 'IMAP backup', C: ImapBackupSettings } : t);
+  const groups = [...new Set(tabs.map((t) => t.group))];
   const current = tabs.find((t) => t.id === id) ?? tabs[0]!;
+  const openTab = (id: string) => navigate({ page: 'settings', tab: id });
   const back = () => navigate({ page: 'mail', scope: scopeToSlug(useMail.getState().scope, useMail.getState().overview), folder: 'inbox' });
 
   return (
     <section className="page settings-page">
       <nav className="settings-nav" aria-label="Settings">
-        <SettingsSearch tabs={tabs} isAdmin={isAdmin} />
+        <SettingsSearch tabs={tabs} isAdmin={isAdmin} viewing={viewing} />
         <button className="side-item back-to-mail" onClick={back}><BackIcon className="glyph" /><span className="name">Back to mail</span></button>
+        <select className="text-input settings-section-select" aria-label="Settings section" value={current.id} onChange={(e) => openTab(e.target.value)}>
+          {groups.map((group) => (
+            <optgroup key={group} label={group}>
+              {tabs.filter((t) => t.group === group).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </optgroup>
+          ))}
+        </select>
         {tabs.map((t, i) => (
           <Fragment key={t.id}>
             {(i === 0 || tabs[i - 1]!.group !== t.group) && <div className="settings-nav-group">{t.group}</div>}
-            <button className={`side-item ${current.id === t.id ? 'active' : ''}`} onClick={() => navigate({ page: 'settings', tab: t.id })}>
+            <button className={`side-item settings-tab ${current.id === t.id ? 'active' : ''}`} aria-current={current.id === t.id ? 'page' : undefined} onClick={() => openTab(t.id)}>
               <t.Icon className="glyph" />
               <span className="name">{t.name}</span>
             </button>

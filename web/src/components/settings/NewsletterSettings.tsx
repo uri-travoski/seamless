@@ -32,12 +32,14 @@ export default function NewsletterSettings() {
           <option value="trash">Bin</option><option value="archive">Archive</option>
         </select></div>
       {senders.length > 0 && (
-        <table className="plain-table"><tbody>
-          {senders.map((s) => (
-            <tr key={s.id}><td>{s.sender}</td><td>{LABEL[s.choice]}</td>
-              <td><button className="btn ghost" onClick={() => void api.del(`/api/newsletters/senders/${s.id}`).then(load)}>Forget</button></td></tr>
-          ))}
-        </tbody></table>
+        <div className="table-scroll">
+          <table className="plain-table"><tbody>
+            {senders.map((s) => (
+              <tr key={s.id}><td>{s.sender}</td><td>{LABEL[s.choice]}</td>
+                <td><button className="btn ghost" onClick={() => void api.del(`/api/newsletters/senders/${s.id}`).then(load)}>Forget</button></td></tr>
+            ))}
+          </tbody></table>
+        </div>
       )}
     </div>
   );

@@ -212,23 +212,25 @@ export default function BackupSettings() {
       {!backups.length ? (
         <p className="settings-desc">Nothing yet. Run one now, or turn on the schedule.</p>
       ) : (
-        <table className="tbl">
-          <thead><tr><th>When</th><th>Rows</th><th>Size</th><th /></tr></thead>
-          <tbody>
-            {backups.map((b) => (
-              <tr key={b.key}>
-                <td>{new Date(b.createdAt).toLocaleString()}</td>
-                <td>{b.rows}</td>
-                <td>{fmtBytes(b.bytes)}</td>
-                <td style={{ textAlign: 'right' }}>
-                  <button className="btn" disabled={!!busy} onClick={() => void verify(b.key)}>
-                    {busy === b.key ? 'Verifying…' : 'Verify'}
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="table-scroll">
+          <table className="tbl">
+            <thead><tr><th>When</th><th>Rows</th><th>Size</th><th /></tr></thead>
+            <tbody>
+              {backups.map((b) => (
+                <tr key={b.key}>
+                  <td>{new Date(b.createdAt).toLocaleString()}</td>
+                  <td>{b.rows}</td>
+                  <td>{fmtBytes(b.bytes)}</td>
+                  <td style={{ textAlign: 'right' }}>
+                    <button className="btn" disabled={!!busy} onClick={() => void verify(b.key)}>
+                      {busy === b.key ? 'Verifying…' : 'Verify'}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
 
       <ArchiveSettings />

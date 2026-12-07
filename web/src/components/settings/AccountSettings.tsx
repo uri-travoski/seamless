@@ -122,28 +122,33 @@ export function SafeDeletePanel({ account, onClose, onSaved }: { account: any; o
   };
 
   return (
-    <div style={{ border: '1px solid var(--md-border)', borderRadius: 8, padding: 12, marginTop: 10 }}>
-      <div style={{ fontWeight: 600, fontSize: 13 }}>Safe delete — {account.email}</div>
-      <p className="settings-desc">
-        Frees space at the provider: once a message is verifiably archived here (checksum-verified copy in your S3
-        bucket) and older than the grace window, it is removed from the origin mailbox. Seamless keeps the archive copy forever.
-      </p>
+    <section className="mailbox-settings-panel" aria-label={`Safe delete for ${account.email}`}>
+      <header>
+        <h3>Safe delete</h3>
+        <p className="settings-desc">
+          Free up space at your mail provider. Seamless verifies the archived copy in S3 before removing the original.
+        </p>
+      </header>
       <label className="checkbox-line">
         <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
-        Remove imported mail from the origin server
+        <strong>Remove archived mail from the provider</strong>
       </label>
-      <div style={{ display: 'flex', gap: 16, alignItems: 'center', margin: '8px 0', fontSize: 13 }}>
-        <label>Origin keeps the last
-          <input className="text-input" type="number" min={1} style={{ width: 70, margin: '0 6px' }}
+      <div className="mailbox-settings-fields">
+        <label className="field">
+          <span>Keep mail at the provider for (days)</span>
+          <input className="text-input" type="number" min={1}
             value={graceDays} onChange={(e) => setGraceDays(Number(e.target.value) || 30)} />
-          days</label>
-        <select className="text-input" style={{ width: 'auto' }} value={mode} onChange={(e) => setMode(e.target.value)}>
-          <option value="trash">Move to origin Trash (second safety net)</option>
-          <option value="expunge">Expunge at origin immediately</option>
-        </select>
+        </label>
+        <label className="field">
+          <span>When the retention period ends</span>
+          <select className="text-input" value={mode} onChange={(e) => setMode(e.target.value)}>
+            <option value="trash">Move to the provider’s Trash</option>
+            <option value="expunge">Permanently delete at the provider</option>
+          </select>
+        </label>
       </div>
       {preview && (
-        <p style={{ fontSize: 12.5, color: 'var(--md-text-soft)' }}>
+        <p className="mailbox-settings-preview">
           <b>{preview.count}</b> messages qualify for a checksum check before removal
           {preview.oldest ? ` (oldest: ${new Date(preview.oldest).toLocaleDateString()})` : ''}.
           {preview.count > 0 && <><br />{preview.mirror
@@ -151,11 +156,11 @@ export function SafeDeletePanel({ account, onClose, onSaved }: { account: any; o
             : 'Separate email backup coverage is unavailable.'}</>}
         </p>
       )}
-      <div style={{ display: 'flex', gap: 8 }}>
+      <div className="settings-actions">
         <button className="btn primary" onClick={() => void save()}>Save</button>
         <button className="btn ghost" onClick={onClose}>Cancel</button>
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -391,26 +396,28 @@ export default function AccountSettings() {
     <div>
       <h2>Accounts</h2>
       <p className="settings-desc">Each account syncs over IMAP (or OAuth for Gmail/Microsoft) and sends through its own outgoing server. Messages are archived as .eml in your S3 bucket.</p>
-      <table className="tbl">
-        <thead><tr><th></th><th>Email</th><th>Type</th><th>Safe delete</th><th></th></tr></thead>
-        <tbody>
-          {accounts.map((a) => (
-            <tr key={a.id}>
-              <td><span className="acct-dot" style={{ background: a.color, display: 'inline-block' }} /></td>
-              <td>{a.email}{a.name ? ` (${a.name})` : ''}</td>
-              <td>{a.kind === 'gmail' ? 'Gmail (OAuth)' : a.kind === 'microsoft' ? 'Microsoft (OAuth)' : `IMAP ${a.imapHost}:${a.imapPort}`}</td>
-              <td>{a.safeDeleteEnabled ? `on (${a.safeDeleteGraceDays}d, ${a.safeDeleteMode})` : 'off'}</td>
-              <td style={{ whiteSpace: 'nowrap' }}>
-                {a.kind === 'imap' && <button className="btn ghost" onClick={() => openEdit(a)}>Edit</button>}
-                <button className="btn ghost" onClick={() => setPanel(panel?.kind === 'safe' && panel.id === a.id ? null : { kind: 'safe', id: a.id })}>Safe delete</button>
-                {a.kind === 'gmail' && <button className="btn ghost" onClick={() => setPanel(panel?.kind === 'learn' && panel.id === a.id ? null : { kind: 'learn', id: a.id })}>Learn</button>}
-                <button className="btn ghost danger" onClick={() => void remove(a.id)}>Remove</button>
-              </td>
-            </tr>
-          ))}
-          {accounts.length === 0 && <tr><td colSpan={5} style={{ color: 'var(--md-text-faint)' }}>No accounts yet.</td></tr>}
-        </tbody>
-      </table>
+      <div className="table-scroll">
+        <table className="tbl">
+          <thead><tr><th></th><th>Email</th><th>Type</th><th>Safe delete</th><th></th></tr></thead>
+          <tbody>
+            {accounts.map((a) => (
+              <tr key={a.id}>
+                <td><span className="acct-dot" style={{ background: a.color, display: 'inline-block' }} /></td>
+                <td>{a.email}{a.name ? ` (${a.name})` : ''}</td>
+                <td>{a.kind === 'gmail' ? 'Gmail (OAuth)' : a.kind === 'microsoft' ? 'Microsoft (OAuth)' : `IMAP ${a.imapHost}:${a.imapPort}`}</td>
+                <td>{a.safeDeleteEnabled ? `on (${a.safeDeleteGraceDays}d, ${a.safeDeleteMode})` : 'off'}</td>
+                <td style={{ whiteSpace: 'nowrap' }}>
+                  {a.kind === 'imap' && <button className="btn ghost" onClick={() => openEdit(a)}>Edit</button>}
+                  <button className="btn ghost" onClick={() => setPanel(panel?.kind === 'safe' && panel.id === a.id ? null : { kind: 'safe', id: a.id })}>Safe delete</button>
+                  {a.kind === 'gmail' && <button className="btn ghost" onClick={() => setPanel(panel?.kind === 'learn' && panel.id === a.id ? null : { kind: 'learn', id: a.id })}>Learn</button>}
+                  <button className="btn ghost danger" onClick={() => void remove(a.id)}>Remove</button>
+                </td>
+              </tr>
+            ))}
+            {accounts.length === 0 && <tr><td colSpan={5} style={{ color: 'var(--md-text-faint)' }}>No accounts yet.</td></tr>}
+          </tbody>
+        </table>
+      </div>
       {panel?.kind === 'safe' && accounts.find((a) => a.id === panel.id) && (
         <SafeDeletePanel account={accounts.find((a) => a.id === panel.id)} onClose={() => setPanel(null)} onSaved={load} />
       )}

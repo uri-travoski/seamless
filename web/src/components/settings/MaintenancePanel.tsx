@@ -112,7 +112,7 @@ export default function MaintenancePanel() {
         <button className="btn ghost" disabled={!!busy} onClick={() => void runNow(task('reindex'))} title={data.bloatedIndexes.length ? `${data.bloatedIndexes.length} index(es) over 40% bloat` : 'No index is bloated'}>Rebuild bloated indexes{data.bloatedIndexes.length ? ` (${data.bloatedIndexes.length})` : ''}</button>
         <button className="btn ghost" disabled={!!busy} onClick={() => void vacuumFull()} style={full.length ? { borderColor: 'var(--md-danger, currentColor)' } : undefined}>Reclaim disk (VACUUM FULL){full.length ? ` — ${full.length} table(s) over 30% bloat` : ''}</button>
       </div>
-      <p className="dim" style={{ fontSize: 12, marginTop: -4 }}>Reclaim disk locks each table while it rewrites it. It only runs when you press the button, ideally at a quiet time.</p>
+      <p className="settings-desc">Reclaim disk locks each table while it rewrites it. It only runs when you press the button, ideally at a quiet time.</p>
 
       {orphans && (
         <div style={{ border: '1px solid var(--md-border)', borderRadius: 8, padding: 12, marginBottom: 12 }}>

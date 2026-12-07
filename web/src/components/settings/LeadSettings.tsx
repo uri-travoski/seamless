@@ -45,19 +45,21 @@ function SourceForm({ initial, biz, onSaved, onCancel }: { initial?: Source; biz
         <div>
           <p>{result.total === 0 ? 'No mail matches this search.' : `${result.total} message${result.total === 1 ? '' : 's'} match${result.total === 1 ? 'es' : ''}${result.total > result.matches.length ? ` (showing the latest ${result.matches.length})` : ''}. This is what would be extracted:`}</p>
           {result.matches.length > 0 && (
-            <table className="tbl">
-              <thead><tr><th>Email</th><th>Name</th><th>Contact</th><th>Suburb</th><th>Service</th></tr></thead>
-              <tbody>
-                {result.matches.map((m) => (
-                  <tr key={m.id}>
-                    <td title={m.from}>{m.subject || '(no subject)'}</td>
-                    <td>{m.fields.name ?? '—'}</td>
-                    <td>{m.fields.email ?? '—'}<br />{m.fields.phone ?? ''}</td>
-                    <td>{m.fields.suburb ?? '—'}</td><td>{m.fields.service ?? '—'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="table-scroll">
+              <table className="tbl">
+                <thead><tr><th>Email</th><th>Name</th><th>Contact</th><th>Suburb</th><th>Service</th></tr></thead>
+                <tbody>
+                  {result.matches.map((m) => (
+                    <tr key={m.id}>
+                      <td title={m.from}>{m.subject || '(no subject)'}</td>
+                      <td>{m.fields.name ?? '—'}</td>
+                      <td>{m.fields.email ?? '—'}<br />{m.fields.phone ?? ''}</td>
+                      <td>{m.fields.suburb ?? '—'}</td><td>{m.fields.service ?? '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
       )}
@@ -81,20 +83,22 @@ export default function LeadSettings() {
       ) : <p><button className="btn primary" onClick={() => setEditing('new')}>Add lead source</button></p>}
       {items && items.length === 0 && !editing && <p className="dim">No lead sources yet.</p>}
       {items && items.length > 0 && (
-        <table className="settings-table">
-          <thead><tr><th>Name</th><th>Search</th><th>Business</th><th>On</th><th /></tr></thead>
-          <tbody>
-            {items.map((s) => (
-              <tr key={s.id}>
-                <td>{s.name}</td><td><code>{s.query}</code></td><td>{bizName(s.businessId)}</td><td>{s.enabled ? 'Yes' : 'No'}</td>
-                <td>
-                  <button className="btn-link" onClick={() => setEditing(s)}>Edit</button>{' '}
-                  <button className="btn-link" onClick={() => { if (confirm(`Delete “${s.name}”? Leads already captured are kept.`)) void api.del(`/api/lead-sources/${s.id}`).then(load); }}>Delete</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="table-scroll">
+          <table className="settings-table">
+            <thead><tr><th>Name</th><th>Search</th><th>Business</th><th>On</th><th /></tr></thead>
+            <tbody>
+              {items.map((s) => (
+                <tr key={s.id}>
+                  <td>{s.name}</td><td><code>{s.query}</code></td><td>{bizName(s.businessId)}</td><td>{s.enabled ? 'Yes' : 'No'}</td>
+                  <td>
+                    <button className="btn-link" onClick={() => setEditing(s)}>Edit</button>{' '}
+                    <button className="btn-link" onClick={() => { if (confirm(`Delete “${s.name}”? Leads already captured are kept.`)) void api.del(`/api/lead-sources/${s.id}`).then(load); }}>Delete</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </>
   );

@@ -139,26 +139,26 @@ export default function RulesSettings() {
 
       {editing ? (
         <div style={{ border: '1px solid var(--md-border)', borderRadius: 8, padding: 14, marginTop: 14 }}>
-          <div style={{ display: 'flex', gap: 10 }}>
-            <div className="field" style={{ flex: '0 0 90px' }}><label>Order</label>
+          <div className="field-row">
+            <div className="field" style={{ flex: '0 1 90px' }}><label>Order</label>
               <input className="text-input" type="number" value={editing.ord} onChange={(e) => setEditing({ ...editing, ord: Number(e.target.value) })} /></div>
-            <div className="field" style={{ flex: '0 0 200px' }}><label>Match field</label>
+            <div className="field" style={{ flex: '1 1 160px' }}><label>Match field</label>
               <select className="text-input" value={editing.matchField} onChange={(e) => setEditing({ ...editing, matchField: e.target.value })}>
                 {FIELDS.map(([k, n]) => <option key={k} value={k}>{n}</option>)}
               </select></div>
-            <div className="field" style={{ flex: 1 }}><label>Match value</label>
+            <div className="field"><label>Match value</label>
               <input className="text-input" value={editing.matchValue} onChange={(e) => setEditing({ ...editing, matchValue: e.target.value })} /></div>
           </div>
           <div className="field"><label>Exclude if contains (comma-separated)</label>
             <input className="text-input" value={editing.excludeContains} onChange={(e) => setEditing({ ...editing, excludeContains: e.target.value })} /></div>
-          <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end' }}>
-            <div className="field" style={{ flex: '0 0 160px' }}><label>Action</label>
+          <div className="field-row" style={{ alignItems: 'flex-end' }}>
+            <div className="field" style={{ flex: '1 1 140px' }}><label>Action</label>
               <select className="text-input" value={editing.action} onChange={(e) => setEditing({ ...editing, action: e.target.value as 'label' | 'ai' })}>
                 <option value="label">Apply label</option>
                 <option value="ai">AI decides</option>
               </select></div>
             {editing.action === 'label' && (
-              <div className="field" style={{ flex: 1 }}><label>Label</label>
+              <div className="field"><label>Label</label>
                 <select className="text-input" value={editing.labelId ?? ''} onChange={(e) => setEditing({ ...editing, labelId: e.target.value ? Number(e.target.value) : null })}>
                   <option value="">Choose…</option>
                   {labels.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}

@@ -10,9 +10,9 @@ interface Team { allowSnooze: boolean; autoAssign: 'off' | 'round_robin'; member
 interface Person { id: number; email: string; name: string }
 
 const ROLE_HELP: Record<Share['role'], string> = {
-  viewer: 'Viewer — can read, cannot change or send',
-  responder: 'Responder — can read, reply and send as this mailbox',
-  manager: 'Manager — responder, plus managing assignments',
+  viewer: 'Can read mail.',
+  responder: 'Can read, reply and send as this mailbox.',
+  manager: 'Can read, reply, send and manage assignments.',
 };
 
 export function SharePanel({ account, onClose }: { account: { id: number; email: string }; onClose: () => void }) {
@@ -49,28 +49,36 @@ export function SharePanel({ account, onClose }: { account: { id: number; email:
   const free = people.filter((p) => !shares.some((s) => s.userId === p.id));
 
   return (
-    <div style={{ border: '1px solid var(--md-border)', borderRadius: 8, padding: 12, marginTop: 10 }}>
-      <div style={{ fontWeight: 600, fontSize: 13 }}>Share {account.email} with…</div>
-      <p className="settings-desc">People you share with see this mailbox in their switcher under “Shared”. Tick “Also share my labels” to offer your labels too: the person can accept or reject them.</p>
+    <section className="mailbox-settings-panel" aria-label={`Share mailbox ${account.email}`}>
+      <header>
+        <h3>Share mailbox</h3>
+        <p className="settings-desc">People you invite can open this mailbox under “Shared” in their mailbox switcher.</p>
+      </header>
       {shares.map((s) => (
-        <div key={s.userId} className="row" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 6 }}>
-          <span style={{ flex: 1 }}>{s.name || s.email} <span className="dim">{s.email}</span></span>
-          <select className="text-input" value={s.role} onChange={(e) => void put(s.userId, e.target.value as Share['role'])} title={ROLE_HELP[s.role]}>
-            <option value="viewer">Viewer</option><option value="responder">Responder</option><option value="manager">Manager</option>
-          </select>
-          <button className="btn ghost danger" onClick={() => void revoke(s)}>Remove</button>
-          <div style={{ flexBasis: '100%', fontSize: 12.5 }}>
-            <label><input type="checkbox" checked={!!s.labelsShared} onChange={(e) => void put(s.userId, s.role, { shareLabels: e.target.checked })} /> Also share my labels with this person</label>
-            {s.labelsShared && <> <span className="dim">({LABEL_STATUS[s.labelsStatus ?? 'none']}; {s.labelIds?.length ? `${s.labelIds.length} picked` : 'all labels'})</span>{' '}
-              <button className="btn ghost small" onClick={() => setPicking(picking === s.userId ? null : s.userId)}>Pick labels</button>
-              {s.labelsStatus === 'rejected' && <button className="btn ghost small" onClick={() => void put(s.userId, s.role, { shareLabels: true, reoffer: true })}>Offer again</button>}</>}
+        <div key={s.userId} className="mailbox-settings-group">
+          <div className="mailbox-share-member">
+            <div><strong>{s.name || s.email}</strong>{s.name && <div className="dim">{s.email}</div>}</div>
+            <select className="text-input" value={s.role} onChange={(e) => void put(s.userId, e.target.value as Share['role'])} aria-label={`Role for ${s.name || s.email}`} title={ROLE_HELP[s.role]}>
+              <option value="viewer">Viewer</option><option value="responder">Responder</option><option value="manager">Manager</option>
+            </select>
+            <button className="btn ghost danger" onClick={() => void revoke(s)}>Remove</button>
+          </div>
+          <div>
+            <label className="checkbox-line"><input type="checkbox" checked={!!s.labelsShared} onChange={(e) => void put(s.userId, s.role, { shareLabels: e.target.checked })} /> Share my labels</label>
+            {s.labelsShared && (
+              <div className="settings-actions">
+                <span className="dim">{[LABEL_STATUS[s.labelsStatus ?? 'none'], s.labelIds?.length ? `${s.labelIds.length} selected` : 'All labels'].filter(Boolean).join(' · ')}</span>
+                <button className="btn ghost small" aria-expanded={picking === s.userId} onClick={() => setPicking(picking === s.userId ? null : s.userId)}>Pick labels</button>
+                {s.labelsStatus === 'rejected' && <button className="btn ghost small" onClick={() => void put(s.userId, s.role, { shareLabels: true, reoffer: true })}>Offer again</button>}
+              </div>
+            )}
             {picking === s.userId && (
-              <div style={{ margin: '6px 0 0 20px' }}>
+              <div className="mailbox-settings-nested">
                 {myLabels.length === 0 && <span className="dim">You have no labels yet.</span>}
                 {myLabels.map((l) => {
                   const ids = s.labelIds ?? [];
                   const on = ids.includes(l.id);
-                  return <label key={l.id} style={{ display: 'block' }}><input type="checkbox" checked={on}
+                  return <label key={l.id} className="checkbox-line"><input type="checkbox" checked={on}
                     onChange={() => void put(s.userId, s.role, { shareLabels: true, labelIds: on ? ids.filter((x) => x !== l.id) : [...ids, l.id] })} /> {l.name}</label>;
                 })}
                 <div className="dim">Nothing ticked = all your labels.</div>
@@ -80,36 +88,57 @@ export function SharePanel({ account, onClose }: { account: { id: number; email:
         </div>
       ))}
       {shares.length === 0 && <div className="dim">Not shared with anyone.</div>}
+      <div className="mailbox-settings-group">
+        <h4>Invite someone</h4>
+        <div className="mailbox-settings-fields">
+          <div className="field">
+            <label htmlFor={`share-person-${account.id}`}>Person</label>
+            <select className="text-input" id={`share-person-${account.id}`} value={who} onChange={(e) => setWho(e.target.value)}>
+              <option value="">Pick a person…</option>
+              {free.map((p) => <option key={p.id} value={p.id}>{p.name ? `${p.name} (${p.email})` : p.email}</option>)}
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor={`share-role-${account.id}`}>Role</label>
+            <select className="text-input" id={`share-role-${account.id}`} value={role} onChange={(e) => setRole(e.target.value as Share['role'])} aria-describedby={`share-role-help-${account.id}`}>
+              <option value="viewer">Viewer</option>
+              <option value="responder">Responder</option>
+              <option value="manager">Manager</option>
+            </select>
+            <span className="hint" id={`share-role-help-${account.id}`}>{ROLE_HELP[role]}</span>
+          </div>
+        </div>
+        <label className="checkbox-line">
+          <input type="checkbox" checked={shareLabels} onChange={(e) => setShareLabels(e.target.checked)} />
+          <span><strong>Also share my labels</strong><span className="hint">The recipient can accept or decline your labels.</span></span>
+        </label>
+        <button className="btn primary" disabled={!who} onClick={() => { void put(Number(who), role, shareLabels ? { shareLabels: true } : {}); setWho(''); setShareLabels(false); }}>Share</button>
+      </div>
       {team && (
-        <div style={{ borderTop: '1px solid var(--md-border)', marginTop: 10, paddingTop: 8 }}>
-          <div style={{ fontWeight: 600, fontSize: 13 }}>Team settings</div>
-          <label style={{ display: 'block', fontSize: 12.5, marginTop: 4 }}><input type="checkbox" checked={team.allowSnooze} onChange={(e) => void saveTeam({ allowSnooze: e.target.checked })} /> Allow snoozing: a snooze hides the thread for everyone on this mailbox. Follow-up reminders stay with the owner.</label>
-          <label style={{ display: 'block', fontSize: 12.5, marginTop: 4 }}><input type="checkbox" checked={team.autoAssign === 'round_robin'} onChange={(e) => void saveTeam({ autoAssign: e.target.checked ? 'round_robin' : 'off' })} /> Hand out new threads in turn (round robin). Only new mail that arrives live; replies and old mail are left alone.</label>
+        <div className="mailbox-settings-group">
+          <h4>Team settings</h4>
+          <label className="checkbox-line">
+            <input type="checkbox" checked={team.allowSnooze} onChange={(e) => void saveTeam({ allowSnooze: e.target.checked })} />
+            <span><strong>Allow snoozing</strong><span className="hint">Snoozing hides the thread for everyone on this mailbox. The mailbox owner keeps follow-up reminders.</span></span>
+          </label>
+          <label className="checkbox-line">
+            <input type="checkbox" checked={team.autoAssign === 'round_robin'} onChange={(e) => void saveTeam({ autoAssign: e.target.checked ? 'round_robin' : 'off' })} />
+            <span><strong>Assign new threads in turn</strong><span className="hint">Round robin applies to newly arriving threads. Replies and existing mail keep their assignments.</span></span>
+          </label>
           {team.autoAssign === 'round_robin' && (
-            <div style={{ margin: '4px 0 0 20px', fontSize: 12.5 }}>
+            <div className="mailbox-settings-nested">
               {team.members.map((m) => (
-                <label key={m.userId} style={{ display: 'block' }}><input type="checkbox" checked={m.inPool}
-                  onChange={() => void saveTeam({ pool: team.members.filter((x) => (x.userId === m.userId ? !x.inPool : x.inPool)).map((x) => x.userId) })} /> {m.name} <span className="dim">({m.role}){m.away ? ' · away' : ''}</span> takes part in round robin</label>
+                <label key={m.userId} className="checkbox-line"><input type="checkbox" checked={m.inPool}
+                  onChange={() => void saveTeam({ pool: team.members.filter((x) => (x.userId === m.userId ? !x.inPool : x.inPool)).map((x) => x.userId) })} />
+                  <span>{m.name || m.email} <span className="dim">({m.role}){m.away ? ' · away' : ''}</span></span>
+                </label>
               ))}
-              <div className="dim">Each person can switch themselves “away” in Settings → Mailboxes; they are skipped until they are back. If nobody is available the thread stays unassigned.</div>
+              <p className="settings-desc">People can mark themselves away in Settings → Accounts. If nobody is available, the thread stays unassigned.</p>
             </div>
           )}
         </div>
       )}
-      <div className="row" style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-        <select className="text-input" value={who} onChange={(e) => setWho(e.target.value)} aria-label="Person">
-          <option value="">Pick a person…</option>
-          {free.map((p) => <option key={p.id} value={p.id}>{p.name || p.email} ({p.email})</option>)}
-        </select>
-        <select className="text-input" value={role} onChange={(e) => setRole(e.target.value as Share['role'])} aria-label="Role">
-          <option value="viewer">{ROLE_HELP.viewer}</option>
-          <option value="responder">{ROLE_HELP.responder}</option>
-          <option value="manager">{ROLE_HELP.manager}</option>
-        </select>
-        <label style={{ alignSelf: 'center', fontSize: 12.5 }}><input type="checkbox" checked={shareLabels} onChange={(e) => setShareLabels(e.target.checked)} /> Also share my labels with this person</label>
-        <button className="btn primary" disabled={!who} onClick={() => { void put(Number(who), role, shareLabels ? { shareLabels: true } : {}); setWho(''); setShareLabels(false); }}>Share</button>
-        <button className="btn ghost" onClick={onClose}>Close</button>
-      </div>
-    </div>
+      <div className="settings-actions"><button className="btn" onClick={onClose}>Close</button></div>
+    </section>
   );
 }
