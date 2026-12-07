@@ -99,7 +99,7 @@ DATA_DIR=/var/lib/seamless NODE_ENV=production npm start --workspace server
 
 Point `DATABASE_URL` at your Postgres (pgvector image), `S3_*` at your MinIO/R2/B2 bucket, and set `PUBLIC_URL`. Put a TLS-terminating reverse proxy in front.
 
-Or run the image, which serves the API and the built web app:
+Or run the [image from GitHub Container Registry](https://github.com/users/uri-travoski/packages/container/package/seamless), which serves the API and the web app.
 
 ```bash
 docker run -d --name seamless --restart unless-stopped -p 4900:4900 \
