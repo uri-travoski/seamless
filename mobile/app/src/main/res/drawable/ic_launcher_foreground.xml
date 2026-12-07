@@ -1,0 +1,38 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Keep the artwork inside the adaptive icon's 66 dp safe circle. -->
+    <group android:scaleX="0.134" android:scaleY="0.134" android:translateX="19.696" android:translateY="19.696">
+        <path android:fillAlpha="0.72" android:pathData="M132,93H380V107H132Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:startX="0" android:startY="93" android:endX="0" android:endY="419" android:type="linear">
+                    <item android:offset="0" android:color="#66C7FF" />
+                    <item android:offset="0.48" android:color="#2490FF" />
+                    <item android:offset="1" android:color="#0062EB" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:fillAlpha="0.88" android:pathData="M114,115H398V131H114Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:startX="0" android:startY="93" android:endX="0" android:endY="419" android:type="linear">
+                    <item android:offset="0" android:color="#66C7FF" />
+                    <item android:offset="0.48" android:color="#2490FF" />
+                    <item android:offset="1" android:color="#0062EB" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:pathData="M96,141H416V341H96Z M72,268H86V351H426V268H440V419H72Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:startX="0" android:startY="93" android:endX="0" android:endY="419" android:type="linear">
+                    <item android:offset="0" android:color="#66C7FF" />
+                    <item android:offset="0.48" android:color="#2490FF" />
+                    <item android:offset="1" android:color="#0062EB" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="7.5"
+            android:strokeLineCap="round" android:strokeLineJoin="round"
+            android:pathData="M122,165 L243,260.7 Q256,271 269,260.7 L390,165 M122,317 L216,239.4 M390,317 L296,239.4" />
+        <path android:fillColor="#FFFFFF" android:pathData="M218,379H294A6,6 0,0 1,294 391H218A6,6 0,0 1,218 379Z" />
+    </group>
+</vector>
