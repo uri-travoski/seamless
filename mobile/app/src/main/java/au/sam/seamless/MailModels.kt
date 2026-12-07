@@ -81,6 +81,31 @@ data class EmailPage(val total: Int, val emails: List<ApiEmail>)
 
 @Serializable data class ApiServerSettings(val undoSendSeconds: Int = 10, val snoozeWakeOnReply: Boolean = true)
 
+@Serializable
+data class ApiNotification(
+    val id: Long,
+    val type: String,
+    val title: String,
+    val body: String = "",
+    val link: String? = null,
+    val count: Int = 1,
+    val read: Boolean = false,
+    val updatedAt: Long = 0,
+) {
+    val emailOpen: Boolean get() = type == "mail.opened" || type == "mail.viewed"
+    val messageId: Long? get() = MESSAGE_LINK.matchEntire(link.orEmpty())?.groupValues?.get(1)?.toLongOrNull()
+
+    private companion object {
+        val MESSAGE_LINK = Regex("/mail/msg/m([1-9][0-9]*)(?:/opens)?")
+    }
+}
+
+@Serializable
+data class ApiNotificationSummary(
+    val unread: Int = 0,
+    val latest: List<ApiNotification> = emptyList(),
+)
+
 @Serializable data class ApiNotificationPrefs(val mutedAccountIds: List<Int> = emptyList())
 
 @Serializable data class ApiIdentity(val email: String = "", val name: String = "", val accountId: Int = 0, val isDefault: Boolean = false, val isAlias: Boolean = false, val id: Int? = null, val bccSelf: Boolean = false)

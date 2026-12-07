@@ -60,6 +60,7 @@ fun HomeScreen(vm: AppViewModel) {
     when (vm.overlay) {
         Overlay.Settings -> { SettingsScreen(vm, mail) { vm.overlay = Overlay.None }; return }
         Overlay.Labels -> { LabelsScreen(mail) { vm.overlay = Overlay.None }; return }
+        Overlay.Notifications -> { NotificationsScreen(mail) { vm.overlay = Overlay.None }; return }
         Overlay.None -> {}
     }
     Box(Modifier.fillMaxSize()) {
@@ -71,7 +72,7 @@ fun HomeScreen(vm: AppViewModel) {
                 onSettings = { vm.overlay = Overlay.Settings }, onLabels = { vm.overlay = Overlay.Labels }, onHelp = { help = true })
         },
     ) {
-        MailHome(mail, onMenu = { scope.launch { drawer.open() } })
+        MailHome(mail, onMenu = { scope.launch { drawer.open() } }, onNotifications = { vm.overlay = Overlay.Notifications })
     }
     mail.conversation?.let { conv -> ConversationScreen(mail, conv, vm.apiClient, vm.session) }
     mail.composer?.let { ComposeScreen(it) }
@@ -100,7 +101,7 @@ private fun NotificationAsk(vm: AppViewModel) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MailHome(mail: MailViewModel, onMenu: () -> Unit) {
+fun MailHome(mail: MailViewModel, onMenu: () -> Unit, onNotifications: () -> Unit) {
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(mail) {
         mail.snacks.collectLatest { s ->
@@ -135,7 +136,7 @@ fun MailHome(mail: MailViewModel, onMenu: () -> Unit) {
         ) { pad ->
             Column(Modifier.fillMaxSize().padding(pad)) {
                 if (selecting) SelectionBar(mail, onSheet = { sheet = it })
-                else TopBar(mail, onMenu, onSearch = mail::openSearch, onScope = { mail.pickerOpen = true })
+                else TopBar(mail, onMenu, onSearch = mail::openSearch, onScope = { mail.pickerOpen = true }, onNotifications = onNotifications)
                 if (!selecting) QuickChips(mail)
                 mail.alert?.let { AlertBanner(it) { alertOpen = true } }
                 mail.bannerOffer?.let { o -> OfferBanner(o) { action -> mail.answerOffer(o, action) } }
@@ -156,7 +157,7 @@ enum class Sheet { Label, Snooze, Move }
 // ---------------------------------------------------------------- top bar
 
 @Composable
-private fun TopBar(mail: MailViewModel, onMenu: () -> Unit, onSearch: () -> Unit, onScope: () -> Unit) {
+private fun TopBar(mail: MailViewModel, onMenu: () -> Unit, onSearch: () -> Unit, onScope: () -> Unit, onNotifications: () -> Unit) {
     Row(Modifier.fillMaxWidth().statusBarsPadding().height(60.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onMenu, modifier = Modifier.size(48.dp)) { Icon(Icons.Filled.Menu, contentDescription = "Open menu") }
         Box(
@@ -167,7 +168,12 @@ private fun TopBar(mail: MailViewModel, onMenu: () -> Unit, onSearch: () -> Unit
         ) { Text(if (mail.folder == "u:inbox") "Search mail" else "Search in ${mail.folderTitle}", color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
         Spacer(Modifier.width(8.dp))
         ScopeButton(mail, onScope)
-        Spacer(Modifier.width(8.dp))
+        IconButton(onClick = onNotifications) {
+            val unread = mail.notifications.unread
+            BadgedBox(badge = { if (unread > 0) Badge { Text(if (unread > 99) "99+" else unread.toString()) } }) {
+                Icon(Icons.Filled.Notifications, if (unread > 0) "Notifications, $unread unread" else "Notifications")
+            }
+        }
     }
 }
 

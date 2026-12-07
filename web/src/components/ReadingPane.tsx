@@ -634,6 +634,10 @@ function ConnectorButtons({ emailId }: { emailId: string }) {
   </>;
 }
 
+function recordMessageView(id: string) {
+  void api.post(`/api/message/${id}/viewed`).catch(() => {});
+}
+
 export default function ReadingPane() {
   const viewing = useSession((s) => s.mode === 'viewing');
   const selectedId = useMail((s) => s.selectedId);
@@ -649,6 +653,11 @@ export default function ReadingPane() {
   const [teachOpen, setTeachOpen] = useState(false);
 
   const selected = selectedId ? emails[selectedId] : null;
+  const openedId = selected && !selected.keywords.$draft ? selected.id : null;
+
+  useEffect(() => {
+    if (!viewing && openedId) recordMessageView(openedId);
+  }, [openedId, viewing]);
 
   useEffect(() => {
     setSummary(null);
@@ -747,7 +756,11 @@ export default function ReadingPane() {
             expanded={expanded.has(e.id)}
             onToggle={() => {
               const next = new Set(expanded);
-              if (next.has(e.id)) next.delete(e.id); else next.add(e.id);
+              if (next.has(e.id)) next.delete(e.id);
+              else {
+                next.add(e.id);
+                if (!viewing && !e.keywords.$draft) recordMessageView(e.id);
+              }
               setExpanded(next);
             }}
           />

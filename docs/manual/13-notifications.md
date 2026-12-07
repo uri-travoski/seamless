@@ -2,7 +2,14 @@
 
 ## The bell
 
-The bell in the top-right corner shows how many notifications are unread and, when clicked, the latest 20 (the list scrolls inside the pop-up): new mail, someone opening your email, send failures, mailboxes that can't sync, backups, security changes. Repeats collapse into one line ("Opened 5×"). Click a notification to go straight to it — an open goes to the **open report**, new mail to the message. **Mark all read** clears the badge (in every open tab); the gear opens the settings.
+The bell in the top-right corner shows your unread count and the latest 20 notifications. New mail opens the message. **Mark all read** clears the badge, and the gear opens notification settings.
+
+### Green eye notifications
+
+- **Opened in Seamless** records the first time you open a message in live Seamless on the web or Android. Tap it to return to the message. Reopening the same message leaves the original notification in place. On shared mailboxes, each reader gets their own notification.
+- **Someone opened your email** appears when a tracked message you sent records a recipient open. Repeat tracked opens can group into a single entry with a count. On the web, tap it to see the [open report](04-composing.md). On Android, it opens the sent message.
+
+Both appear under **Opened** in the web notification filters. Use separate **In-app** and **Push** controls for the two types under **Settings → Notifications**. In-app notifications are enabled by default. On Android, tap the bell next to the mailbox selector to see notifications. This list works without Android push permission.
 
 ## All notifications
 
@@ -20,7 +27,7 @@ Choose 25, 50 or 100 per page. Tick notifications to mark them read, unread, or 
 
 - A row per type with **In-app** (the bell) and **Push** (your phone or desktop).
 - **Mute mailboxes** — a muted mailbox still gets mail, it just doesn't notify.
-- **Quiet hours** — push is held between the times you set (Perth time); the bell still fills up.
+- **Quiet hours** — set **From** and **Until** in the time zone shown. Push is held during that period while the bell continues to receive notifications.
 - **Sound** — a short chime when something new arrives.
 
 The **Mailbox space** rows warn you (and the administrators) at 80 % and 100 % of your storage limit; they never stop mail arriving ([details](29-administrator.md)).

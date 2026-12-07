@@ -42,7 +42,9 @@ PostgreSQL stores the searchable mail index, labels, flags, and app settings. S3
 | `S3_ACCESS_KEY` and `S3_SECRET_KEY` | The bucket credentials |
 | `S3_FORCE_PATH_STYLE` | `true` or `false` to match the provider |
 
-For a B2 endpoint in region `us-west-004`, set `S3_ENDPOINT=https://s3.us-west-004.backblazeb2.com`. If Mail storage reports `getaddrinfo EAI_AGAIN https`, check the URL the container received for a duplicated `https://` prefix. A bucket lookup failure can indicate a mismatched name, region, or application key.
+For a B2 endpoint in region `us-west-004`, set `S3_ENDPOINT=https://s3.us-west-004.backblazeb2.com`. The two Compose files use the same unprefixed variable names in their own environment files. If you use a custom deployment, map its variables to `S3_ENDPOINT`, `S3_ACCESS_KEY`, and `S3_SECRET_KEY`.
+
+If you see **Invalid S3 endpoint** or `getaddrinfo EAI_AGAIN https`, check **Settings → Storage → Mail storage now** and compare the active endpoint with the value in the running container. Enter a single URL with one scheme. If you have a separate backup endpoint, check `S3_BACKUP_ENDPOINT` too. After editing a Compose environment file, recreate the app container with `docker compose --env-file <file> -f <compose-file> up -d --force-recreate app`. A bucket lookup failure after the URL is accepted can indicate a mismatched name, region, or application key.
 
 When moving an existing archive, copy the original objects and verify the destination before switching the endpoint. See [Storage](17-storage.md) for more detail.
 

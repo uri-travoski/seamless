@@ -30,8 +30,8 @@ const BLOB_TTL_MS = 3_600_000;
 export const INCLUDE_LEVELS = ['metadata', 'body', 'attachments', 'raw'] as const;
 type Include = typeof INCLUDE_LEVELS[number];
 
-/** Event types a webhook may subscribe to (webhook.failed is excluded so a broken hook can't feed itself). */
-export const WEBHOOK_EVENT_TYPES = ALL_EVENT_TYPES.filter((t) => t !== 'webhook.failed');
+/** Keep personal read activity in Seamless and prevent failed hooks from triggering themselves. */
+export const WEBHOOK_EVENT_TYPES = ALL_EVENT_TYPES.filter((t) => t !== 'webhook.failed' && t !== 'mail.viewed');
 
 interface HookRow {
   id: number; user_id: number; name: string; url: string; secret_enc: string; event_types: string[];

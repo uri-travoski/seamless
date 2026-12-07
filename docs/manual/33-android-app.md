@@ -18,7 +18,7 @@ Seamless and Viewer can run on the same machine, but the supplied stacks keep se
 2. Open the downloaded file. If Android asks whether to allow installs from that source, follow the prompt for your browser or file manager, then return to the installer and tap **Install**.
 3. Open **Seamless**. When upgrading, install an APK signed with the same key over your current app to keep its settings and sign-in. A signing mismatch can prevent an update. Ask your administrator for the matching APK before removing an existing installation.
 
-For builds installed from GitHub, open **Menu → Settings → About → Check for updates**. If the app offers an update, open the release and install its APK. Developers can build the app from `mobile/` and use `adb install -r seamless-1.2.8.apk` from a connected computer. An administrator can also arrange for their server to serve the file at `/downloads/seamless.apk` using `SEAMLESS_APK_PATH`. In Docker, the configured path must be readable inside the app container.
+For builds installed from GitHub, open **Menu → Settings → About → Check for updates**. If the app offers an update, open the release and install its APK. Developers can build the app from `mobile/` and use `adb install -r seamless-1.2.9.apk` from a connected computer. An administrator can also arrange for their server to serve the file at `/downloads/seamless.apk` using `SEAMLESS_APK_PATH`. In Docker, the configured path must be readable inside the app container.
 
 ## Connect and sign in
 
@@ -73,7 +73,8 @@ The app prompts you to save or discard unfinished work when you close the editor
 
 ## Notifications, app lock and other settings
 
-- **Notifications.** Choose new mail, critical alerts, hide message content, and mailbox mutes. With notifications allowed by Android, tapping a notification opens the message or alert. Dismissing the notification leaves the message unread.
+- **In-app notifications.** Tap the bell beside the mailbox selector to see the latest notifications and unread count. A green eye marks **Opened in Seamless** and tracked recipient opens. Tap a mail notification to open the message. Use **Mark all read** to clear the badge or the refresh button to fetch newer entries. First-open notifications require live Seamless 2.10.23 or later.
+- **Android system notifications.** Choose new mail, critical alerts, hide message content, and mailbox mutes. Tapping a system notification opens the message or alert. Dismissing it leaves the message unread.
 - **Push and background checks.** When Firebase push is active the app cancels periodic polling. Otherwise it checks for unread mail and alerts about every 15 minutes, subject to Android's background scheduling. **Check now** in notification settings runs an immediate check. Read-only IMAP backup arrivals do not generate new-mail notifications.
 - **App lock.** In **Settings**, turn on **App lock** and choose a six-digit PIN. If your device supports it, **Unlock with fingerprint** uses your Android fingerprint with the PIN as backup.
 - **Reading and appearance.** Choose conversation view, theme, text size or swipe actions. **Default From** selects your preferred sending identity. Update signatures in the web app.

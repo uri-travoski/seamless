@@ -216,6 +216,21 @@ class Api(
     fun saveUndoSeconds(baseUrl: String, seconds: Int): ApiResult<Unit> =
         call(baseUrl, "/api/settings/server", buildJsonObject { put("undoSendSeconds", seconds) }.toString(), method = "PUT") { }
 
+    fun notifications(baseUrl: String) =
+        getJson(baseUrl, "/api/notifications/summary") { json.decodeFromString<ApiNotificationSummary>(it) }
+
+    fun markNotificationsRead(baseUrl: String, id: Long? = null): ApiResult<Unit> {
+        val body = buildJsonObject {
+            if (id == null) put("all", true) else put("ids", JsonArray(listOf(JsonPrimitive(id))))
+        }
+        return call(baseUrl, "/api/notifications/read", body.toString()) { }
+    }
+
+    fun recordMessageView(baseUrl: String, id: String): ApiResult<Boolean> =
+        call(baseUrl, "/api/message/$id/viewed", "{}") {
+            json.parseToJsonElement(it).jsonObject["recorded"]?.jsonPrimitive?.booleanOrNull == true
+        }
+
     fun notificationPrefs(baseUrl: String) = getJson(baseUrl, "/api/notification-prefs") { json.decodeFromString<ApiNotificationPrefs>(it) }
     /** Sends only the mute list; the server leaves the other notification settings alone. */
     fun saveMutedAccounts(baseUrl: String, ids: List<Int>): ApiResult<Unit> =

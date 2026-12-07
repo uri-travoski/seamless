@@ -11,7 +11,7 @@ import kotlinx.coroutines.withContext
 
 enum class Screen { Splash, Login, Home }
 enum class LoginStep { Address, Password, Code }
-enum class Overlay { None, Settings, Labels }
+enum class Overlay { None, Settings, Labels, Notifications }
 
 class AppViewModel(private val app: SeamlessApp) : ViewModel() {
     private val api get() = app.api

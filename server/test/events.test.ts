@@ -62,6 +62,39 @@ describe('F-04 event bus', () => {
     expect((await one<any>("SELECT count FROM notifications WHERE type = 'mail.opened'"))?.count).toBe(1);
   });
 
+  it('explicit in-app opens create one personal notification even with concurrent requests', async () => {
+    const acct = await makeAccount('alice@demo.test');
+    const inbox = await makeMailbox(acct, 'INBOX', 'inbox');
+    await ingest(acct, inbox, rawEmail({ from: 'bob@demo.test', to: 'alice@demo.test', subject: 'Read me' }));
+    const message = (await one<{ id: number }>('SELECT id FROM messages WHERE account_id = ?', [acct]))!;
+    const id = `m${message.id}`;
+    const owner = await login(app);
+    const otherEmail = 'shared@demo.test';
+    const otherUser = await makeUser(otherEmail);
+    const other = await login(app, otherEmail);
+    const view = (cookie: string) => app.inject({ method: 'POST', url: `/api/message/${id}/viewed`, headers: { cookie } });
+
+    const body = await app.inject({ method: 'GET', url: `/api/message/${id}/body`, headers: { cookie: owner } });
+    expect(body.statusCode).toBe(200);
+    expect(await q("SELECT 1 FROM notifications WHERE type = 'mail.viewed'")).toHaveLength(0);
+    expect((await view(other)).statusCode).toBe(404);
+
+    const opened = await Promise.all([view(owner), view(owner)]);
+    expect(opened.map((r) => r.statusCode)).toEqual([200, 200]);
+    expect(opened.filter((r) => r.json().recorded)).toHaveLength(1);
+    const result = await app.inject({ method: 'GET', url: '/api/notifications?types=mail.viewed', headers: { cookie: owner } });
+    expect(result.json()).toMatchObject({ total: 1, unread: 1, items: [{
+      type: 'mail.viewed', title: 'Opened in Seamless', body: 'Read me', link: `/mail/msg/${id}`, accountId: acct,
+    }] });
+
+    await run("UPDATE notifications SET read_at = ? WHERE type = 'mail.viewed'", [Date.now()]);
+    expect((await view(owner)).json()).toEqual({ recorded: false });
+    await app.inject({ method: 'PUT', url: `/api/accounts/${acct}/shares`, headers: { cookie: owner }, payload: { userId: otherUser, role: 'viewer' } });
+    expect((await view(other)).json()).toEqual({ recorded: true });
+    expect(await q("SELECT 1 FROM notifications WHERE type = 'mail.viewed' AND user_id = ?", [otherUser])).toHaveLength(1);
+    expect(await q("SELECT 1 FROM notifications WHERE type = 'mail.viewed' AND user_id = ?", [TEST_USER])).toHaveLength(1);
+  });
+
   it('a read grouped notification starts a fresh one on the next open', async () => {
     const token = 'f'.repeat(32);
     await trackedSent(token);

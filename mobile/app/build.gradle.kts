@@ -18,8 +18,8 @@ android {
         applicationId = "au.sam.seamless"
         minSdk = 26
         targetSdk = 36
-        versionCode = 13
-        versionName = "1.2.8"
+        versionCode = 14
+        versionName = "1.2.9"
         // "Check for updates" (GitHub) is for sideloaded builds; build the Play bundle with -PplayStore to hide it
         buildConfigField("boolean", "GITHUB_UPDATES", (!project.hasProperty("playStore")).toString())
         resourceConfigurations += listOf("en")

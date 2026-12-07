@@ -24,6 +24,7 @@ export interface EventRow {
 export const DEFAULT_PREFS: Record<EventType, { inApp: boolean; push: boolean }> = {
   'mail.received': { inApp: true, push: true },        // push was always on for new mail
   'mail.opened': { inApp: true, push: false },
+  'mail.viewed': { inApp: true, push: false },
   'mail.bounced': { inApp: true, push: false },
   'send.failed': { inApp: true, push: true },
   'send.sent': { inApp: false, push: false },
@@ -118,6 +119,11 @@ export function render(ev: EventRow): Rendered {
       return { title: `New mail to ${p.address ?? 'a disposable address'}`, body: String(p.subject ?? ''), link: p.messageId ? `/mail/msg/m${p.messageId}` : null, groupKey: null, accountId };
     case 'disposable.leak':
       return { title: `${p.label || p.address || 'A disposable address'} may have been leaked`, body: `Mail arrived from ${p.senderDomain ?? 'another domain'}, but you signed up with ${p.signupDomain ?? 'someone else'}`, link: p.messageId ? `/mail/msg/m${p.messageId}` : '/settings/disposable', groupKey: `leak:${p.disposableId}:${p.senderDomain}`, accountId };
+    case 'mail.viewed':
+      return {
+        title: 'Opened in Seamless', body: String(p.subject || '(no subject)'),
+        link: p.messageId ? `/mail/msg/m${p.messageId}` : null, groupKey: null, accountId,
+      };
     case 'mail.opened':
       return {
         title: `${p.recipient || 'Your recipient'} opened ${quote(p.subject)}`,

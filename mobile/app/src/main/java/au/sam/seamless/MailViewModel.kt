@@ -52,6 +52,10 @@ class MailViewModel(
     var viewingMode by mutableStateOf(false); private set
     var selection by mutableStateOf<Set<String>>(emptySet()); private set
     var pickerOpen by mutableStateOf(false)
+    var notifications by mutableStateOf(ApiNotificationSummary()); private set
+    var notificationsLoading by mutableStateOf(false); private set
+    var notificationsError by mutableStateOf<String?>(null); private set
+    private var notificationRequest = 0
 
     val snacks = MutableSharedFlow<Snack>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
@@ -91,6 +95,7 @@ class MailViewModel(
     fun start() {
         scope.launch { main.reload(keep = false); checkSignedOut(main) }
         loadSide()
+        loadNotifications()
     }
 
     /** Overview, banners and the label/view lists – small calls, failures are quietly ignored (the list shows its own error). */
@@ -136,7 +141,7 @@ class MailViewModel(
         if (searchOpen && searched) scope.launch { results.reload(); checkSignedOut(results) }
     }
 
-    fun refresh() { refreshMailList(); loadSide() }
+    fun refresh() { refreshMailList(); loadSide(); loadNotifications() }
     fun retry() = refresh()
     fun loadMore() { scope.launch { main.loadMore() } }
 
@@ -223,7 +228,44 @@ class MailViewModel(
     fun open(e: ApiEmail) {
         if (e.mailboxRole == "drafts" || e.keywords["\$draft"] == true) { compose(ComposeRequest.Draft(e)); return }
         val mine = (overview?.mailboxes?.map { it.email.lowercase() }.orEmpty() + listOf(session.email.lowercase())).toSet()
+        recordMessageView(e.id)
         conversation = ConversationViewModel(api, session, this, scope, e, close = { conversation = null }, myEmails = { mine }).also { it.start() }
+    }
+
+    fun loadNotifications() {
+        val request = ++notificationRequest
+        notificationsLoading = true
+        notificationsError = null
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { api.notifications(base) }
+            if (request != notificationRequest) return@launch
+            when (result) {
+                is ApiResult.Ok -> notifications = result.value
+                is ApiResult.Failed -> notificationsError = result.message
+                is ApiResult.Network -> notificationsError = result.message
+                ApiResult.Unauthorized -> onSignedOut()
+            }
+            notificationsLoading = false
+        }
+    }
+
+    fun markNotificationsRead(id: Long? = null) {
+        scope.launch {
+            when (val result = withContext(Dispatchers.IO) { api.markNotificationsRead(base, id) }) {
+                is ApiResult.Ok -> loadNotifications()
+                is ApiResult.Failed -> snacks.tryEmit(Snack(result.message))
+                is ApiResult.Network -> snacks.tryEmit(Snack(result.message))
+                ApiResult.Unauthorized -> onSignedOut()
+            }
+        }
+    }
+
+    fun recordMessageView(id: String) {
+        if (viewingMode) return
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { api.recordMessageView(base, id) }
+            if (result is ApiResult.Ok && result.value) loadNotifications()
+        }
     }
 
     // ---- notification taps (T9.7) ----

@@ -87,6 +87,8 @@ class ConversationViewModel(
             return
         }
         expanded = expanded + id
+        val email = messages.firstOrNull { it.email.id == id }?.email
+        if (email != null && email.mailboxRole != "drafts" && email.keywords["\$draft"] != true) mail.recordMessageView(id)
         loadBody(id)
         scheduleRead(id)
     }

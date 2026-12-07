@@ -80,6 +80,31 @@ class MailTest {
     private fun api() = Api(PersistentCookieJar(MemoryStore()), "0.1.0", "Test", allowEmulatorHost = true)
     private fun base() = server.url("/").toString().trimEnd('/')
 
+    @Test fun emailOpenNotificationsUseTheServerListAndMessageLinks() {
+        val api = api()
+        val baseUrl = server.url("/").toString().trimEnd('/')
+        server.enqueue(MockResponse().setBody("""{"unread":2,"latest":[
+            {"id":5,"type":"mail.viewed","title":"Opened in Seamless","body":"Test subject","link":"/mail/msg/m42"},
+            {"id":4,"type":"mail.opened","title":"An open","link":"/mail/msg/m9/opens","count":2},
+            {"id":3,"type":"mail.received","title":"New mail","link":"/mail/msg/m7"}
+        ]}"""))
+        val summary = (api.notifications(baseUrl) as ApiResult.Ok).value
+        assertEquals(2, summary.unread)
+        assertEquals(listOf(true, true, false), summary.latest.map { it.emailOpen })
+        assertEquals(listOf(42L, 9L, 7L), summary.latest.map { it.messageId })
+        assertEquals("/api/notifications/summary", server.takeRequest().path)
+
+        server.enqueue(MockResponse().setBody("""{"recorded":true}"""))
+        assertEquals(ApiResult.Ok(true), api.recordMessageView(baseUrl, "m42"))
+        val record = server.takeRequest()
+        assertEquals("POST", record.method)
+        assertEquals("/api/message/m42/viewed", record.path)
+
+        server.enqueue(MockResponse().setBody("""{"ok":true}"""))
+        assertEquals(ApiResult.Ok(Unit), api.markNotificationsRead(baseUrl, 5))
+        assertEquals("""{"ids":[5]}""", server.takeRequest().body.readUtf8())
+    }
+
     @Test fun emailPageQueriesThenFetchesInOrder() {
         val sample = json.parseToJsonElement(res("email_page.json")).let { it as kotlinx.serialization.json.JsonObject }
         val responses = sample["methodResponses"] as kotlinx.serialization.json.JsonArray

@@ -1947,6 +1947,17 @@ CREATE INDEX message_activity_thread ON message_activity(account_id, thread_id, 
 CREATE INDEX processing_logs_email ON processing_logs(email_id, user_id, created_at DESC) WHERE email_id IS NOT NULL;
 `,
   },
+  {
+    id: 64,
+    sql: `
+CREATE TABLE message_views (
+  message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY (message_id, user_id)
+);
+CREATE INDEX message_views_user ON message_views(user_id);
+`,
+  },
 ];
 
 /** Run `fn` in one transaction. Events emitted through the client are only turned into

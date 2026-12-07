@@ -2,6 +2,8 @@
 
 Add and manage mailboxes under **Settings > Accounts**. Each mailbox syncs independently and merges into your unified inbox. **Add mailbox** opens a short wizard: address and colour → provider (detected from the address) → incoming → outgoing → **Test** (separate *Test incoming* and *Test outgoing* buttons that show each step: DNS, connect, TLS, sign-in, folders) → categories → identity (signature, aliases, Sent copy). A wrong password fails clearly at the *Sign in* step.
 
+On a narrow browser screen, use the **Settings section** picker to switch pages. **Mailboxes** lists your connected accounts. Switch to **Categories** to organise how mailboxes appear in the mailbox selector. To share a mailbox in live Seamless, choose **Share with…** on its card. Under **Invite someone**, choose a person and a role. Seamless explains what that role can do below the role selector. Use **Also share my labels** to offer your labels for them to accept, and **Team settings** to configure shared snoozing and round-robin assignments.
+
 ## IMAP / SMTP accounts
 
 For most providers (Fastmail, iCloud, company mail, self-hosted), choose **Add account** and enter:
