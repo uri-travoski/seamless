@@ -4,13 +4,19 @@ import type { ApiEmail, ApiEmailBody, ApiMailbox } from '@seamless/shared';
 let dbp: Promise<IDBPDatabase> | null = null;
 
 function getDb(): Promise<IDBPDatabase> {
-  dbp ??= openDB('seamless', 1, {
-    upgrade(db) {
-      db.createObjectStore('emails');
-      db.createObjectStore('queries');
-      db.createObjectStore('bodies');
-      db.createObjectStore('misc');
+  dbp ??= openDB('seamless', 2, {
+    upgrade(db, oldVersion, _newVersion, tx) {
+      if (oldVersion === 0) {
+        db.createObjectStore('emails');
+        db.createObjectStore('queries');
+        db.createObjectStore('bodies');
+        db.createObjectStore('misc');
+      } else {
+        // Fetch fresh bodies so cached HTML cannot render an older tracking pixel.
+        void tx.objectStore('bodies').clear();
+      }
     },
+    blocking() { void dbp?.then((db) => db.close()); dbp = null; },
   });
   return dbp;
 }

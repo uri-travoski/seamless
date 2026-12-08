@@ -635,9 +635,9 @@ function ConnectorButtons({ emailId }: { emailId: string }) {
   </>;
 }
 
-function recordMessageView(id: string) {
-  void api.post<{ recorded: boolean; notificationsChanged: boolean }>(`/api/message/${id}/viewed`)
-    .then((result) => { if (result.recorded || result.notificationsChanged) void useNotifs.getState().refresh(); })
+function acknowledgeMessageNotifications(id: string) {
+  void api.post<{ notificationsChanged: boolean }>(`/api/message/${id}/notifications/read`)
+    .then((result) => { if (result.notificationsChanged) void useNotifs.getState().refresh(); })
     .catch(() => {});
 }
 
@@ -661,7 +661,7 @@ export default function ReadingPane() {
   const selectedIndex = selectedId ? threadIds.indexOf(selectedId) : -1;
 
   useEffect(() => {
-    if (openedId) recordMessageView(openedId);
+    if (openedId) acknowledgeMessageNotifications(openedId);
   }, [openedId]);
 
   useEffect(() => {
@@ -771,7 +771,7 @@ export default function ReadingPane() {
               if (next.has(e.id)) next.delete(e.id);
               else {
                 next.add(e.id);
-                if (!e.keywords.$draft) recordMessageView(e.id);
+                if (!e.keywords.$draft) acknowledgeMessageNotifications(e.id);
               }
               setExpanded(next);
             }}

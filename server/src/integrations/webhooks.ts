@@ -31,7 +31,7 @@ export const INCLUDE_LEVELS = ['metadata', 'body', 'attachments', 'raw'] as cons
 type Include = typeof INCLUDE_LEVELS[number];
 
 /** Keep personal read activity in Seamless and prevent failed hooks from triggering themselves. */
-export const WEBHOOK_EVENT_TYPES = ALL_EVENT_TYPES.filter((t) => t !== 'webhook.failed' && t !== 'mail.viewed');
+export const WEBHOOK_EVENT_TYPES = ALL_EVENT_TYPES.filter((t) => t !== 'webhook.failed');
 
 interface HookRow {
   id: number; user_id: number; name: string; url: string; secret_enc: string; event_types: string[];

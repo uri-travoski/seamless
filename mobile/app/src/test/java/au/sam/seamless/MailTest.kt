@@ -89,24 +89,24 @@ class MailTest {
             {"id":3,"type":"mail.received","title":"New mail","link":"/mail/msg/m7"}
         ]}"""))
         val summary = (api.notifications(baseUrl) as ApiResult.Ok).value
-        assertEquals(2, summary.unread)
-        assertEquals(listOf(true, true, false), summary.latest.map { it.emailOpen })
-        assertEquals(listOf(42L, 9L, 7L), summary.latest.map { it.messageId })
+        assertEquals(1, summary.unread)
+        assertEquals(listOf(true, false), summary.latest.map { it.emailOpen })
+        assertEquals(listOf(9L, 7L), summary.latest.map { it.messageId })
         assertEquals("/api/notifications/summary", server.takeRequest().path)
 
-        server.enqueue(MockResponse().setBody("""{"recorded":true}"""))
-        assertEquals(ApiResult.Ok(true), api.recordMessageView(baseUrl, "m42"))
+        server.enqueue(MockResponse().setBody("""{"notificationsChanged":false}"""))
+        assertEquals(ApiResult.Ok(false), api.acknowledgeMessageNotifications(baseUrl, "m42"))
         val record = server.takeRequest()
         assertEquals("POST", record.method)
-        assertEquals("/api/message/m42/viewed", record.path)
+        assertEquals("/api/message/m42/notifications/read", record.path)
 
         server.enqueue(MockResponse().setBody("""{"recorded":false,"notificationsChanged":true}"""))
-        assertEquals(ApiResult.Ok(true), api.recordMessageView(baseUrl, "m42"))
-        assertEquals("/api/message/m42/viewed", server.takeRequest().path)
+        assertEquals(ApiResult.Ok(true), api.acknowledgeMessageNotifications(baseUrl, "m42"))
+        assertEquals("/api/message/m42/notifications/read", server.takeRequest().path)
 
         server.enqueue(MockResponse().setBody("""{"ok":true}"""))
-        assertEquals(ApiResult.Ok(Unit), api.markNotificationsRead(baseUrl, 5))
-        assertEquals("""{"ids":[5]}""", server.takeRequest().body.readUtf8())
+        assertEquals(ApiResult.Ok(Unit), api.markNotificationsRead(baseUrl, 4))
+        assertEquals("""{"ids":[4]}""", server.takeRequest().body.readUtf8())
     }
 
     @Test fun emailPageQueriesThenFetchesInOrder() {

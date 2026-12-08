@@ -6,10 +6,9 @@ The bell in the top-right corner shows your unread count and the latest 20 notif
 
 ### Green eye notifications
 
-- **Opened in Seamless** records the first time you open a message in live Seamless on the web or Android. The entry is already read and stays in the list so you can return to the message. On shared mailboxes, each reader gets their own entry.
-- **Someone opened your email** appears when a tracked message you sent records a recipient open. Repeat tracked opens can group into a single entry with a count. Tap it to open the sent message. On the web, use **Open report** in the message for more detail.
+**Someone opened your email** appears when a tracked message you sent records a recipient open. Repeat tracked opens can group into a single entry with a count. Tap it to open the sent message. On the web, use **Open report** in the message for more detail. Reading messages in the Seamless web or Android app only updates their read state and existing notifications.
 
-Both appear under **Opened** in the web notification filters. Use separate **In-app** and **Push** controls for the two types under **Settings → Notifications**. In-app notifications are enabled by default. On Android, tap the bell next to the mailbox selector to see notifications. This list works without Android push permission.
+Recipient opens appear under **Opened** in the web notification filters. Use the **In-app** and **Push** controls under **Settings → Notifications**. In-app notifications are enabled by default. On Android, tap the bell next to the mailbox selector to see notifications. This list works without Android push permission.
 
 ## All notifications
 

@@ -62,37 +62,31 @@ describe('F-04 event bus', () => {
     expect((await one<any>("SELECT count FROM notifications WHERE type = 'mail.opened'"))?.count).toBe(1);
   });
 
-  it('explicit in-app opens create one personal notification even with concurrent requests', async () => {
-    const acct = await makeAccount('alice@demo.test');
-    const inbox = await makeMailbox(acct, 'INBOX', 'inbox');
-    await ingest(acct, inbox, rawEmail({ from: 'bob@demo.test', to: 'alice@demo.test', subject: 'Read me' }));
-    const message = (await one<{ id: number }>('SELECT id FROM messages WHERE account_id = ?', [acct]))!;
-    const id = `m${message.id}`;
+  it('reading tracked mail never creates an open and legacy self-open rows are hidden', async () => {
+    const token = '8'.repeat(32);
+    const { msg } = await trackedSent(token);
+    const id = `m${msg.id}`;
     const owner = await login(app);
     const otherEmail = 'shared@demo.test';
-    const otherUser = await makeUser(otherEmail);
+    await makeUser(otherEmail);
     const other = await login(app, otherEmail);
-    const view = (cookie: string) => app.inject({ method: 'POST', url: `/api/message/${id}/viewed`, headers: { cookie } });
-
-    const body = await app.inject({ method: 'GET', url: `/api/message/${id}/body`, headers: { cookie: owner } });
+    const view = (cookie: string, route: string) => app.inject({ method: 'POST', url: `/api/message/${id}/${route}`, headers: { cookie } });
+    const body = await app.inject({ method: 'GET', url: `/api/message/${id}/body?remote=1`, headers: { cookie: owner } });
     expect(body.statusCode).toBe(200);
-    expect(await q("SELECT 1 FROM notifications WHERE type = 'mail.viewed'")).toHaveLength(0);
-    expect((await view(other)).statusCode).toBe(404);
-
-    const opened = await Promise.all([view(owner), view(owner)]);
-    expect(opened.map((r) => r.statusCode)).toEqual([200, 200]);
-    expect(opened.filter((r) => r.json().recorded)).toHaveLength(1);
+    expect(body.json().html).not.toContain(token);
+    expect((await view(other, 'notifications/read')).statusCode).toBe(404);
+    for (const route of ['notifications/read', 'viewed']) {
+      expect((await view(owner, route)).json()).toEqual({ recorded: false, notificationsChanged: false });
+    }
+    expect(await q('SELECT 1 FROM tracking_opens')).toHaveLength(0);
+    expect(await q("SELECT 1 FROM events WHERE type IN ('mail.opened', 'mail.viewed')")).toHaveLength(0);
+    await run("INSERT INTO notifications(user_id, type, title, created_at, updated_at) VALUES (?, 'mail.viewed', 'Legacy self-open', 0, 0)", [TEST_USER]);
+    await recordOpen(token, '192.0.2.9', 'Thunderbird');
+    const summary = (await app.inject({ method: 'GET', url: '/api/notifications/summary', headers: { cookie: owner } })).json();
+    expect(summary.unread).toBe(1);
+    expect(summary.latest.map((n: { type: string }) => n.type)).toEqual(['mail.opened']);
     const result = await app.inject({ method: 'GET', url: '/api/notifications?types=mail.viewed', headers: { cookie: owner } });
-    expect(result.json()).toMatchObject({ total: 1, unread: 0, items: [{
-      type: 'mail.viewed', title: 'Opened in Seamless', body: 'Read me', link: `/mail/msg/${id}`, accountId: acct, read: true,
-    }] });
-
-    await run("UPDATE notifications SET read_at = NULL WHERE type = 'mail.viewed'");
-    expect((await view(owner)).json()).toEqual({ recorded: false, notificationsChanged: true });
-    await app.inject({ method: 'PUT', url: `/api/accounts/${acct}/shares`, headers: { cookie: owner }, payload: { userId: otherUser, role: 'viewer' } });
-    expect((await view(other)).json()).toEqual({ recorded: true, notificationsChanged: false });
-    expect(await q("SELECT 1 FROM notifications WHERE type = 'mail.viewed' AND user_id = ?", [otherUser])).toHaveLength(1);
-    expect(await q("SELECT 1 FROM notifications WHERE type = 'mail.viewed' AND user_id = ?", [TEST_USER])).toHaveLength(1);
+    expect(result.json()).toMatchObject({ total: 0, items: [] });
   });
 
   it('reading a message clears arrival and open notifications only for that message and reader', async () => {
@@ -107,7 +101,6 @@ describe('F-04 event bus', () => {
     await ins(TEST_USER, 'mail.received', link);
     await ins(TEST_USER, 'disposable.received', link);
     await ins(TEST_USER, 'mail.opened', `${link}/opens`);
-    await ins(TEST_USER, 'mail.viewed', link);
     await ins(TEST_USER, 'reminder.due', link);
     await ins(TEST_USER, 'mail.received', `${link}0`);
     await ins(otherUser, 'mail.received', link);
@@ -122,8 +115,8 @@ describe('F-04 event bus', () => {
     ]);
     await recordOpen('9'.repeat(32), '9.9.9.9', 'UA');
     expect(await one("SELECT link FROM notifications WHERE type = 'mail.opened' AND read_at IS NULL")).toEqual({ link });
-    const reopened = await app.inject({ method: 'POST', url: `/api/message/m${msg.id}/viewed`, headers: { cookie } });
-    expect(reopened.json()).toEqual({ recorded: true, notificationsChanged: true });
+    const reopened = await app.inject({ method: 'POST', url: `/api/message/m${msg.id}/notifications/read`, headers: { cookie } });
+    expect(reopened.json()).toEqual({ recorded: false, notificationsChanged: true });
     expect(await q("SELECT 1 FROM notifications WHERE type = 'mail.opened' AND read_at IS NULL")).toHaveLength(0);
   });
 

@@ -3,7 +3,6 @@ import sanitizeHtml from 'sanitize-html';
 import type { ApiEmailBody, TrackingInfo } from '@seamless/shared';
 import { q, one } from '../db.ts';
 import { getBlob } from '../s3.ts';
-import { config } from '../config.ts';
 import { getMsgRow, getNote } from './store.ts';
 import { canPreviewPdf, imagePreviewInfo } from './imagePreview.ts';
 import { attachmentMeta } from './ingest.ts';
@@ -48,10 +47,8 @@ export function sanitizeEmailHtml(html: string, opts: {
   cids: Map<string, string>;      // cid -> partId
   galleryParts?: Set<string>;   // image parts displayed in the attachment gallery
   allowRemote: boolean;
-  trackingToken: string | null;
 }): { html: string; hasBlockedRemote: boolean } {
   let hasBlockedRemote = false;
-  const pixelUrl = opts.trackingToken ? `${config.publicUrl}/t/${opts.trackingToken}.gif` : null;
 
   const clean = sanitizeHtml(html, {
     allowedTags: sanitizeHtml.defaults.allowedTags.concat([
@@ -71,8 +68,8 @@ export function sanitizeEmailHtml(html: string, opts: {
       a: (tag, attribs) => ({ tagName: 'a', attribs: { ...attribs, target: '_blank', rel: 'noopener noreferrer' } }),
       img: (tag, attribs) => {
         const src = attribs.src ?? '';
-        // strip our own tracking pixel so viewing your sent mail doesn't count as an open
-        if (pixelUrl && src === pixelUrl) return { tagName: 'span', attribs: {} };
+        // Strip Seamless pixels even in older mail with a different public URL or no stored token.
+        if (/(?:^|\/)t\/[a-f0-9]{32}\.gif(?:[?#]|$)/i.test(src.trim())) return { tagName: 'span', attribs: {} };
         if (src.startsWith('cid:')) {
           const cid = src.slice(4).replace(/[<>]/g, '');
           const partId = opts.cids.get(cid);
@@ -159,7 +156,7 @@ export async function getEmailBody(userId: number, emailId: string, allowRemote:
   let hasBlockedRemote = false;
   if (parsed.html) {
     const res = sanitizeEmailHtml(String(parsed.html), {
-      rowId: row.id, cids, galleryParts, allowRemote, trackingToken: row.tracking_token,
+      rowId: row.id, cids, galleryParts, allowRemote,
     });
     html = res.html;
     hasBlockedRemote = res.hasBlockedRemote;

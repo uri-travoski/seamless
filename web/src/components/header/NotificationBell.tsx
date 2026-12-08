@@ -9,10 +9,8 @@ import {
   BellIcon, SettingsIcon, EnvelopeIcon, EyeIcon, WarningIcon, BackupIcon, ShieldIcon, ScheduledIcon, ChecksIcon,
 } from '../../icons.tsx';
 
-const isOpenType = (type: EventType) => type === 'mail.opened' || type === 'mail.viewed';
-
 export function NotifIcon({ type, size = 16 }: { type: EventType; size?: number }) {
-  if (isOpenType(type)) return <EyeIcon size={size} weight="fill" />;
+  if (type === 'mail.opened') return <EyeIcon size={size} weight="fill" />;
   if (type.startsWith('mail.') || type === 'disposable.received') return <EnvelopeIcon size={size} />;
   if (type.startsWith('send.') || type === 'sync.failed' || type === 'oauth.expiring') return <WarningIcon size={size} />;
   if (type.startsWith('backup.') || type.startsWith('storage.')) return <BackupIcon size={size} />;
@@ -30,7 +28,7 @@ export function NotifRow({ n, onOpen }: { n: ApiNotification; onOpen: () => void
   const isWarn = n.type === 'send.failed' || n.type === 'sync.failed' || n.type === 'backup.failed';
   return (
     <button className={`notif-row ${n.read ? '' : 'unread'} ${isWarn ? 'warn' : ''}`} onClick={onOpen}>
-      <span className={`notif-icon${isOpenType(n.type) ? ' opened' : ''}`}><NotifIcon type={n.type} /></span>
+      <span className={`notif-icon${n.type === 'mail.opened' ? ' opened' : ''}`}><NotifIcon type={n.type} /></span>
       <span className="notif-text">
         <span className="notif-title">{n.title}{n.count > 1 && <span className="notif-count">{n.type === 'mail.opened' ? `Opened ${n.count}×` : `×${n.count}`}</span>}</span>
         {n.body && <span className="notif-body">{n.body}</span>}

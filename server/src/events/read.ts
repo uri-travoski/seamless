@@ -7,7 +7,7 @@ export async function readMessageNotifications(userId: number, messageId: number
   const updated = await run(`
     UPDATE notifications SET read_at = ?
     WHERE user_id = ? AND read_at IS NULL
-      AND type IN ('mail.received', 'disposable.received', 'mail.opened', 'mail.viewed')
+      AND type IN ('mail.received', 'disposable.received', 'mail.opened')
       AND link IN (?, ?)`, [Date.now(), userId, link, `${link}/opens`]);
   if (updated) broadcast({ type: 'notifications' }, userId);
   return updated > 0;

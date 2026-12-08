@@ -58,7 +58,7 @@ describe('html sanitization', () => {
     const html = `<p onclick="x()">hi</p><script>evil()</script>` +
       `<img src="${config.publicUrl}/t/${TOKEN}.gif" width="1">` +
       `<img src="https://remote.test/banner.jpg">`;
-    const out = sanitizeEmailHtml(html, { rowId: 1, cids: new Map(), allowRemote: false, trackingToken: TOKEN });
+    const out = sanitizeEmailHtml(html, { rowId: 1, cids: new Map(), allowRemote: false });
     expect(out.html).not.toContain('script');
     expect(out.html).not.toContain('onclick');
     expect(out.html).not.toContain(`/t/${TOKEN}.gif`);
@@ -68,7 +68,7 @@ describe('html sanitization', () => {
 
   it('preserves newsletter table spans while keeping remote images blocked', () => {
     const html = '<table><tr><th colspan="2">Offers</th></tr><tr><td rowspan="2"><img src="https://example.test/offer.png"></td><td>Offer</td></tr><tr><td>Details</td></tr></table>';
-    const result = sanitizeEmailHtml(html, { rowId: 1, cids: new Map(), allowRemote: false, trackingToken: null });
+    const result = sanitizeEmailHtml(html, { rowId: 1, cids: new Map(), allowRemote: false });
     expect(result.html).toContain('<th colspan="2">');
     expect(result.html).toContain('<td rowspan="2">');
     expect(result.html).toContain('data-md-src="https://example.test/offer.png"');
@@ -77,17 +77,18 @@ describe('html sanitization', () => {
   });
 
   it('allows remote images when requested and rewrites cid refs', () => {
-    const html = `<img src="https://remote.test/a.png"><img src="cid:part1@x">`;
+    const html = `<img src="https://remote.test/a.png"><img src="cid:part1@x"><img src="https://old-host.test/t/${TOKEN}.gif?v=1">`;
     const out = sanitizeEmailHtml(html, {
-      rowId: 42, cids: new Map([['part1@x', '0']]), allowRemote: true, trackingToken: null,
+      rowId: 42, cids: new Map([['part1@x', '0']]), allowRemote: true,
     });
     expect(out.html).toContain('src="https://remote.test/a.png"');
     expect(out.html).toContain('src="/api/blob/m42/0"');
+    expect(out.html).not.toContain(TOKEN);
     expect(out.hasBlockedRemote).toBe(false);
   });
 
   it('forces safe link targets', () => {
-    const out = sanitizeEmailHtml('<a href="https://x.test">x</a>', { rowId: 1, cids: new Map(), allowRemote: true, trackingToken: null });
+    const out = sanitizeEmailHtml('<a href="https://x.test">x</a>', { rowId: 1, cids: new Map(), allowRemote: true });
     expect(out.html).toContain('rel="noopener noreferrer"');
     expect(out.html).toContain('target="_blank"');
   });

@@ -30,7 +30,9 @@ export interface NotificationQuery {
 }
 
 export async function listNotifications(userId: number, f: NotificationQuery): Promise<ApiNotificationPage> {
-  const where = ['n.user_id = ?'];
+  // Older releases and restored backups can contain notifications about the reader's own activity.
+  const visible = "n.user_id = ? AND n.type <> 'mail.viewed'";
+  const where = [visible];
   const params: unknown[] = [userId];
   if (f.status === 'unread') where.push('n.read_at IS NULL');
   if (f.status === 'read') where.push('n.read_at IS NOT NULL');
@@ -49,7 +51,7 @@ export async function listNotifications(userId: number, f: NotificationQuery): P
   const offset = Math.max(Number(f.offset) || 0, 0);
   const total = (await one<{ c: number }>(`SELECT COUNT(*) AS c FROM notifications n WHERE ${w}`, params))?.c ?? 0;
   const rows = await q(`${SELECT} WHERE ${w} ORDER BY n.updated_at DESC, n.id DESC LIMIT ? OFFSET ?`, [...params, limit, offset]);
-  const unread = (await one<{ c: number }>('SELECT COUNT(*) AS c FROM notifications WHERE user_id = ? AND read_at IS NULL', [userId]))?.c ?? 0;
+  const unread = (await one<{ c: number }>(`SELECT COUNT(*) AS c FROM notifications n WHERE ${visible} AND n.read_at IS NULL`, [userId]))?.c ?? 0;
   return { items: rows.map(toApi), total, unread };
 }
 

@@ -491,7 +491,7 @@ export interface ApiOpenReport {
 // ---- events + notifications (T0 F-04, T1 F-13/F-14) ----
 
 export type EventType =
-  | 'mail.received' | 'mail.opened' | 'mail.viewed' | 'mail.bounced'
+  | 'mail.received' | 'mail.opened' | 'mail.bounced'
   | 'send.failed' | 'send.sent'
   | 'reminder.due' | 'snooze.woke' | 'followup.due'
   | 'sync.failed' | 'oauth.expiring' | 'job.failed' | 'storage.unreachable'
@@ -508,7 +508,7 @@ export type EventType =
 /** UI filter groups on the notifications page (each maps to one or more event types). */
 export const NOTIFICATION_GROUPS: { id: string; name: string; types: EventType[] }[] = [
   { id: 'mail', name: 'New mail', types: ['mail.received', 'disposable.received', 'disposable.leak'] },
-  { id: 'opened', name: 'Opened', types: ['mail.opened', 'mail.viewed'] },
+  { id: 'opened', name: 'Opened', types: ['mail.opened'] },
   { id: 'reminders', name: 'Reminders', types: ['reminder.due'] },
   { id: 'followups', name: 'Follow-ups', types: ['followup.due'] },
   { id: 'snooze', name: 'Snooze', types: ['snooze.woke'] },

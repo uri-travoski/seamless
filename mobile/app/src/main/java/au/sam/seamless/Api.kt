@@ -217,7 +217,12 @@ class Api(
         call(baseUrl, "/api/settings/server", buildJsonObject { put("undoSendSeconds", seconds) }.toString(), method = "PUT") { }
 
     fun notifications(baseUrl: String) =
-        getJson(baseUrl, "/api/notifications/summary") { json.decodeFromString<ApiNotificationSummary>(it) }
+        getJson(baseUrl, "/api/notifications/summary") {
+            val summary = json.decodeFromString<ApiNotificationSummary>(it)
+            // The app can still connect to a server that sends historical self-open notifications.
+            val (legacy, visible) = summary.latest.partition { it.type == "mail.viewed" }
+            summary.copy(latest = visible, unread = (summary.unread - legacy.count { !it.read }).coerceAtLeast(0))
+        }
 
     fun markNotificationsRead(baseUrl: String, id: Long? = null): ApiResult<Unit> {
         val body = buildJsonObject {
@@ -226,11 +231,9 @@ class Api(
         return call(baseUrl, "/api/notifications/read", body.toString()) { }
     }
 
-    fun recordMessageView(baseUrl: String, id: String): ApiResult<Boolean> =
-        call(baseUrl, "/api/message/$id/viewed", "{}") {
-            val result = json.parseToJsonElement(it).jsonObject
-            result["recorded"]?.jsonPrimitive?.booleanOrNull == true ||
-                result["notificationsChanged"]?.jsonPrimitive?.booleanOrNull == true
+    fun acknowledgeMessageNotifications(baseUrl: String, id: String): ApiResult<Boolean> =
+        call(baseUrl, "/api/message/$id/notifications/read", "{}") {
+            json.parseToJsonElement(it).jsonObject["notificationsChanged"]?.jsonPrimitive?.booleanOrNull == true
         }
 
     fun notificationPrefs(baseUrl: String) = getJson(baseUrl, "/api/notification-prefs") { json.decodeFromString<ApiNotificationPrefs>(it) }

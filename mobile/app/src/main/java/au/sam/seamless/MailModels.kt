@@ -92,7 +92,7 @@ data class ApiNotification(
     val read: Boolean = false,
     val updatedAt: Long = 0,
 ) {
-    val emailOpen: Boolean get() = type == "mail.opened" || type == "mail.viewed"
+    val emailOpen: Boolean get() = type == "mail.opened"
     val messageId: Long? get() = MESSAGE_LINK.matchEntire(link.orEmpty())?.groupValues?.get(1)?.toLongOrNull()
 
     private companion object {

@@ -228,7 +228,7 @@ class MailViewModel(
     fun open(e: ApiEmail) {
         if (e.mailboxRole == "drafts" || e.keywords["\$draft"] == true) { compose(ComposeRequest.Draft(e)); return }
         val mine = (overview?.mailboxes?.map { it.email.lowercase() }.orEmpty() + listOf(session.email.lowercase())).toSet()
-        recordMessageView(e.id)
+        acknowledgeMessageNotifications(e.id)
         conversation = ConversationViewModel(api, session, this, scope, e, close = { conversation = null }, myEmails = { mine }).also { it.start() }
     }
 
@@ -260,9 +260,9 @@ class MailViewModel(
         }
     }
 
-    fun recordMessageView(id: String) {
+    fun acknowledgeMessageNotifications(id: String) {
         scope.launch {
-            val result = withContext(Dispatchers.IO) { api.recordMessageView(base, id) }
+            val result = withContext(Dispatchers.IO) { api.acknowledgeMessageNotifications(base, id) }
             if (result is ApiResult.Ok && result.value) loadNotifications()
         }
     }

@@ -24,7 +24,6 @@ export interface EventRow {
 export const DEFAULT_PREFS: Record<EventType, { inApp: boolean; push: boolean }> = {
   'mail.received': { inApp: true, push: true },        // push was always on for new mail
   'mail.opened': { inApp: true, push: false },
-  'mail.viewed': { inApp: true, push: false },
   'mail.bounced': { inApp: true, push: false },
   'send.failed': { inApp: true, push: true },
   'send.sent': { inApp: false, push: false },
@@ -119,11 +118,6 @@ export function render(ev: EventRow): Rendered {
       return { title: `New mail to ${p.address ?? 'a disposable address'}`, body: String(p.subject ?? ''), link: p.messageId ? `/mail/msg/m${p.messageId}` : null, groupKey: null, accountId };
     case 'disposable.leak':
       return { title: `${p.label || p.address || 'A disposable address'} may have been leaked`, body: `Mail arrived from ${p.senderDomain ?? 'another domain'}, but you signed up with ${p.signupDomain ?? 'someone else'}`, link: p.messageId ? `/mail/msg/m${p.messageId}` : '/settings/disposable', groupKey: `leak:${p.disposableId}:${p.senderDomain}`, accountId };
-    case 'mail.viewed':
-      return {
-        title: 'Opened in Seamless', body: String(p.subject || '(no subject)'),
-        link: p.messageId ? `/mail/msg/m${p.messageId}` : null, groupKey: null, accountId,
-      };
     case 'mail.opened':
       return {
         title: `${p.recipient || 'Your recipient'} opened ${quote(p.subject)}`,
@@ -216,13 +210,13 @@ export async function notifyFromEvent(ev: EventRow): Promise<number | null> {
   if (pref.inApp) {
     const now = Date.now();
     const row = await one<{ id: number }>(`
-      INSERT INTO notifications(user_id, event_id, type, title, body, link, account_id, group_key, count, created_at, updated_at, read_at)
-      VALUES (?,?,?,?,?,?,?,?,1,?,?,?)
+      INSERT INTO notifications(user_id, event_id, type, title, body, link, account_id, group_key, count, created_at, updated_at)
+      VALUES (?,?,?,?,?,?,?,?,1,?,?)
       ON CONFLICT (user_id, group_key) WHERE read_at IS NULL AND group_key IS NOT NULL
       DO UPDATE SET count = notifications.count + 1, updated_at = excluded.updated_at,
                     event_id = excluded.event_id, body = excluded.body
       RETURNING id`,
-      [ev.user_id, ev.id, ev.type, r.title, r.body, r.link, r.accountId, r.groupKey, now, now, ev.type === 'mail.viewed' ? now : null]);
+      [ev.user_id, ev.id, ev.type, r.title, r.body, r.link, r.accountId, r.groupKey, now, now]);
     id = row?.id ?? null;
     broadcast({ type: 'notifications' }, ev.user_id);
   }

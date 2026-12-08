@@ -16,7 +16,7 @@ docker-compose --env-file .env.viewer -f stack/docker-compose.viewer.yml up -d
 
 Each Compose project owns its own network, PostgreSQL volume, object-storage volume, and app-data volume. PostgreSQL and MinIO are reachable within their project networks. Viewer runs in Viewing mode. Seamless publishes its optional IMAP and SMTP facades on ports 1143 and 1587 when the app enables them. For testing mail receipt, Seamless also has an optional `demo` profile with GreenMail.
 
-Both stacks use the published `2.10.24` image by default. Set `SEAMLESS_IMAGE` in either environment file to choose another release. A mail server running on the Docker host can be reached from Seamless at `host.docker.internal` if the mail server listens on an address reachable from Docker.
+Both stacks use the published `2.10.25` image by default. Set `SEAMLESS_IMAGE` in either environment file to choose another release. A mail server running on the Docker host can be reached from Seamless at `host.docker.internal` if the mail server listens on an address reachable from Docker.
 
 ## Local or external object storage
 

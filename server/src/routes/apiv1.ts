@@ -143,7 +143,7 @@ export function register(app: FastifyInstance): void {
     const limit = Math.min(500, Math.max(1, Number(qs.limit) || 100));
     const waitMs = Math.min(30, Math.max(0, Number(qs.wait) || 0)) * 1000;
     const fetchNew = () => q<any>(
-      `SELECT id, type, subject_type, subject_id, payload, created_at FROM events WHERE user_id = ? AND id > ? ORDER BY id LIMIT ?`, [uid(req), since, limit]);
+      `SELECT id, type, subject_type, subject_id, payload, created_at FROM events WHERE user_id = ? AND type <> 'mail.viewed' AND id > ? ORDER BY id LIMIT ?`, [uid(req), since, limit]);
     let rows = await fetchNew();
     if (rows.length === 0 && waitMs > 0) {
       await new Promise<void>((resolve) => {
