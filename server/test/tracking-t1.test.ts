@@ -86,7 +86,7 @@ describe('F-15 tracking', () => {
     await recordOpen(r.trackingToken!, '198.51.100.7', 'Mozilla/5.0 (X11; Linux x86_64) Thunderbird/115.0');
     const n = await one<any>("SELECT title, link FROM notifications WHERE type = 'mail.opened'");
     expect(n.title).toBe('Bob opened "Quote for office cleaning"');
-    expect(n.link).toBe(`/mail/msg/m${id}/opens`);
+    expect(n.link).toBe(`/mail/msg/m${id}`);
     const report = (await openReport(TEST_USER, `m${id}`))!;
     expect(report.summary).toMatchObject({ total: 1, real: 1, uniqueDevices: 1 });
     expect(report.opens[0]).toMatchObject({ client: 'Thunderbird', proxied: false, ip: '198.51.100.7' });

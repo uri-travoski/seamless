@@ -1,6 +1,6 @@
 import { readMessageActivity } from '../mail/activity.ts';
 import { canSendRole, roleFor } from '../auth/access.ts';
-import { assertLive, isViewing } from '../mode.ts';
+import { isViewing } from '../mode.ts';
 /** Message body, tracking info, blobs, notes, original source, raw .eml. */
 import type { FastifyInstance } from 'fastify';
 import { getBlob } from '../s3.ts';
@@ -13,6 +13,7 @@ import { uid } from './util.ts';
 import { openReport } from '../mail/tracking.ts';
 import { clientQuery, withTransaction } from '../db.ts';
 import { emitEvent } from '../events/emit.ts';
+import { readMessageNotifications } from '../events/read.ts';
 
 export function register(app: FastifyInstance): void {
   app.get<{ Params: { id: string } }>('/api/message/:id/activity', async (req, reply) => {
@@ -48,12 +49,12 @@ export function register(app: FastifyInstance): void {
 
   // An explicit reading-pane open, independent of fetching message bodies or setting read flags.
   app.post<{ Params: { id: string } }>('/api/message/:id/viewed', async (req, reply) => {
-    assertLive('Open notifications');
     const userId = uid(req);
     const row = await getMsgRow(userId, req.params.id);
     if (!row) return reply.code(404).send({ error: 'Message not found.' });
     if (row.draft || row.mailbox_role === 'drafts') return { recorded: false };
-    const recorded = await withTransaction(async (client) => {
+    // Viewer can acknowledge existing notifications without logging a live-open event.
+    const recorded = !isViewing() && await withTransaction(async (client) => {
       const result = await clientQuery(client, `
         INSERT INTO message_views(message_id, user_id) VALUES (?, ?)
         ON CONFLICT DO NOTHING RETURNING message_id`, [row.id, userId]);
@@ -63,7 +64,8 @@ export function register(app: FastifyInstance): void {
       }, client);
       return true;
     });
-    return { recorded };
+    const notificationsChanged = await readMessageNotifications(userId, row.id);
+    return { recorded, notificationsChanged };
   });
 
   app.get('/api/message/:id/tracking', async (req, reply) => {

@@ -261,7 +261,6 @@ class MailViewModel(
     }
 
     fun recordMessageView(id: String) {
-        if (viewingMode) return
         scope.launch {
             val result = withContext(Dispatchers.IO) { api.recordMessageView(base, id) }
             if (result is ApiResult.Ok && result.value) loadNotifications()
@@ -269,7 +268,7 @@ class MailViewModel(
     }
 
     // ---- notification taps (T9.7) ----
-    fun openTarget(t: OpenTarget) {
+    fun openTarget(t: OpenTarget, onMessageFound: () -> Unit = {}) {
         when (t) {
             is OpenTarget.Alert -> { alertRequest = true; loadSide() }
             is OpenTarget.Message, is OpenTarget.Reply -> {
@@ -278,7 +277,10 @@ class MailViewModel(
                     val r = withContext(Dispatchers.IO) { api.emailsByIds(base, listOf(Push.emailId(id))) }
                     val e = (r as? ApiResult.Ok)?.value?.firstOrNull()
                     when {
-                        e != null -> if (t is OpenTarget.Reply) compose("reply", e) else open(e)
+                        e != null -> {
+                            onMessageFound()
+                            if (t is OpenTarget.Reply) compose("reply", e) else open(e)
+                        }
                         r is ApiResult.Ok -> snacks.tryEmit(Snack("That message is no longer here."))
                         r is ApiResult.Network -> snacks.tryEmit(Snack(r.message))
                         r is ApiResult.Failed -> snacks.tryEmit(Snack(r.message))
@@ -420,6 +422,7 @@ class MailViewModel(
             val r = withContext(Dispatchers.IO) { api.bulk(base, ids.toList(), action, value?.let { JsonPrimitive(it) } ?: target?.let { JsonPrimitive(it) }) }
             when (r) {
                 is ApiResult.Ok -> {
+                    if (action == "read") loadNotifications()
                     val token = r.value.undoToken?.takeIf { r.value.undoable }
                     val msg = confirmation(action, ids.size)
                     if (msg != null) snacks.tryEmit(Snack(msg, if (token != null) "Undo" else null) { undo(token!!) })

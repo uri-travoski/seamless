@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { stopWithUndo, keepMessage, keepAllFrom } from './settings/DisposableSettings.tsx';
 import type { ApiEmail, ApiEmailBody } from '@seamless/shared';
 import { useMail } from '../state/mail.ts';
+import { useNotifs } from '../state/notifications.ts';
 import { AttachmentMatch } from './AttachmentMatch.tsx';
 import { useSession } from '../state/session.ts';
 import { useCompose } from '../state/compose.ts';
@@ -389,7 +390,7 @@ function MessageCard({ email, expanded, onToggle }: { email: ApiEmail; expanded:
   const when = new Date(email.receivedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 
   return (
-    <article className="msg-card">
+    <article className="msg-card" data-message-id={email.id}>
       <div className="card-head" onClick={onToggle}>
         <div className="avatar" style={{ background: email.accountColor }}>{initials}</div>
         <div className="who">
@@ -635,7 +636,9 @@ function ConnectorButtons({ emailId }: { emailId: string }) {
 }
 
 function recordMessageView(id: string) {
-  void api.post(`/api/message/${id}/viewed`).catch(() => {});
+  void api.post<{ recorded: boolean; notificationsChanged: boolean }>(`/api/message/${id}/viewed`)
+    .then((result) => { if (result.recorded || result.notificationsChanged) void useNotifs.getState().refresh(); })
+    .catch(() => {});
 }
 
 export default function ReadingPane() {
@@ -651,13 +654,15 @@ export default function ReadingPane() {
   const [summary, setSummary] = useState<string | null>(null);
   const [summarizing, setSummarizing] = useState(false);
   const [teachOpen, setTeachOpen] = useState(false);
+  const readScroll = useRef<HTMLDivElement>(null);
 
   const selected = selectedId ? emails[selectedId] : null;
   const openedId = selected && !selected.keywords.$draft ? selected.id : null;
+  const selectedIndex = selectedId ? threadIds.indexOf(selectedId) : -1;
 
   useEffect(() => {
-    if (!viewing && openedId) recordMessageView(openedId);
-  }, [openedId, viewing]);
+    if (openedId) recordMessageView(openedId);
+  }, [openedId]);
 
   useEffect(() => {
     setSummary(null);
@@ -665,6 +670,13 @@ export default function ReadingPane() {
     // expand the selected message + last in thread
     if (selectedId) setExpanded(new Set([selectedId, ...(threadIds.length ? [threadIds[threadIds.length - 1]] : [])]));
   }, [selectedId, threadIds.length > 0 ? threadIds[threadIds.length - 1] : '']);
+
+  useEffect(() => {
+    const container = readScroll.current;
+    if (!container) return;
+    if (selectedIndex <= 0) container.scrollTop = 0;
+    else container.querySelector(`[data-message-id="${CSS.escape(selectedId ?? '')}"]`)?.scrollIntoView({ block: 'start' });
+  }, [selectedId, selectedIndex]);
 
   if (!selected) {
     return (
@@ -727,7 +739,7 @@ export default function ReadingPane() {
         <button className="btn ghost" disabled={summarizing} onClick={summarize}><SparkleIcon /> {summarizing ? 'Summarizing…' : 'Summarize'}</button></>}
       </div>
       </IconContext.Provider>
-      <div className="read-scroll">
+      <div className="read-scroll" ref={readScroll}>
         {teachOpen && <div style={{ padding: '12px 16px 0' }}><TeachPanel email={selected} onClose={() => setTeachOpen(false)} /></div>}
         <h1 className="read-subject">
           {selected.subject || '(no subject)'}
@@ -759,7 +771,7 @@ export default function ReadingPane() {
               if (next.has(e.id)) next.delete(e.id);
               else {
                 next.add(e.id);
-                if (!viewing && !e.keywords.$draft) recordMessageView(e.id);
+                if (!e.keywords.$draft) recordMessageView(e.id);
               }
               setExpanded(next);
             }}

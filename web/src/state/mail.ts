@@ -312,8 +312,10 @@ export const useMail = create<MailState>((set, get) => ({
       // refresh open thread + selected email
       const sel = get().selectedId;
       if (sel && get().emails[sel]) {
-        const threadIds = await getThread(get().emails[sel].threadId);
+        const thread = await getThread(get().emails[sel].threadId);
+        const threadIds = thread.includes(sel) ? thread : [sel];
         const fresh = await getEmailsByIds(threadIds);
+        if (get().selectedId !== sel) return;
         const emailMap = { ...get().emails };
         for (const e of fresh) emailMap[e.id] = e;
         set({ threadIds, emails: emailMap });
@@ -330,11 +332,13 @@ export const useMail = create<MailState>((set, get) => ({
     if (email && email.keywords.$seen !== true) get().markRead(id, true);
     if (email) {
       try {
-        const threadIds = await getThread(email.threadId);
+        const thread = await getThread(email.threadId);
+        const threadIds = thread.includes(id) ? thread : [id];
         if (get().selectedId !== id) return;
         const missing = threadIds.filter((tid) => !get().emails[tid]);
         if (missing.length) {
           const fetched = await getEmailsByIds(missing);
+          if (get().selectedId !== id) return;
           const emailMap = { ...get().emails };
           for (const e of fetched) emailMap[e.id] = e;
           set({ emails: emailMap });

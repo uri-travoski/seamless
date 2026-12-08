@@ -69,10 +69,14 @@ fun NotificationsScreen(mail: MailViewModel, onBack: () -> Unit) {
                 LazyColumn(Modifier.weight(1f)) {
                     items(summary.latest, key = { it.id }) { notification ->
                         NotificationEntry(notification) {
-                            if (!notification.read) mail.markNotificationsRead(notification.id)
-                            notification.messageId?.let {
-                                onBack()
-                                mail.openTarget(OpenTarget.Message(it))
+                            val messageId = notification.messageId
+                            if (messageId == null) {
+                                if (!notification.read) mail.markNotificationsRead(notification.id)
+                            } else {
+                                mail.openTarget(OpenTarget.Message(messageId)) {
+                                    if (!notification.read) mail.markNotificationsRead(notification.id)
+                                    onBack()
+                                }
                             }
                         }
                         HorizontalDivider()

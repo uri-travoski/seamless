@@ -228,7 +228,9 @@ class Api(
 
     fun recordMessageView(baseUrl: String, id: String): ApiResult<Boolean> =
         call(baseUrl, "/api/message/$id/viewed", "{}") {
-            json.parseToJsonElement(it).jsonObject["recorded"]?.jsonPrimitive?.booleanOrNull == true
+            val result = json.parseToJsonElement(it).jsonObject
+            result["recorded"]?.jsonPrimitive?.booleanOrNull == true ||
+                result["notificationsChanged"]?.jsonPrimitive?.booleanOrNull == true
         }
 
     fun notificationPrefs(baseUrl: String) = getJson(baseUrl, "/api/notification-prefs") { json.decodeFromString<ApiNotificationPrefs>(it) }

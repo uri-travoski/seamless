@@ -9,6 +9,7 @@ import { scopeAccountIds, categoryIdByName } from './categories.ts';
 import { snoozeAllowedFor } from './team.ts';
 import { acceptedLabelIds, SHARED_LABEL_VISIBLE_SQL } from './sharedLabels.ts';
 import { accessibleAccountIds, roleFor, canSendRole, Forbidden, type AccessRole } from '../auth/access.ts';
+import { readMessageNotifications } from '../events/read.ts';
 
 const MESSAGE_ROLES = 'COALESCE(m.gmail_folder_roles, ARRAY[mb.role])';
 
@@ -483,6 +484,7 @@ export async function setKeywords(userId: number, emailId: string, patch: Record
     // T9.7: a recent unread message was just read: phones clear its notification
     if (row.unread && row.mailbox_role === 'inbox') void import('../push/mobile.ts').then((m) => m.pushRead(userId, row.id)).catch(() => {});
     await run('UPDATE messages SET opened_at = COALESCE(opened_at, ?) WHERE id = ?', [Date.now(), row.id]);
+    await readMessageNotifications(userId, row.id);
     if (row.read_later && row.user_id === userId) await import('./newsletters.ts').then((m) => m.archiveAfterRead(userId, row.id)).catch(() => {});
   }
   if (patch.$seen === false) {

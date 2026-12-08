@@ -127,16 +127,25 @@ function useRouteSync(ready: boolean): void {
       else if (scope !== useMail.getState().scope) useMail.getState().show(scope, useMail.getState().view);
       if (scope !== useSession.getState().settings.lastScope) useSession.getState().saveSettings({ lastScope: scope });
     } else if (route.page === 'message') {
-      // deep link (e.g. from a notification): show the message inside its folder
+      const showInbox = (message: string) => {
+        toast(message, 'error');
+        navigate({ page: 'mail', scope: scopeToSlug(useMail.getState().scope, overview), folder: 'inbox' }, { replace: true });
+      };
       void getEmailsByIds([route.emailId]).then(([e]) => {
+        if (useRouter.getState().route !== route) return;
+        if (!e) { showInbox('That message is no longer available.'); return; }
         const st = useMail.getState();
-        if (!e) { navigate({ page: 'mail', scope: scopeToSlug(st.scope, overview), folder: 'inbox' }, { replace: true }); return; }
-        const folder = ROLE_FOLDER[e.mailboxRole ?? 'inbox'] ?? 'inbox';
-        const scopeOk = st.scope === 'unified' || (st.overview?.mailboxes.find((m) => `account:${m.id}` === st.scope)?.id === e.accountId)
-          || (st.overview?.categories.find((c) => `category:${c.id}` === st.scope)?.accountIds.includes(e.accountId));
-        navigate({ page: 'mail', scope: scopeOk ? scopeToSlug(st.scope, overview) : 'unified', folder }, { replace: true });
+        const folder = ROLE_FOLDER[e.mailboxRole ?? ''] ?? 'folder';
+        const scopeOk = st.scope === 'unified' || st.scope === `account:${e.accountId}` || st.scope === `shared:${e.accountId}`
+          || overview.categories.some((c) => `category:${c.id}` === st.scope && c.accountIds.includes(e.accountId));
+        const scope = scopeOk ? st.scope : overview.shared?.some((m) => m.id === e.accountId) ? `shared:${e.accountId}` as const : 'unified';
+        const destination = { page: 'mail' as const, scope: scopeToSlug(scope, overview), folder, arg: folder === 'folder' ? e.mailboxId.replace(/^mb:/, '') : undefined };
+        st.show(scope, folderView(destination));
         useMail.setState({ emails: { ...useMail.getState().emails, [e.id]: e } });
-        setTimeout(() => void useMail.getState().select(e.id), 50);
+        navigate(destination, { replace: true });
+        void st.select(e.id);
+      }).catch(() => {
+        if (useRouter.getState().route === route) showInbox('Could not open that message.');
       });
     }
   }, [ready, route, overview, lastScope]);

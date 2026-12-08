@@ -17,6 +17,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -118,7 +119,9 @@ private fun ConvTopBar(conv: ConversationViewModel, viewing: Boolean) {
 @Composable
 private fun ThreadList(mail: MailViewModel, conv: ConversationViewModel, api: Api, session: Session) {
     val byId = remember(mail.labels) { mail.labels.associateBy { it.id } }
-    LazyColumn(Modifier.fillMaxSize()) {
+    val openedIndex = conv.messages.indexOfFirst { it.email.id == conv.openedId }
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = if (openedIndex > 0) openedIndex + 1 else 0)
+    LazyColumn(Modifier.fillMaxSize(), state = listState) {
         item {
             Text(conv.subject, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             val chips = conv.labelIds.mapNotNull { byId[it] }

@@ -50,6 +50,7 @@ class ConversationViewModel(
     private var readJob: Job? = null
 
     val me: Set<String> get() = myEmails()
+    val openedId: String get() = first.id
     val newest: ConvMessage get() = messages.last()
     /** Ids the toolbar acts on: the whole thread (JMAP threads are handled by the server per message). */
     private val ids: Set<String> get() = if (session.conversationView) messages.map { it.email.id }.toSet() else setOf(first.id)
@@ -62,7 +63,7 @@ class ConversationViewModel(
             val list: List<ApiEmail> = if (session.conversationView && first.threadId.isNotEmpty()) {
                 when (val t = withContext(Dispatchers.IO) { api.threadEmailIds(base, first.threadId) }) {
                     is ApiResult.Ok -> when (val e = withContext(Dispatchers.IO) { api.emailsByIds(base, t.value) }) {
-                        is ApiResult.Ok -> e.value.sortedBy { it.receivedAt }.ifEmpty { listOf(first) }
+                        is ApiResult.Ok -> if (e.value.any { it.id == first.id }) e.value.sortedBy { it.receivedAt } else listOf(first)
                         else -> listOf(first)
                     }
                     ApiResult.Unauthorized -> { loading = false; return@launch }
@@ -71,10 +72,10 @@ class ConversationViewModel(
             } else listOf(first)
             messages = list.map { ConvMessage(it, imagesShown = shouldShowImages(it)) }
             subject = list.last().subject.ifBlank { "(no subject)" }
-            expanded = initiallyExpanded(list)
+            expanded = initiallyExpanded(list) + first.id
             loading = false
             expanded.forEach(::loadBody)
-            scheduleRead(messages.last().email.id)
+            scheduleRead(first.id)
         }
     }
 

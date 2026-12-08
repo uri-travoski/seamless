@@ -50,7 +50,7 @@ describe('F-04 event bus', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].count).toBe(5);
     expect(rows[0].title).toBe('Bob opened "Quote for office cleaning"');
-    expect(rows[0].link).toBe(`/mail/msg/m${msg.id}/opens`);
+    expect(rows[0].link).toBe(`/mail/msg/m${msg.id}`);
   });
 
   it('same-IP repeat within 60 s is stored but not re-notified', async () => {
@@ -83,16 +83,48 @@ describe('F-04 event bus', () => {
     expect(opened.map((r) => r.statusCode)).toEqual([200, 200]);
     expect(opened.filter((r) => r.json().recorded)).toHaveLength(1);
     const result = await app.inject({ method: 'GET', url: '/api/notifications?types=mail.viewed', headers: { cookie: owner } });
-    expect(result.json()).toMatchObject({ total: 1, unread: 1, items: [{
-      type: 'mail.viewed', title: 'Opened in Seamless', body: 'Read me', link: `/mail/msg/${id}`, accountId: acct,
+    expect(result.json()).toMatchObject({ total: 1, unread: 0, items: [{
+      type: 'mail.viewed', title: 'Opened in Seamless', body: 'Read me', link: `/mail/msg/${id}`, accountId: acct, read: true,
     }] });
 
-    await run("UPDATE notifications SET read_at = ? WHERE type = 'mail.viewed'", [Date.now()]);
-    expect((await view(owner)).json()).toEqual({ recorded: false });
+    await run("UPDATE notifications SET read_at = NULL WHERE type = 'mail.viewed'");
+    expect((await view(owner)).json()).toEqual({ recorded: false, notificationsChanged: true });
     await app.inject({ method: 'PUT', url: `/api/accounts/${acct}/shares`, headers: { cookie: owner }, payload: { userId: otherUser, role: 'viewer' } });
-    expect((await view(other)).json()).toEqual({ recorded: true });
+    expect((await view(other)).json()).toEqual({ recorded: true, notificationsChanged: false });
     expect(await q("SELECT 1 FROM notifications WHERE type = 'mail.viewed' AND user_id = ?", [otherUser])).toHaveLength(1);
     expect(await q("SELECT 1 FROM notifications WHERE type = 'mail.viewed' AND user_id = ?", [TEST_USER])).toHaveLength(1);
+  });
+
+  it('reading a message clears arrival and open notifications only for that message and reader', async () => {
+    const { msg } = await trackedSent('9'.repeat(32));
+    const link = `/mail/msg/m${msg.id}`;
+    const otherUser = await makeUser('shared@demo.test');
+    const cookie = await login(app);
+    const now = Date.now();
+    const ins = (userId: number, type: string, target: string) =>
+      run('INSERT INTO notifications(user_id, type, title, link, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+        [userId, type, type, target, now, now]);
+    await ins(TEST_USER, 'mail.received', link);
+    await ins(TEST_USER, 'disposable.received', link);
+    await ins(TEST_USER, 'mail.opened', `${link}/opens`);
+    await ins(TEST_USER, 'mail.viewed', link);
+    await ins(TEST_USER, 'reminder.due', link);
+    await ins(TEST_USER, 'mail.received', `${link}0`);
+    await ins(otherUser, 'mail.received', link);
+
+    const result = await app.inject({ method: 'POST', url: '/api/bulk', headers: { cookie }, payload: { ids: [`m${msg.id}`], action: 'read' } });
+    expect(result.json()).toMatchObject({ affected: 1 });
+    const unread = await q('SELECT user_id, type, link FROM notifications WHERE read_at IS NULL ORDER BY id');
+    expect(unread).toEqual([
+      { user_id: TEST_USER, type: 'reminder.due', link },
+      { user_id: TEST_USER, type: 'mail.received', link: `${link}0` },
+      { user_id: otherUser, type: 'mail.received', link },
+    ]);
+    await recordOpen('9'.repeat(32), '9.9.9.9', 'UA');
+    expect(await one("SELECT link FROM notifications WHERE type = 'mail.opened' AND read_at IS NULL")).toEqual({ link });
+    const reopened = await app.inject({ method: 'POST', url: `/api/message/m${msg.id}/viewed`, headers: { cookie } });
+    expect(reopened.json()).toEqual({ recorded: true, notificationsChanged: true });
+    expect(await q("SELECT 1 FROM notifications WHERE type = 'mail.opened' AND read_at IS NULL")).toHaveLength(0);
   });
 
   it('a read grouped notification starts a fresh one on the next open', async () => {

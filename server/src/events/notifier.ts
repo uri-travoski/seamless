@@ -128,7 +128,7 @@ export function render(ev: EventRow): Rendered {
       return {
         title: `${p.recipient || 'Your recipient'} opened ${quote(p.subject)}`,
         body: p.proxied ? 'Probably an automatic open (mail privacy proxy)' : (p.client ? `On ${p.client}` : ''),
-        link: p.messageId ? `/mail/msg/m${p.messageId}/opens` : null,
+        link: p.messageId ? `/mail/msg/m${p.messageId}` : null,
         // per-recipient sends group per person; a normal send has one token per message
         groupKey: p.messageId ? `opened:msg:${p.messageId}${p.perRecipient ? `:${p.token}` : ''}` : null, accountId,
       };
@@ -216,13 +216,13 @@ export async function notifyFromEvent(ev: EventRow): Promise<number | null> {
   if (pref.inApp) {
     const now = Date.now();
     const row = await one<{ id: number }>(`
-      INSERT INTO notifications(user_id, event_id, type, title, body, link, account_id, group_key, count, created_at, updated_at)
-      VALUES (?,?,?,?,?,?,?,?,1,?,?)
+      INSERT INTO notifications(user_id, event_id, type, title, body, link, account_id, group_key, count, created_at, updated_at, read_at)
+      VALUES (?,?,?,?,?,?,?,?,1,?,?,?)
       ON CONFLICT (user_id, group_key) WHERE read_at IS NULL AND group_key IS NOT NULL
       DO UPDATE SET count = notifications.count + 1, updated_at = excluded.updated_at,
                     event_id = excluded.event_id, body = excluded.body
       RETURNING id`,
-      [ev.user_id, ev.id, ev.type, r.title, r.body, r.link, r.accountId, r.groupKey, now, now]);
+      [ev.user_id, ev.id, ev.type, r.title, r.body, r.link, r.accountId, r.groupKey, now, now, ev.type === 'mail.viewed' ? now : null]);
     id = row?.id ?? null;
     broadcast({ type: 'notifications' }, ev.user_id);
   }

@@ -100,6 +100,10 @@ class MailTest {
         assertEquals("POST", record.method)
         assertEquals("/api/message/m42/viewed", record.path)
 
+        server.enqueue(MockResponse().setBody("""{"recorded":false,"notificationsChanged":true}"""))
+        assertEquals(ApiResult.Ok(true), api.recordMessageView(baseUrl, "m42"))
+        assertEquals("/api/message/m42/viewed", server.takeRequest().path)
+
         server.enqueue(MockResponse().setBody("""{"ok":true}"""))
         assertEquals(ApiResult.Ok(Unit), api.markNotificationsRead(baseUrl, 5))
         assertEquals("""{"ids":[5]}""", server.takeRequest().body.readUtf8())

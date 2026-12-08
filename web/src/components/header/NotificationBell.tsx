@@ -1,4 +1,4 @@
-/** Notification bell, far top-right (T1 F-13): unread badge, latest six, mark all read, see all. */
+/** Notification bell with unread count, recent entries and a link to the full list. */
 import { useEffect, useRef, useState } from 'react';
 import type { ApiNotification, EventType } from '@seamless/shared';
 import { useNotifs, relTime } from '../../state/notifications.ts';
@@ -23,7 +23,7 @@ export function NotifIcon({ type, size = 16 }: { type: EventType; size?: number 
 
 export function openNotification(n: ApiNotification): void {
   if (!n.read) void useNotifs.getState().markRead([n.id]);
-  if (n.link) navigate(n.link);
+  if (n.link) navigate(n.type === 'mail.opened' ? n.link.replace(/^(\/mail\/msg\/m\d+)\/opens$/, '$1') : n.link);
 }
 
 export function NotifRow({ n, onOpen }: { n: ApiNotification; onOpen: () => void }) {
