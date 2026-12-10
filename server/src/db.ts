@@ -1958,6 +1958,22 @@ CREATE TABLE message_views (
 CREATE INDEX message_views_user ON message_views(user_id);
 `,
   },
+  {
+    id: 65,
+    sql: `
+ALTER TABLE mailboxes ADD COLUMN monitor_baseline_uid BIGINT;
+ALTER TABLE mailboxes ADD COLUMN monitor_next_uid BIGINT;
+ALTER TABLE accounts ADD COLUMN monitor_cleanup_at BIGINT NOT NULL DEFAULT 0;
+
+CREATE TABLE monitor_blob_cleanup (
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  s3_key TEXT NOT NULL,
+  PRIMARY KEY (account_id, s3_key)
+);
+
+UPDATE mailbox_categories SET builtin = true, icon = 'eye' WHERE key = 'monitor';
+`,
+  },
 ];
 
 /** Run `fn` in one transaction. Events emitted through the client are only turned into

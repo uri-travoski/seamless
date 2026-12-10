@@ -6,6 +6,7 @@ import { broadcast } from '../ws.ts';
 import { getPrefs, setPrefs } from '../events/notifier.ts';
 import { getUserSetting, setUserSetting } from '../classify/settings.ts';
 import { uid } from './util.ts';
+import { queryEmails } from '../mail/store.ts';
 
 function toApi(r: any): ApiNotification {
   return {
@@ -58,6 +59,14 @@ export async function listNotifications(userId: number, f: NotificationQuery): P
 const idList = (v: unknown): number[] => (Array.isArray(v) ? v.map(Number).filter((n) => Number.isFinite(n)) : []);
 
 export function register(app: FastifyInstance): void {
+  app.get('/api/notifications/unread-inbox-ids', async (req, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const { ids } = await queryEmails(uid(req), {
+      filter: { inMailbox: 'u:inbox', notKeyword: '$seen' }, position: 0, limit: 30,
+    }, { notificationPoll: true });
+    return { ids };
+  });
+
   app.get('/api/notifications', async (req) => {
     const qs = req.query as Record<string, string | string[] | undefined>;
     const types = ([] as string[]).concat(qs['types[]'] ?? qs.types ?? []).flatMap((t) => String(t).split(',')).filter(Boolean);

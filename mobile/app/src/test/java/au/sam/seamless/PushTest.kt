@@ -20,6 +20,7 @@ class PushTest {
     private var unreadIds = listOf("m1", "m2")
     private var alertsJson = """{"items":[]}"""
     private var muted = "[]"
+    private var oldServer = false
 
     @Before fun up() {
         server = MockWebServer().also { it.start() }
@@ -34,6 +35,8 @@ class PushTest {
                 requests += "${request.method} ${request.path}"
                 val path = request.path.orEmpty()
                 return when {
+                    path == "/api/notifications/unread-inbox-ids" -> if (oldServer) MockResponse().setResponseCode(404)
+                        else MockResponse().setBody("""{"ids":[${unreadIds.joinToString(",") { "\"$it\"" }}]}""")
                     path.startsWith("/api/notification-prefs") -> MockResponse().setBody("""{"mutedAccountIds":$muted}""")
                     path.startsWith("/api/alerts/summary") -> MockResponse().setBody(alertsJson)
                     path.startsWith("/jmap/api") -> {
@@ -135,11 +138,17 @@ class PushTest {
         session.notifyAlerts = false
         val first = SyncRunner.run(api, session, { fail("Baseline should not notify") })
         assertNull(first.error)
-        assertEquals(listOf("POST /jmap/api"), requests)
+        assertEquals(listOf("GET /api/notifications/unread-inbox-ids"), requests)
         requests.clear()
         val second = SyncRunner.run(api, session, { fail("Known messages should not notify again") })
         assertNull(second.error)
-        assertEquals(listOf("POST /jmap/api"), requests)
+        assertEquals(listOf("GET /api/notifications/unread-inbox-ids"), requests)
+    }
+
+    @Test fun unreadInboxPollingFallsBackForOlderServers() {
+        oldServer = true
+        assertEquals(ApiResult.Ok(unreadIds), api.notificationInboxIds(base))
+        assertEquals(listOf("GET /api/notifications/unread-inbox-ids", "POST /jmap/api"), requests)
     }
 
     @Test fun syncRunnerBaselineThenNotifies() {
@@ -162,7 +171,7 @@ class PushTest {
         session.notifyMail = false; unreadIds = listOf("m5", "m3", "m1")
         requests.clear()
         SyncRunner.run(api, session, { posted += it })
-        assertTrue(posted.isEmpty()); assertFalse(requests.any { it.startsWith("POST /jmap") })   // mail switch off: no mail call at all
+        assertTrue(posted.isEmpty()); assertFalse(requests.any { it.contains("unread-inbox-ids") || it.startsWith("POST /jmap") })   // mail switch off: no mail call at all
     }
 
     @Test fun syncRunnerRaisesAlertsOnce() {

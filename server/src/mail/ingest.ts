@@ -2,7 +2,7 @@ import { plog } from '../classify/settings.ts';
 import type { PoolClient } from 'pg';
 import { simpleParser, type ParsedMail, type AddressObject } from 'mailparser';
 import type { ApiAddress, ApiAttachmentMeta, FilterAction } from '@seamless/shared';
-import { one, run, insertId, bumpState, withTransaction, clientQuery } from '../db.ts';
+import { one, run, bumpState, withTransaction, clientQuery } from '../db.ts';
 import { sha256 } from '../crypto.ts';
 import { putBlob } from '../s3.ts';
 import { waitIfPaused } from '../storage/pause.ts';
@@ -93,13 +93,6 @@ export async function ingestMessage(args: IngestArgs): Promise<IngestResult | nu
 
   const hash = sha256(args.raw);
   const s3Key = `msg/${args.accountId}/${hash}.eml`;
-  try {
-    await putBlob(s3Key, args.raw);
-  } catch (error) {
-    if (args.gmailTakeout) throw new TakeoutStorageError(error);
-    throw error;
-  }
-
   const parsed = await simpleParser(args.raw);
   const from = addressList(parsed.from)[0] ?? { name: '', email: '' };
   const to = addressList(parsed.to);
@@ -164,9 +157,21 @@ export async function ingestMessage(args: IngestArgs): Promise<IngestResult | nu
     `${from.name} ${from.email} ` + [...to, ...cc].map((a) => `${a.name} ${a.email}`).join(' '),
   ].map(indexText);
 
+  // Coordinate publishing an original with Monitor's removal of unreferenced blobs.
+  const storeOriginal = async (client: PoolClient) => {
+    await clientQuery(client, 'SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', [s3Key]);
+    try {
+      await putBlob(s3Key, args.raw);
+    } catch (error) {
+      if (args.gmailTakeout) throw new TakeoutStorageError(error);
+      throw error;
+    }
+  };
+
   const archive = args.gmailTakeout;
   if (archive) {
     const rowId = await withTransaction(async (client) => {
+      await storeOriginal(client);
       const [row] = await clientQuery<{ id: number }>(client, insertMessage + ' RETURNING id', messageParams);
       if (!row) return 0;
       await clientQuery(client, insertFts, [row.id, ...ftsParams]);
@@ -180,9 +185,14 @@ export async function ingestMessage(args: IngestArgs): Promise<IngestResult | nu
     return rowId ? { rowId, userId, parsed, filterActions: [], isInboxLive: false } : null;
   }
 
-  const rowId = await insertId(insertMessage, messageParams);
+  const rowId = await withTransaction(async (client) => {
+    await storeOriginal(client);
+    const [row] = await clientQuery<{ id: number }>(client, insertMessage + ' RETURNING id', messageParams);
+    if (!row) return 0;
+    await clientQuery(client, insertFts, [row.id, ...ftsParams]);
+    return row.id;
+  });
   if (!rowId) return null; // concurrent sync already inserted this uid
-  await run(insertFts, [rowId, ...ftsParams]);
 
   // disposable addresses (F-25): link the row; paused/disposed mail leaves the Inbox quietly
   let disposableQuiet = false;

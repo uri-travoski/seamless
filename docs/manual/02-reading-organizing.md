@@ -94,7 +94,7 @@ Archive, Delete, Spam and Move show an **Undo** for 5 seconds (bulk actions too)
 
 ## Mailbox categories and the switcher
 
-The button in the top-right shows where you are — **Unified**, a category (**Work**, **Personal**, **Disposable**, or your own) or a single mailbox — with its unread count. Click it (or press **Ctrl+K**) for the list: categories first, then every mailbox A–Z. Type to filter, use the arrow keys and Enter. Shortcuts: **g u** Unified, **g w** Work, **g p** Personal, **g d** Disposable.
+The button in the top-right shows where you are — **Unified**, a category (**Work**, **Personal**, **Disposable**, **Monitor**, or your own) or a single mailbox — with its unread count. Click it (or press **Ctrl+K**) for the list: categories first, then recently used accounts and every mailbox A–Z. Search by name, email address, or category, and use the arrow keys and Enter to switch. Shortcuts: **g u** Unified, **g w** Work, **g p** Personal, **g d** Disposable.
 
 Everything follows the scope: the list, folder counts, label counts, Starred and search. In the web sidebar, each label badge shows the total number of messages with that label in the selected scope. Hover over it to see how many are unread. The choice is remembered and is part of the address (`/mail/work/inbox`), so a reload keeps it. Assign mailboxes to categories in **Settings > Accounts > Categories** (drag a mailbox onto a category; one mailbox can be in several).
 

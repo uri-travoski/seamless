@@ -2,18 +2,27 @@
  * Mailbox categories + scope (T1 F-07).
  *
  * A *mailbox* is one connected account. A *category* groups mailboxes (many-to-many).
- * "Unified" is virtual: every mailbox. Every list/count/search takes a scope:
+ * "Unified" is virtual: accessible mailboxes outside Monitor. Every list/count/search takes a scope:
  *   unified | category:<id> | account:<id>
  * which resolves to the set of account ids it covers.
  */
 import type { ApiCategory, ApiCategoryOverview } from '@seamless/shared';
-import { q, one, run, insertId } from '../db.ts';
+import { q, one, run, insertId, withTransaction, clientQuery } from '../db.ts';
 import { roleFor, sharedAccountIds, accessibleAccountIds } from '../auth/access.ts';
+
+export const MONITOR_CATEGORY = 'monitor';
+
+export const MONITOR_MEMBER_SQL = `EXISTS (
+  SELECT 1 FROM mailbox_category_members member
+  JOIN mailbox_categories category ON category.id = member.category_id
+  WHERE member.account_id = a.id AND category.user_id = a.user_id AND category.key = '${MONITOR_CATEGORY}'
+)`;
 
 export const BUILTIN_CATEGORIES = [
   { key: 'work', name: 'Work', icon: 'briefcase', color: '#2f7ed8', ord: 1 },
   { key: 'personal', name: 'Personal', icon: 'house', color: '#3f9c56', ord: 2 },
   { key: 'disposable', name: 'Disposable', icon: 'timer', color: '#b26a00', ord: 3 },
+  { key: MONITOR_CATEGORY, name: 'Monitor', icon: 'eye', color: '#0b8275', ord: 4 },
 ];
 
 /** Idempotent: the built-ins exist for every user (new users, restored DBs, tests). */
@@ -25,6 +34,13 @@ export async function ensureBuiltinCategories(userId: number): Promise<void> {
                VALUES (?,?,?,?,?,?,true,?) ON CONFLICT (user_id, key) DO NOTHING`,
       [userId, b.key, b.name, b.icon, b.color, b.ord, Date.now()]);
   }
+}
+
+export async function monitoredAccountIds(accountIds: number[]): Promise<Set<number>> {
+  const rows = await q<{ id: number }>(`
+    SELECT a.id FROM accounts a WHERE a.id = ANY(?::int[]) AND ${MONITOR_MEMBER_SQL}
+  `, [accountIds]);
+  return new Set(rows.map(({ id }) => id));
 }
 
 export type Scope = { kind: 'unified' } | { kind: 'category'; id: number } | { kind: 'account'; id: number } | { kind: 'shared'; id: number };
@@ -39,7 +55,11 @@ export function parseScope(raw: string | undefined | null): Scope {
 /** Account ids a scope covers, or null for "everything" (unified). Always user-scoped. */
 export async function scopeAccountIds(userId: number, scope: Scope | string | undefined | null): Promise<number[] | null> {
   const s = typeof scope === 'object' && scope ? scope : parseScope(scope as string);
-  if (s.kind === 'unified') return null;
+  if (s.kind === 'unified') {
+    const ids = (await accessibleAccountIds(userId)).map(({ id }) => id);
+    const monitored = await monitoredAccountIds(ids);
+    return monitored.size ? ids.filter((id) => !monitored.has(id)) : null;
+  }
   if (s.kind === 'account') {
     return (await roleFor(userId, s.id)) ? [s.id] : []; // own, or shared with you
   }
@@ -73,10 +93,12 @@ export async function categoryOverview(userId: number): Promise<ApiCategoryOverv
     SELECT m.category_id, m.account_id FROM mailbox_category_members m
     JOIN mailbox_categories c ON c.id = m.category_id WHERE c.user_id = ?`, [userId]);
   // inbox unread per account (what the badges count)
+  const accessIds = (await accessibleAccountIds(userId)).map(({ id }) => id);
+  const monitored = await monitoredAccountIds(accessIds);
   const unreadRows = await q<{ account_id: number; c: number }>(`
     SELECT m.account_id, COUNT(*) AS c FROM messages m JOIN mailboxes mb ON mb.id = m.mailbox_id
     WHERE m.account_id = ANY(?::int[]) AND 'inbox' = ANY(COALESCE(m.gmail_folder_roles, ARRAY[mb.role])) AND m.unread = true GROUP BY m.account_id`,
-    [(await accessibleAccountIds(userId)).map((a) => a.id)]);
+    [accessIds]);
   const unread = new Map(unreadRows.map((r) => [r.account_id, r.c]));
   const accounts = await q<any>('SELECT id, name, email, color, enabled FROM accounts WHERE user_id = ? ORDER BY lower(coalesce(nullif(name, \'\'), email)), id', [userId]);
 
@@ -93,7 +115,7 @@ export async function categoryOverview(userId: number): Promise<ApiCategoryOverv
     WHERE s.user_id = ? ORDER BY lower(coalesce(nullif(a.name, ''), a.email)), a.id`, [userId]);
   return {
     shared: sharedRows.map((r) => ({ ...r, unread: unread.get(r.id) ?? 0 })),
-    unifiedUnread: [...unread.values()].reduce((a, b) => a + b, 0),
+    unifiedUnread: accessIds.reduce((sum, id) => sum + (monitored.has(id) ? 0 : unread.get(id) ?? 0), 0),
     categories,
     mailboxes: accounts.map((a) => ({
       id: a.id, name: a.name, email: a.email, color: a.color, enabled: a.enabled, unread: unread.get(a.id) ?? 0,
@@ -131,26 +153,30 @@ export async function deleteCategory(userId: number, id: number): Promise<'ok' |
 }
 
 export async function setCategoryMembers(userId: number, id: number, accountIds: number[]): Promise<boolean> {
-  const cur = await one('SELECT 1 FROM mailbox_categories WHERE id = ? AND user_id = ?', [id, userId]);
-  if (!cur) return false;
-  await run('DELETE FROM mailbox_category_members WHERE category_id = ?', [id]);
-  for (const a of accountIds) {
-    await run(`INSERT INTO mailbox_category_members(category_id, account_id)
-               SELECT ?, id FROM accounts WHERE id = ? AND user_id = ? ON CONFLICT DO NOTHING`, [id, Number(a), userId]);
-  }
-  return true;
+  return withTransaction(async (tx) => {
+    const [category] = await clientQuery(tx, 'SELECT 1 FROM mailbox_categories WHERE id = ? AND user_id = ? FOR NO KEY UPDATE', [id, userId]);
+    if (!category) return false;
+    await clientQuery(tx, 'DELETE FROM mailbox_category_members WHERE category_id = ?', [id]);
+    await clientQuery(tx, `
+      INSERT INTO mailbox_category_members(category_id, account_id)
+      SELECT ?, id FROM accounts WHERE user_id = ? AND id = ANY(?::int[]) ON CONFLICT DO NOTHING
+    `, [id, userId, accountIds.map(Number)]);
+    return true;
+  });
 }
 
 /** The categories one mailbox belongs to (Settings → Mailboxes wizard step 6). */
 export async function setAccountCategories(userId: number, accountId: number, categoryIds: number[]): Promise<void> {
-  const owned = await one('SELECT 1 FROM accounts WHERE id = ? AND user_id = ?', [accountId, userId]);
-  if (!owned) return;
-  await run(`DELETE FROM mailbox_category_members WHERE account_id = ?
-             AND category_id IN (SELECT id FROM mailbox_categories WHERE user_id = ?)`, [accountId, userId]);
-  for (const c of categoryIds) {
-    await run(`INSERT INTO mailbox_category_members(category_id, account_id)
-               SELECT id, ? FROM mailbox_categories WHERE id = ? AND user_id = ? ON CONFLICT DO NOTHING`, [accountId, Number(c), userId]);
-  }
+  await withTransaction(async (tx) => {
+    const [owned] = await clientQuery(tx, 'SELECT 1 FROM accounts WHERE id = ? AND user_id = ? FOR NO KEY UPDATE', [accountId, userId]);
+    if (!owned) return;
+    await clientQuery(tx, `DELETE FROM mailbox_category_members WHERE account_id = ?
+      AND category_id IN (SELECT id FROM mailbox_categories WHERE user_id = ?)`, [accountId, userId]);
+    await clientQuery(tx, `
+      INSERT INTO mailbox_category_members(category_id, account_id)
+      SELECT id, ? FROM mailbox_categories WHERE user_id = ? AND id = ANY(?::int[]) ON CONFLICT DO NOTHING
+    `, [accountId, userId, categoryIds.map(Number)]);
+  });
 }
 
 export async function reorderCategories(userId: number, ids: number[]): Promise<void> {

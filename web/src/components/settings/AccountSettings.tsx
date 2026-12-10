@@ -257,7 +257,10 @@ const BLANK: AccountForm = {
   color: '#2f7ed8', sentCopy: true, aiCategorize: false,
 };
 
-const COLORS = ['#2f7ed8', '#7a5fd0', '#d05f8e', '#d0755f', '#c9a13a', '#4d9e53', '#3a9e9e', '#5b6570'];
+const COLORS = ['#2f7ed8', '#7a5fd0', '#d05f8e', '#d0755f', '#c9a13a', '#4d9e53', '#3a9e9e', '#5b6570',
+  '#b23a48', '#e35420', '#e58b26', '#877021', '#609638', '#237b59', '#168883',
+  '#1785ab', '#2452aa', '#5344a6', '#8948a2', '#ae4384', '#9c425f', '#855840', '#496b7d',
+];
 
 export default function AccountSettings() {
   const [accounts, setAccounts] = useState<any[]>([]);

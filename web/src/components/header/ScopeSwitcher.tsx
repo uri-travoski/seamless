@@ -4,13 +4,26 @@ import { useSession } from '../../state/session.ts';
  * Disposable, custom), then every mailbox A–Z. Keyboard: g u / g w / g p / g d,
  * Ctrl/Cmd+K to open with type-to-filter, arrows + Enter. Mobile: bottom sheet.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import { useMail, scopeToSlug, scopeName } from '../../state/mail.ts';
 import { useRouter, navigate, type Route } from '../../router.ts';
 import { CaretDownIcon, CategoryGlyph, SettingsIcon, TimerIcon } from '../../icons.tsx';
 import { NO_AUTOFILL } from '../../state/ui.ts';
 
-interface Row { kind: 'category' | 'mailbox' | 'shared'; scope: string; name: string; sub?: string; unread: number; icon?: string; color: string }
+interface Row { kind: 'category' | 'mailbox' | 'shared'; scope: string; name: string; sub?: string; unread: number; icon?: string; color: string; tags?: string }
+type ListItem = { heading: string } | { row: Row };
+
+const MONITOR_NOTE = 'Excluded from Unified Mailbox view';
+const RECENT_LIMIT = 5;
+const accountScope = /^(account|shared):\d+$/;
+
+function readRecent(key: string): string[] {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
+    return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string' && accountScope.test(item)).slice(0, RECENT_LIMIT) : [];
+  } catch { return []; }
+}
 
 export default function ScopeSwitcher({ dot }: { dot?: React.ReactNode }) {
   const overview = useMail((s) => s.overview);
@@ -19,24 +32,63 @@ export default function ScopeSwitcher({ dot }: { dot?: React.ReactNode }) {
   const route = useRouter((s) => s.route);
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState('');
-  const [hi, setHi] = useState(0);
+  const [hi, setHi] = useState(-1);
   const ref = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const listId = useId();
+  const userId = useSession((s) => s.user?.id);
+  const recentKey = `seamless.recent-mailboxes.${userId ?? 'guest'}`;
+  const [recent, setRecent] = useState<string[]>([]);
 
-  const rows = useMemo<Row[]>(() => {
+  useEffect(() => { setRecent(readRecent(recentKey)); }, [recentKey]);
+
+  const items = useMemo<ListItem[]>(() => {
     if (!overview) return [];
     const cats: Row[] = [
       { kind: 'category', scope: 'unified', name: 'Unified Mailbox', unread: overview.unifiedUnread, icon: 'unified', color: 'var(--color-accent)' },
-      ...overview.categories.map((c) => ({ kind: 'category' as const, scope: `category:${c.id}`, name: `${c.name} Mailbox`, unread: c.unread, icon: c.icon, color: c.color })),
+      ...overview.categories.map((c) => ({
+        kind: 'category' as const, scope: `category:${c.id}`, name: `${c.name} Mailbox`,
+        sub: c.key === 'monitor' ? MONITOR_NOTE : undefined, unread: c.unread, icon: c.icon, color: c.color,
+      })),
     ];
+    const categoryNames = new Map(overview.categories.map(({ id, name }) => [id, name]));
+    const order = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
     const boxes: Row[] = [...overview.mailboxes]
-      .sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email))
-      .map((m) => ({ kind: 'mailbox', scope: `account:${m.id}`, name: m.name || m.email, sub: m.email, unread: m.unread, color: m.color }));
-    const shared: Row[] = (overview.shared ?? []).map((m) => ({ kind: 'shared' as const, scope: `shared:${m.id}`, name: m.name || m.email, sub: `${m.email} · ${m.role}`, unread: m.unread, color: m.color }));
-    const f = filter.trim().toLowerCase();
-    const all = [...cats, ...boxes, ...shared];
-    return f ? all.filter((r) => `${r.name} ${r.sub ?? ''}`.toLowerCase().includes(f)) : all;
-  }, [overview, filter]);
+      .sort((a, b) => order.compare(a.name || a.email, b.name || b.email) || order.compare(a.email, b.email))
+      .map((m) => ({
+        kind: 'mailbox', scope: `account:${m.id}`, name: m.name || m.email, sub: m.email, unread: m.unread, color: m.color,
+        tags: m.categoryIds.map((id) => categoryNames.get(id)).join(' '),
+      }));
+    const shared: Row[] = (overview.shared ?? []).map((m) => ({
+      kind: 'shared' as const, scope: `shared:${m.id}`, name: m.name || m.email, sub: `${m.email} · ${m.role}`, unread: m.unread, color: m.color,
+    })).sort((a, b) => order.compare(a.name, b.name));
+    const terms = filter.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const accounts = new Map([...boxes, ...shared].map((row) => [row.scope, row]));
+    const recentRows = terms.length ? [] : recent.flatMap((id) => accounts.get(id) ?? []);
+    const list: ListItem[] = [];
+    const section = (heading: string, rows: Row[]) => {
+      const matches = rows.filter((r) => {
+        const text = `${r.name} ${r.sub ?? ''} ${r.tags ?? ''}`.toLowerCase();
+        return terms.every((term) => text.includes(term));
+      });
+      if (matches.length) list.push({ heading }, ...matches.map((row) => ({ row })));
+    };
+    section('Categories', cats);
+    section('Recently used', recentRows);
+    section('Mailboxes', boxes);
+    section('Shared', shared);
+    return list;
+  }, [overview, filter, recent]);
+
+  const options = useMemo(() => items.flatMap((item, index) => 'row' in item ? [index] : []), [items]);
+  const virtual = useVirtualizer({
+    count: open ? items.length : 0,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: (index) => ('heading' in items[index] ? 28 : 46),
+    overscan: 5,
+  });
 
   const current = useMemo(() => {
     const unread = !overview ? 0 : scope === 'unified' ? overview.unifiedUnread
@@ -51,6 +103,12 @@ export default function ScopeSwitcher({ dot }: { dot?: React.ReactNode }) {
   const pick = (s: string) => {
     setOpen(false);
     setFilter('');
+    buttonRef.current?.focus();
+    if (accountScope.test(s)) {
+      const next = [s, ...recent.filter((id) => id !== s)].slice(0, RECENT_LIMIT);
+      setRecent(next);
+      try { localStorage.setItem(recentKey, JSON.stringify(next)); } catch { /* storage unavailable */ }
+    }
     const slug = scopeToSlug(s, overview);
     const r: Route = route.page === 'mail'
       ? { ...route, scope: slug, ...(route.folder === 'folder' ? { folder: 'inbox', arg: undefined } : {}) }
@@ -63,11 +121,14 @@ export default function ScopeSwitcher({ dot }: { dot?: React.ReactNode }) {
     if (!open) return;
     const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
     window.addEventListener('mousedown', onDown);
-    setTimeout(() => inputRef.current?.focus(), 0);
-    return () => window.removeEventListener('mousedown', onDown);
+    const frame = requestAnimationFrame(() => inputRef.current?.focus());
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('mousedown', onDown);
+    };
   }, [open]);
 
-  useEffect(() => { setHi(0); }, [filter, open]);
+  useEffect(() => { setHi(-1); }, [open]);
 
   // global keys: g u / g w / g p / g d, Ctrl/Cmd+K
   useEffect(() => {
@@ -91,32 +152,44 @@ export default function ScopeSwitcher({ dot }: { dot?: React.ReactNode }) {
   });
 
   const onListKey = (e: React.KeyboardEvent) => {
-    if (e.key === 'ArrowDown') { e.preventDefault(); setHi((h) => Math.min(rows.length - 1, h + 1)); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); setHi((h) => Math.max(0, h - 1)); }
-    else if (e.key === 'Enter' && rows[hi]) { e.preventDefault(); pick(rows[hi].scope); }
-    else if (e.key === 'Escape') setOpen(false);
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      setOpen(false);
+      buttonRef.current?.focus();
+      return;
+    }
+    if (e.target !== inputRef.current || !options.length) return;
+    if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp'].includes(e.key)) {
+      e.preventDefault();
+      const delta = { ArrowDown: 1, ArrowUp: -1, PageDown: 8, PageUp: -8 }[e.key] ?? 0;
+      const current = options.indexOf(hi);
+      const index = options[current < 0 ? (delta < 0 ? options.length - 1 : 0) : Math.min(options.length - 1, Math.max(0, current + delta))];
+      setHi(index);
+      virtual.scrollToIndex(index);
+    } else if (e.key === 'Enter') {
+      const item = items[hi] ?? items[options[0]];
+      if (item && 'row' in item) { e.preventDefault(); pick(item.row.scope); }
+    }
   };
 
-  const cats = rows.filter((r) => r.kind === 'category');
-  const boxes = rows.filter((r) => r.kind === 'mailbox');
-  const sharedRows = rows.filter((r) => r.kind === 'shared');
   const rowEl = (r: Row, i: number) => (
-    <button key={r.scope} className={`switch-row ${r.scope === scope ? 'current' : ''} ${i === hi ? 'hi' : ''}`}
-      onMouseEnter={() => setHi(i)} onClick={() => pick(r.scope)} role="option" aria-selected={r.scope === scope}>
+    <button id={`${listId}-${i}`} className={`switch-row ${r.scope === scope ? 'current' : ''} ${i === hi ? 'hi' : ''}`}
+      onMouseEnter={() => setHi(i)} onClick={() => pick(r.scope)} role="option" aria-selected={r.scope === scope} tabIndex={-1}>
       {r.kind === 'category'
         ? <span className="switch-icon" style={{ color: r.color }}><CategoryGlyph icon={r.icon ?? 'folder'} size={17} /></span>
         : <span className="acct-dot" style={{ background: r.color }} />}
       <span className="switch-text">
-        <span className="switch-name">{r.name}</span>
-        {r.sub && r.sub !== r.name && <span className="switch-sub">{r.sub}</span>}
+        <span className="switch-name" title={r.name}>{r.name}</span>
+        {r.sub && r.sub !== r.name && <span className="switch-sub" title={r.sub}>{r.sub}</span>}
       </span>
       {r.unread > 0 && <span className="switch-count">{r.unread}</span>}
     </button>
   );
 
+  const visible = virtual.getVirtualItems();
   return (
     <div className="scope-switcher" ref={ref}>
-      <button className="scope-btn" onClick={() => setOpen((v) => !v)} aria-haspopup="listbox" aria-expanded={open} title="Switch mailbox (Ctrl+K)">
+      <button ref={buttonRef} className="scope-btn" onClick={() => setOpen((v) => !v)} aria-haspopup="listbox" aria-expanded={open} title="Switch mailbox (Ctrl+K)">
         {dot}
         {!current.icon && <span className="acct-dot" style={{ background: current.color }} />}
         <span className="scope-name">{current.name}</span>
@@ -126,20 +199,23 @@ export default function ScopeSwitcher({ dot }: { dot?: React.ReactNode }) {
       {open && (
         <>
           <div className="sheet-scrim" onClick={() => setOpen(false)} />
-          <div className="dropdown switcher-pop" role="listbox" onKeyDown={onListKey}>
-            <input ref={inputRef} type="search" name="seamless-mailbox-filter" role="searchbox" {...NO_AUTOFILL}
-              className="text-input switch-filter" placeholder="Type to filter…" value={filter}
-              onChange={(e) => setFilter(e.target.value)} aria-label="Filter mailboxes" />
-            <div className="switch-scroll">
-              {cats.length > 0 && <div className="switch-head">Categories</div>}
-              {cats.map((r, i) => rowEl(r, i))}
-              {cats.length > 0 && boxes.length > 0 && <div className="menu-sep" />}
-              {boxes.length > 0 && <div className="switch-head">Mailboxes</div>}
-              {boxes.map((r, i) => rowEl(r, cats.length + i))}
-              {sharedRows.length > 0 && <div className="menu-sep" />}
-              {sharedRows.length > 0 && <div className="switch-head">Shared</div>}
-              {sharedRows.map((r, i) => rowEl(r, cats.length + boxes.length + i))}
-              {rows.length === 0 && <div className="menu-empty">Nothing matches “{filter}”</div>}
+          <div className="dropdown switcher-pop" onKeyDown={onListKey}>
+            <input ref={inputRef} type="search" name="seamless-mailbox-filter" role="combobox" {...NO_AUTOFILL}
+              className="text-input switch-filter" placeholder="Search name, email or category" value={filter}
+              onChange={(e) => { setFilter(e.target.value); setHi(-1); if (scrollRef.current) scrollRef.current.scrollTop = 0; }}
+              aria-label="Filter mailboxes" aria-autocomplete="list" aria-expanded={open} aria-controls={listId}
+              aria-activedescendant={visible.some((item) => item.index === hi) ? `${listId}-${hi}` : undefined} />
+            {filter.trim() && <span className="switch-results" aria-live="polite">{options.length === 1 ? '1 result' : `${options.length} results`}</span>}
+            <div className="switch-scroll" ref={scrollRef} id={listId} role="listbox" aria-label="Mailboxes">
+              <div className="switch-options" style={{ height: virtual.getTotalSize() }}>
+                {visible.map(({ index, start, size }) => {
+                  const item = items[index];
+                  return <div key={index} className="switch-option" style={{ height: size, transform: `translateY(${start}px)` }}>
+                    {'heading' in item ? <div className="switch-head" aria-hidden="true">{item.heading}</div> : rowEl(item.row, index)}
+                  </div>;
+                })}
+              </div>
+              {items.length === 0 && <div className="menu-empty">No mailboxes match “{filter}”</div>}
             </div>
             {!viewing && <button className="switch-foot" onClick={() => { setOpen(false); navigate({ page: 'settings', tab: 'disposable' }); }}>
               <TimerIcon size={15} /> Disposable addresses… + New address

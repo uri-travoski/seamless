@@ -353,24 +353,39 @@ private fun SheetRow(text: String, dotColor: Color? = null, trailing: String? = 
 @Composable
 private fun ScopeSheet(mail: MailViewModel) {
     val ov = mail.overview
+    var filter by remember { mutableStateOf("") }
+    val terms = filter.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    fun matches(label: String) = terms.all { label.contains(it, ignoreCase = true) }
+    fun pick(scope: String) { mail.pickerOpen = false; if (scope != mail.scopeId) mail.chooseScope(scope) }
+    val categories = ov?.categories.orEmpty().filter { matches(it.name) }
+    val accounts = ov?.mailboxes.orEmpty().filter { it.enabled && matches("${it.name} ${it.email}") }
+        .sortedBy { (it.name.ifBlank { it.email }).lowercase() }
+    val unified = matches("Unified Mailbox")
     ModalBottomSheet(onDismissRequest = { mail.pickerOpen = false }) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp).navigationBarsPadding()) {
-            fun pick(s: String) { mail.pickerOpen = false; if (s != mail.scopeId) mail.chooseScope(s) }
-            SheetRow("All mailboxes", MaterialTheme.colorScheme.primary, ov?.unifiedUnread?.takeIf { it > 0 }?.let { Format.count(it) }, selected = mail.scopeId == MailQuery.UNIFIED) { pick(MailQuery.UNIFIED) }
-            if (!ov?.categories.isNullOrEmpty()) {
-                SheetHeader("Categories")
-                ov!!.categories.forEach { c ->
-                    SheetRow(c.name, parseColor(c.color, MaterialTheme.colorScheme.primary), c.unread.takeIf { it > 0 }?.let { Format.count(it) }, selected = mail.scopeId == "category:${c.id}") { pick("category:${c.id}") }
+        Column(Modifier.padding(bottom = 24.dp).navigationBarsPadding()) {
+            OutlinedTextField(
+                value = filter, onValueChange = { filter = it }, singleLine = true,
+                label = { Text("Search name or email") },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
+            )
+            LazyColumn(state = rememberLazyListState()) {
+                if (unified) item(key = "unified") {
+                    SheetRow("Unified Mailbox", MaterialTheme.colorScheme.primary, ov?.unifiedUnread?.takeIf { it > 0 }?.let { Format.count(it) }, selected = mail.scopeId == MailQuery.UNIFIED) { pick(MailQuery.UNIFIED) }
                 }
-            }
-            if (!ov?.mailboxes.isNullOrEmpty()) {
-                SheetHeader("Mailboxes")
-                ov!!.mailboxes.filter { it.enabled }.forEach { m ->
-                    SheetRow("${m.name}\n${m.email}", parseColor(m.color, MaterialTheme.colorScheme.primary), m.unread.takeIf { it > 0 }?.let { Format.count(it) },
+                if (categories.isNotEmpty()) item(key = "categories") { SheetHeader("Categories") }
+                items(categories, key = { "category:${it.id}" }) { c ->
+                    val label = if (c.key == "monitor") "${c.name}\nExcluded from Unified Mailbox view" else c.name
+                    SheetRow(label, parseColor(c.color, MaterialTheme.colorScheme.primary), c.unread.takeIf { it > 0 }?.let { Format.count(it) }, selected = mail.scopeId == "category:${c.id}") { pick("category:${c.id}") }
+                }
+                if (accounts.isNotEmpty()) item(key = "accounts") { SheetHeader("Mailboxes") }
+                items(accounts, key = { "account:${it.id}" }) { m ->
+                    SheetRow("${m.name.ifBlank { m.email }}\n${m.email}", parseColor(m.color, MaterialTheme.colorScheme.primary), m.unread.takeIf { it > 0 }?.let { Format.count(it) },
                         problem = m.id in mail.problemAccounts, selected = mail.scopeId == "account:${m.id}") { pick("account:${m.id}") }
                 }
+                if (ov == null || (!unified && categories.isEmpty() && accounts.isEmpty())) item(key = "empty") {
+                    Text(if (ov == null) "Couldn't load your mailboxes." else "No mailboxes match.", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
-            if (ov == null) Text("Couldn't load your mailboxes.", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

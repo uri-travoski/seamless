@@ -153,6 +153,16 @@ class Api(
         jmapRaw(baseUrl, "Email/query", buildJsonObject { put("filter", filter); put("position", 0); put("limit", limit) })
             .map { row -> row["ids"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty() }
 
+    fun notificationInboxIds(baseUrl: String): ApiResult<List<String>> {
+        val result = getJson(baseUrl, "/api/notifications/unread-inbox-ids") {
+            json.parseToJsonElement(it).jsonObject["ids"]?.jsonArray?.map { id -> id.jsonPrimitive.content }.orEmpty()
+        }
+        if (result is ApiResult.Failed && result.status == 404) {
+            return emailIds(baseUrl, MailQuery.filter(MailQuery.UNIFIED, "u:inbox", Quick.Unread), 30)
+        }
+        return result
+    }
+
     fun viewerSearchConfig(baseUrl: String) =
         getJson(baseUrl, "/api/viewer-search") { json.decodeFromString<ViewerSearchConfig>(it) }
 

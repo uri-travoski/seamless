@@ -9,6 +9,7 @@ interface FolderCoverage {
   saved: number | null;
   last_error: string;
   checked_at: number;
+  monitored: boolean;
 }
 
 export default function ArchiveCoverage({ isAdmin, resync }: { isAdmin: boolean; resync: (id: number) => Promise<void> }) {
@@ -50,10 +51,11 @@ export default function ArchiveCoverage({ isAdmin, resync }: { isAdmin: boolean;
         <div className="health-row" key={`${folder.account_id}/${folder.path}`}>
           <div className="grow">
             <strong>{folder.path}</strong> <span className="dim">{folder.email}</span>
-            <div>{folder.reported == null || folder.saved == null ? 'Coverage unavailable' : `${folder.saved.toLocaleString()} saved of ${folder.reported.toLocaleString()} reported`} · {new Date(Number(folder.checked_at)).toLocaleString()}</div>
+            <div>{folder.reported == null || folder.saved == null ? 'Coverage unavailable' : `${folder.saved.toLocaleString()} ${folder.monitored ? 'cached' : 'saved'} of ${folder.reported.toLocaleString()} reported`} · {new Date(Number(folder.checked_at)).toLocaleString()}</div>
+            {folder.monitored && <div className="dim">Monitor keeps a recent local cache.</div>}
             {folder.last_error && <div className="health-note">{folder.last_error}</div>}
           </div>
-          {(folder.last_error || folder.reported !== folder.saved) && <button className="btn small" onClick={() => void resync(folder.account_id)}>Retry sync</button>}
+          {(folder.last_error || (!folder.monitored && folder.reported !== folder.saved)) && <button className="btn small" onClick={() => void resync(folder.account_id)}>Retry sync</button>}
         </div>
       ))}
       {isAdmin && <>

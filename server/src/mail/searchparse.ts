@@ -76,7 +76,7 @@ export function parseSize(v: string): number | null {
 
 const yesNo = (v: string): boolean | null => (/^(yes|true|y)$/i.test(v) ? true : /^(no|false|n)$/i.test(v) ? false : null);
 
-export function parseSearch(query: string): ParsedSearch {
+export function parseSearch(query: string, textTerms?: string[]): ParsedSearch {
   const out: ParsedSearch = {
     fts: null, from: null, to: null, subject: null, label: null, mailbox: null, attachmentType: null, category: null, inRole: null,
     unread: null, starred: null, hasAttachment: null, attachment: null, filename: null, disposable: null, stopped: null, disposableAddr: null, business: null, assigned: null, status: null, risk: null,
@@ -135,7 +135,7 @@ export function parseSearch(query: string): ParsedSearch {
         case 'after': { const t = Date.parse(val); if (!isNaN(t)) out.after = t; continue; }
         default: {
           const esc = ftsEscape(`${key} ${val}`);
-          if (esc) ftsTerms.push(esc);
+          if (esc) { ftsTerms.push(esc); textTerms?.push(`${key} ${val}`); }
           continue;
         }
       }
@@ -148,7 +148,7 @@ export function parseSearch(query: string): ParsedSearch {
     const phrase = m[5] ?? m[6];
     if (phrase) {
       const esc = ftsEscape(phrase);
-      if (esc) ftsTerms.push(esc);
+      if (esc) { ftsTerms.push(esc); textTerms?.push(phrase); }
     }
   }
   if (ftsTerms.length > 0) out.fts = ftsTerms.join(' & ');

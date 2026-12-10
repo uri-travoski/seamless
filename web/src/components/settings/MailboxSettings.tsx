@@ -54,7 +54,10 @@ interface Form {
   categoryIds: number[]; signature: string; aliases: string; sentCopy: boolean; aiCategorize: boolean; healthIgnored: boolean;
 }
 
-const COLORS = ['#2f7ed8', '#7a5fd0', '#d05f8e', '#d0755f', '#c9a13a', '#4d9e53', '#3a9e9e', '#5b6570', '#a85d24', '#151f2e'];
+const COLORS = ['#2f7ed8', '#7a5fd0', '#d05f8e', '#d0755f', '#c9a13a', '#4d9e53', '#3a9e9e', '#5b6570', '#a85d24', '#151f2e',
+  '#b23a48', '#e35420', '#e58b26', '#877021', '#609638', '#237b59', '#168883',
+  '#1785ab', '#2452aa', '#5344a6', '#8948a2', '#ae4384', '#9c425f', '#855840', '#496b7d',
+];
 
 export const BLANK: Form = {
   enabled: true, name: '', email: '', color: COLORS[0], inboundKind: 'imap',
@@ -299,13 +302,14 @@ export function Wizard({ initial, categories, onDone }: { initial: Form; categor
 
         {step === 5 && (
           <>
-            <p className="settings-desc">Which categories should this mailbox appear in? Unified always shows everything.</p>
+            <p className="settings-desc">Which categories should this mailbox appear in?</p>
             <div className="cat-checks">
               {categories.map((c) => (
                 <label key={c.id} className="cat-check">
                   <input type="checkbox" checked={f.categoryIds.includes(c.id)}
                     onChange={(e) => set('categoryIds', e.target.checked ? [...f.categoryIds, c.id] : f.categoryIds.filter((x) => x !== c.id))} />
-                  <span style={{ color: c.color }}><CategoryGlyph icon={c.icon} size={18} /></span>{c.name}
+                  <span style={{ color: c.color }}><CategoryGlyph icon={c.icon} size={18} /></span>
+                  <span>{c.name}{c.key === 'monitor' && <small className="dim"> (Excluded from Unified Mailbox view)</small>}</span>
                 </label>
               ))}
             </div>
@@ -400,7 +404,7 @@ function CategoryManager({ categories, mailboxes, reload }: { categories: ApiCat
 
   return (
     <div>
-      <p className="settings-desc">Drag a mailbox onto a category to add it; a mailbox can sit in several. Unified always shows every mailbox. Order here is the order in the top-right switcher.</p>
+      <p className="settings-desc">Drag a mailbox onto a category to add it; a mailbox can sit in several. This order is used in the mailbox switcher.</p>
       <div className="mbx-pool">
         <span className="dim">Mailboxes:</span>
         {mailboxes.map((m) => (
@@ -420,7 +424,7 @@ function CategoryManager({ categories, mailboxes, reload }: { categories: ApiCat
             }}>
             <div className="cat-card-head">
               <span style={{ color: c.color }}><CategoryGlyph icon={c.icon} size={20} /></span>
-              <strong>{c.name}</strong>{c.builtin && <span className="tag muted">built-in</span>}
+              <strong>{c.name}</strong>{c.key === 'monitor' && <small className="dim">Excluded from Unified Mailbox view</small>}{c.builtin && <span className="tag muted">built-in</span>}
               <div style={{ flex: 1 }} />
               <button className="icon-btn" title="Move up" disabled={i === 0} onClick={() => void move(i, -1)}><CaretUpIcon size={15} /></button>
               <button className="icon-btn" title="Move down" disabled={i === categories.length - 1} onClick={() => void move(i, 1)}><CaretDownIcon size={15} /></button>

@@ -1,3 +1,4 @@
+import MonitorHistory from './MonitorHistory.tsx';
 import ViewerSearchResults, { viewerSearchQuery } from './ViewerSearchResults.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
@@ -280,6 +281,7 @@ export default function MessageList() {
   const setAllMatching = useMail((s) => s.setAllMatching);
   const clearChecked = useMail((s) => s.clearChecked);
   const mailboxes = useMail((s) => s.mailboxes);
+  const scope = useMail((s) => s.scope);
   const layout = useSession((s) => s.settings.layout);
   const density = useSession((s) => s.settings.density);
   const saveSettings = useSession((s) => s.saveSettings);
@@ -382,6 +384,13 @@ export default function MessageList() {
   }, []);
 
   const pairedSearch = viewerSearchQuery(view.query ?? '');
+  const monitorSearch = view.kind === 'search' || !!view.search;
+  const monitorQuery = [view.search, view.kind === 'search' ? pairedSearch.text : '', view.quick === 'unread' ? 'is:unread' : '']
+    .filter(Boolean).join(' ');
+  const monitorFolders = viewing || scope === 'unified' || view.quick === 'attach' || (view.kind !== 'mailbox' && view.kind !== 'search')
+    ? [] : mailboxes.filter((folder) => folder.monitorAccount && (view.kind === 'search'
+      || folder.id === view.mailboxId || `u:${folder.role}` === view.mailboxId));
+  const monitorStart = useRef<HTMLDivElement>(null);
 
   // one read/unread button: "Mark read" while any selected message is unread, otherwise "Mark unread"
   const anyUnreadSelected = useMail((st) => allMatching || [...st.checked].some((id) => st.emails[id]?.keywords.$seen !== true));
@@ -449,6 +458,8 @@ export default function MessageList() {
       </IconContext.Provider>
       {!viewing && pairedSearch.requested && pairedSearch.text &&
           <ViewerSearchResults key={pairedSearch.text} query={pairedSearch.text} />}
+      {monitorSearch && monitorFolders.length > 0 && <button className="btn ghost small monitor-history-jump"
+        onClick={() => monitorStart.current?.scrollIntoView({ block: 'start' })}>Search older mail on IMAP</button>}
       <div className="list-scroll" ref={scrollRef}>
         {total === 0 && <div className="list-empty">No messages here.</div>}
         {total === 0 && view.kind === 'search' && view.query && !/^\s*(is|assigned|in):/.test(view.query) && <ArchiveHint query={view.query} />}
@@ -465,6 +476,10 @@ export default function MessageList() {
             );
           })}
         </div>
+        {monitorFolders.length > 0 && <div ref={monitorStart}>
+          <MonitorHistory key={JSON.stringify([scope, view.mailboxId, monitorQuery, monitorFolders.map(({ id }) => id)])}
+            folders={monitorFolders} query={monitorQuery} search={monitorSearch} scroll={scrollRef} />
+        </div>}
       </div>
       {paged && <Pager total={total} pageIndex={pageIndex} onGo={(p) => void goToPage(p)} />}
       {menu && <ContextMenu email={menu.email} pos={menu.pos} onClose={() => setMenu(null)} />}

@@ -33,7 +33,7 @@ object SyncRunner {
         }
 
         if (session.notifyMail) {
-            val ids = api.emailIds(base, MailQuery.filter(MailQuery.UNIFIED, "u:inbox", Quick.Unread), 30)
+            val ids = api.notificationInboxIds(base)
             if (ids is ApiResult.Unauthorized) return SyncOutcome(0, 0, signedOut = true)
             if (ids is ApiResult.Ok) {
                 val seen = session.syncSeen

@@ -21,3 +21,11 @@ Seamless loads mail in pages of 120 and fetches the next page automatically as y
 Select-all and bulk actions work across the whole result: see *Select everything that matches* in [Reading & organizing](02-reading-organizing.md) (limit 20,000 per action).
 
 Remember that **search covers everything**, not just the pages you have scrolled to — see **Searching your mail**.
+
+## Monitor mailboxes
+
+Assign an IMAP mailbox to **Monitor** in **Settings → Mailboxes → Categories**. Monitor mailboxes are excluded from Unified Mailbox. Open the Monitor category or switch to the individual mailbox to read new mail.
+
+Seamless starts by downloading up to 50 recent Inbox messages. It then downloads new arrivals in every IMAP folder, including Sent, Drafts, Bin and custom folders. Every 15 minutes, Seamless checks for older cached copies to remove, keeping the newest 100 across the account and giving new downloads time to appear. Messages stored only in Seamless are kept. Removing a cached copy leaves the message on the IMAP provider.
+
+In the web app, scroll past the local messages in a folder to browse earlier messages on the provider. From search results, choose **Search older mail on IMAP**. You can preview a result or download the original message, including its attachments. Browsing and searching history use the provider connection and take no permanent local mail storage.

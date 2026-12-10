@@ -18,6 +18,8 @@ export interface ApiMailbox {
   role: MailboxRole;
   totalEmails: number;
   unreadEmails: number;
+  /** Address of the monitored IMAP account when its history is available in this scope. */
+  monitorAccount?: string;
   /** T4 F-32: set when the mailbox belongs to someone else and is shared with you. */
   shared?: boolean;
   sharedRole?: 'viewer' | 'responder' | 'manager';

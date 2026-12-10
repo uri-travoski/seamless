@@ -5,7 +5,7 @@ import { enqueueOp, syncManager } from '../imap/sync.ts';
 import { deleteMessageRow } from './ingest.ts';
 import { newsletterInfo } from './newsletters.ts';
 import { VIP_SQL, isVipSender } from './vip.ts';
-import { scopeAccountIds, categoryIdByName } from './categories.ts';
+import { scopeAccountIds, categoryIdByName, MONITOR_MEMBER_SQL } from './categories.ts';
 import { snoozeAllowedFor } from './team.ts';
 import { acceptedLabelIds, SHARED_LABEL_VISIBLE_SQL } from './sharedLabels.ts';
 import { accessibleAccountIds, roleFor, canSendRole, Forbidden, type AccessRole } from '../auth/access.ts';
@@ -42,7 +42,9 @@ export async function listMailboxes(userId: number, scope?: string): Promise<Api
   const byId = new Map(counts.map((c) => [c.mailbox_id, c]));
 
   const rows = await q(`
-    SELECT mb.*, a.email AS account_email FROM mailboxes mb JOIN accounts a ON a.id = mb.account_id
+    SELECT mb.*, a.email AS account_email,
+      (a.enabled AND a.inbound_kind = 'imap' AND NOT a.catchall AND ${MONITOR_MEMBER_SQL}) AS monitored
+    FROM mailboxes mb JOIN accounts a ON a.id = mb.account_id
     WHERE a.id = ANY(?::int[])
     ORDER BY mb.account_id, CASE mb.role
       WHEN 'inbox' THEN 0 WHEN 'drafts' THEN 1 WHEN 'sent' THEN 2 WHEN 'scheduled' THEN 3
@@ -62,6 +64,7 @@ export async function listMailboxes(userId: number, scope?: string): Promise<Api
       ...(roleOf.get(r.account_id) !== 'owner' ? { shared: true, sharedRole: roleOf.get(r.account_id) as 'viewer' | 'responder' | 'manager' } : {}),
       id: `mb:${r.id}`, accountId: r.account_id, name: r.name, path: r.path,
       role: r.role, totalEmails: c.total, unreadEmails: c.unread ?? 0,
+      ...(r.monitored && (inScope === null || inScope.includes(r.account_id)) ? { monitorAccount: r.account_email } : {}),
     });
   }
   const unified: ApiMailbox[] = UNIFIED_ROLES.map((role) => {
@@ -260,15 +263,15 @@ async function countMatches(state: string, whereSql: string, params: unknown[]):
   return c;
 }
 
-export async function queryEmails(userId: number, req: EmailQueryRequest): Promise<EmailQueryResponse> {
+export async function queryEmails(userId: number, req: EmailQueryRequest, options?: { notificationPoll: boolean }): Promise<EmailQueryResponse> {
   const f = req.filter ?? {};
-  // access: own accounts + accounts shared with me (scope narrows further; unified = everything accessible)
+  // Notification polling covers all accessible accounts. Mail views apply the selected mailbox scope.
   const accessIds = (await accessibleAccountIds(userId)).map((a) => a.id);
   const where: string[] = ['m.account_id = ANY(?::int[])'];
   const params: unknown[] = [accessIds];
   let ftsInAttachments = false;
 
-  const scoped = await scopeAccountIds(userId, f.scope);
+  const scoped = options?.notificationPoll ? null : await scopeAccountIds(userId, f.scope);
   if (scoped !== null) { where.push('m.account_id = ANY(?::int[])'); params.push(scoped); }
 
   let folderRole: string | null = null;

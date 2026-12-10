@@ -11,6 +11,10 @@ import { detectRole } from './roles.ts';
 import { ingestMessage, deleteMessageRow, setFlagOpEnqueuer } from '../mail/ingest.ts';
 import { firstFilterMove } from '../mail/filters.ts';
 import { accountAuth } from '../oauth.ts';
+import {
+  evictMonitorRows, isMonitored, MONITOR_INITIAL,
+  monitorSnapshot, resetMonitorCursor, sweepMonitorBlobs, trimMonitorCache, type MonitorCursor,
+} from './monitor.ts';
 
 const POLL_MS = 45_000;
 const BATCH = 50;
@@ -49,6 +53,8 @@ export interface SyncStatus {
   lastError: string;
   failures: number;
 }
+
+type SyncFolder = MonitorCursor & { id: number; path: string; role: string | null; uidvalidity: number };
 
 class AccountSyncer extends EventEmitter {
   private running = false;
@@ -97,8 +103,9 @@ class AccountSyncer extends EventEmitter {
         backoff = 2000;
 
         while (this.running && client.usable) {
-          await this.flushOps(client);
-          const inboxPath = await this.syncAllMailboxes(client);
+          const monitored = await isMonitored(this.account.id);
+          if (!monitored) await this.flushOps(client);
+          const inboxPath = await this.syncAllMailboxes(client, monitored);
           this.status = { state: 'ok', lastSyncAt: Date.now(), lastError: '', failures: 0 };
           this.emit('synced', this.account.id);
           // idle on INBOX until event, op kick, or poll timeout
@@ -153,11 +160,15 @@ class AccountSyncer extends EventEmitter {
   }
 
   /** Sync mailbox list + every mailbox; returns INBOX path. */
-  private async syncAllMailboxes(client: ImapFlow): Promise<string | null> {
+  private async syncAllMailboxes(client: ImapFlow, monitored: boolean): Promise<string | null> {
     let listed = await client.list();
     if (await this.ensureStandardFolders(client, listed)) {
       listed = await client.list();
     }
+    if (!monitored) await resetMonitorCursor(this.account.id);
+    const hasMonitorFolders = monitored && !!(await one(
+      'SELECT 1 FROM mailboxes WHERE account_id = ? AND monitor_baseline_uid IS NOT NULL LIMIT 1', [this.account.id],
+    ));
     let inboxPath: string | null = null;
     const seenPaths = new Set<string>();
 
@@ -168,32 +179,82 @@ class AccountSyncer extends EventEmitter {
       if (role === 'inbox') inboxPath = mb.path;
       seenPaths.add(mb.path);
       await run(`
-        INSERT INTO mailboxes(account_id, path, delimiter, role, name) VALUES (?,?,?,?,?)
+        INSERT INTO mailboxes(account_id, path, delimiter, role, name, monitor_baseline_uid, monitor_next_uid)
+        VALUES (?,?,?,?,?,?,?)
         ON CONFLICT(account_id, path) DO UPDATE SET role = excluded.role, name = excluded.name, delimiter = excluded.delimiter
-      `, [this.account.id, mb.path, mb.delimiter ?? '/', role, mb.name]);
+      `, [this.account.id, mb.path, mb.delimiter ?? '/', role, mb.name,
+        hasMonitorFolders ? 1 : null, hasMonitorFolders ? 1 : null]);
     }
     await run('DELETE FROM imap_folder_coverage WHERE account_id = ? AND NOT (path = ANY(?::text[]))', [this.account.id, [...seenPaths]]);
 
     // drop mailboxes that no longer exist server-side
     const stale = await q<{ id: number; path: string }>('SELECT id, path FROM mailboxes WHERE account_id = ?', [this.account.id]);
     for (const s of stale) {
-      if (!seenPaths.has(s.path)) await run('DELETE FROM mailboxes WHERE id = ?', [s.id]);
+      if (seenPaths.has(s.path)) continue;
+      if (monitored) {
+        const rows = await q<{ id: number }>("SELECT id FROM messages WHERE mailbox_id = ? AND uid > 0 AND origin_state = 'present'", [s.id]);
+        await evictMonitorRows(this.account.id, s.id, rows.map((row) => row.id));
+      }
+      await run('DELETE FROM mailboxes WHERE id = ?', [s.id]);
     }
 
-    const boxes = await q<{ id: number; path: string; role: string | null; uidvalidity: number }>(
-      'SELECT id, path, role, uidvalidity FROM mailboxes WHERE account_id = ?', [this.account.id]);
+    const boxes = await q<SyncFolder>(
+      `SELECT * FROM mailboxes WHERE account_id = ? ORDER BY (role = 'inbox') DESC NULLS LAST, id`, [this.account.id]);
+    if (monitored) {
+      // Establish a baseline in every folder before downloading old Inbox mail or applying queued APPENDs.
+      for (const box of boxes) {
+        if (!this.running || !client.usable) break;
+        if (box.monitor_next_uid !== null) continue;
+        try {
+          const lock = await client.getMailboxLock(box.path);
+          try {
+            const selected = client.mailbox;
+            if (!selected || (box.uidvalidity && box.uidvalidity !== Number(selected.uidValidity))) continue;
+            await this.initializeMonitorCursor(client, box, selected.exists, selected.uidNext);
+          } finally {
+            lock.release();
+          }
+        } catch (error) {
+          this.log(`mailbox ${box.path} Monitor setup error: ${(error as Error).message}`);
+        }
+      }
+      if (this.running && client.usable) await this.flushOps(client);
+    }
     for (const box of boxes) {
       if (!this.running || !client.usable) break;
       try {
-        await this.syncMailbox(client, box);
+        await this.syncMailbox(client, box, monitored);
       } catch (err: any) {
         this.log(`mailbox ${box.path} sync error: ${err?.message ?? err}`);
+      }
+    }
+    if (this.running && monitored) {
+      try {
+        if (await trimMonitorCache(this.account.id)) {
+          await bumpState();
+          this.emit('changed', this.account.user_id);
+        }
+        await sweepMonitorBlobs(this.account.id);
+      } catch (error) {
+        this.log(`Monitor cleanup: ${(error as Error).message}`);
       }
     }
     return inboxPath;
   }
 
-  private async syncMailbox(client: ImapFlow, box: { id: number; path: string; role: string | null; uidvalidity: number }): Promise<void> {
+  private async initializeMonitorCursor(client: ImapFlow, box: SyncFolder, exists: number, uidNext: number): Promise<void> {
+    const baseline = await monitorSnapshot(client, exists, uidNext);
+    const first = box.role === 'inbox' && exists > 0
+      ? await client.fetchOne(String(Math.max(1, exists - MONITOR_INITIAL + 1)), { uid: true })
+      : false;
+    if (box.role === 'inbox' && exists > 0 && !first) throw new Error('Could not read the initial Inbox range.');
+    const next = first ? first.uid : baseline;
+    await run('UPDATE mailboxes SET monitor_baseline_uid = ?, monitor_next_uid = ? WHERE id = ?', [baseline, next, box.id]);
+    box.monitor_baseline_uid = baseline;
+    box.monitor_next_uid = next;
+  }
+
+  private async syncMailbox(client: ImapFlow, box: SyncFolder, monitored: boolean): Promise<void> {
     let reported: number | null = null;
     let saved: number | null = null;
     const lock = await client.getMailboxLock(box.path).catch(async (error: Error) => {
@@ -209,23 +270,45 @@ class AccountSyncer extends EventEmitter {
         if (box.uidvalidity !== 0) {
           this.log(`uidvalidity changed for ${box.path}; resyncing`);
           const rows = await q<{ id: number }>("SELECT id FROM messages WHERE mailbox_id = ? AND uid > 0 AND origin_state = 'present'", [box.id]);
-          for (const r of rows) await deleteMessageRow(r.id);
+          if (monitored) {
+            await evictMonitorRows(this.account.id, box.id, rows.map((row) => row.id));
+            box.monitor_baseline_uid = box.monitor_next_uid = null;
+          } else {
+            for (const r of rows) await deleteMessageRow(r.id);
+          }
         }
-        await run('UPDATE mailboxes SET uidvalidity = ? WHERE id = ?', [uidvalidity, box.id]);
-      }
-
-      // full uid+flags snapshot (fine for typical mailbox sizes; batched source fetch below)
-      const serverFlags = new Map<number, Set<string>>();
-      if (mbox.exists > 0) {
-        for await (const msg of client.fetch('1:*', { uid: true, flags: true }, { uid: true })) {
-          serverFlags.set(msg.uid, msg.flags ?? new Set());
-        }
+        await run(`UPDATE mailboxes SET uidvalidity = ?, monitor_baseline_uid = ?, monitor_next_uid = ? WHERE id = ?`,
+          [uidvalidity, box.monitor_baseline_uid, box.monitor_next_uid, box.id]);
       }
 
       const localRows = await q<{ id: number; uid: number; unread: boolean; flagged: boolean; answered: boolean; draft: boolean; origin_state: string; awaiting_move: boolean }>(
         `SELECT id, uid, unread, flagged, answered, draft, origin_state,
            (uid < 0 AND EXISTS (SELECT 1 FROM message_activity e WHERE e.message_id = messages.id AND e.to_mailbox_id = messages.mailbox_id)) AS awaiting_move
          FROM messages WHERE mailbox_id = ?`, [box.id]);
+
+      const serverFlags = new Map<number, Set<string>>();
+      let monitorThrough: number | null = null;
+      if (monitored) {
+        monitorThrough = await monitorSnapshot(client, reported, mbox.uidNext);
+        if (box.monitor_next_uid === null) await this.initializeMonitorCursor(client, box, reported, monitorThrough);
+        const retained = localRows.filter((row) => row.uid > 0 && row.origin_state === 'present').map((row) => row.uid);
+        for (let i = 0; i < retained.length && mbox.exists > 0; i += 500) {
+          for await (const msg of client.fetch(retained.slice(i, i + 500), { uid: true, flags: true }, { uid: true })) {
+            serverFlags.set(msg.uid, msg.flags ?? new Set());
+          }
+        }
+        if (mbox.exists > 0 && box.monitor_next_uid !== null && box.monitor_next_uid < monitorThrough) {
+          for await (const msg of client.fetch(`${box.monitor_next_uid}:${monitorThrough - 1}`, { uid: true, flags: true }, { uid: true })) {
+            serverFlags.set(msg.uid, msg.flags ?? new Set());
+          }
+        }
+      } else if (mbox.exists > 0) {
+        // Full UID and flags snapshot.
+        for await (const msg of client.fetch('1:*', { uid: true, flags: true }, { uid: true })) {
+          serverFlags.set(msg.uid, msg.flags ?? new Set());
+        }
+      }
+
       const localByUid = new Map(localRows.map((r) => [r.uid, r]));
 
       let changed = false;
@@ -233,9 +316,11 @@ class AccountSyncer extends EventEmitter {
 
       // deletions — never for messages Seamless itself removed at the origin (safe delete):
       // the local copy is the record now
-      for (const row of localRows) {
-        if (row.origin_state !== 'present' || row.awaiting_move) continue;
-        if (!serverFlags.has(row.uid)) { await deleteMessageRow(row.id); changed = true; }
+      const missing = localRows.filter((row) => row.origin_state === 'present' && !row.awaiting_move && !serverFlags.has(row.uid));
+      if (monitored) {
+        changed = await evictMonitorRows(this.account.id, box.id, missing.map((row) => row.id));
+      } else {
+        for (const row of missing) { await deleteMessageRow(row.id); changed = true; }
       }
 
       // flag updates
@@ -256,9 +341,13 @@ class AccountSyncer extends EventEmitter {
       const isFirstSync = localRows.length === 0 && box.uidvalidity === 0;
       for (let i = 0; i < newUids.length; i += BATCH) {
         if (!this.running || !client.usable) break;
+        if (!monitored && await isMonitored(this.account.id)) return;
         const chunk = newUids.slice(i, i + BATCH);
         for await (const msg of client.fetch(chunk.join(','), { uid: true, flags: true, internalDate: true, source: true }, { uid: true })) {
-          if (!msg.source) continue;
+          if (!msg.source) {
+            if (monitored) throw new Error(`IMAP returned no message source for UID ${msg.uid}.`);
+            continue;
+          }
           // Without COPYUID, the exact original identifies a pending local move in this destination.
           const moved = awaitingMove && await one<{ id: number }>(`
             SELECT id FROM messages
@@ -278,7 +367,7 @@ class AccountSyncer extends EventEmitter {
             raw: Buffer.from(msg.source),
             flags: msg.flags ?? new Set(),
             internalDate: msg.internalDate ? new Date(msg.internalDate) : null,
-            isLive: !isFirstSync,
+            isLive: monitored ? msg.uid >= box.monitor_baseline_uid! : !isFirstSync,
           });
           if (result) {
             changed = true;
@@ -302,6 +391,10 @@ class AccountSyncer extends EventEmitter {
             }
           }
         }
+      }
+
+      if (this.running && client.usable && monitorThrough !== null) {
+        await run('UPDATE mailboxes SET monitor_next_uid = GREATEST(monitor_next_uid, ?) WHERE id = ?', [monitorThrough, box.id]);
       }
 
       const archived = await q<{ uid: string | number }>(

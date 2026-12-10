@@ -53,6 +53,7 @@ import { register as views } from './views.ts';
 import { register as vips } from './vips.ts';
 import { register as webhooks } from './webhooks.ts';
 import { register as apiv1 } from './apiv1.ts';
+import { register as monitor } from './monitor.ts';
 import { register as viewerSearch } from './viewerSearch.ts';
 import { register as leads } from './leads.ts';
 import { register as auditRoutes } from './audit.ts';
@@ -220,6 +221,7 @@ export function registerRoutes(app: FastifyInstance): void {
   webhooks(app);
   apiv1(app);
   viewerSearch(app);
+  monitor(app);
   automationPreview(app);
   leads(app);
   auditRoutes(app);
