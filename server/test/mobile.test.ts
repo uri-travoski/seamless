@@ -11,6 +11,7 @@ import { setFcmTestHooks, buildAssertion, parseServiceAccount } from '../src/pus
 import { emitEvent } from '../src/events/emit.ts';
 import { raiseAlert } from '../src/alerts/engine.ts';
 import { setStoredMode } from '../src/mode.ts';
+import { categoryOverview, setAccountCategories } from '../src/mail/categories.ts';
 import { sessionUser } from '../src/auth/sessions.ts';
 
 const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -121,6 +122,57 @@ describe('devices and config', () => {
   it('requires a session', async () => {
     expect((await app.inject({ method: 'GET', url: '/api/mobile/config' })).statusCode).toBe(401);
     expect((await app.inject({ method: 'POST', url: '/api/mobile/device', payload: { fcmToken: TOK_A } })).statusCode).toBe(401);
+  });
+});
+
+describe('mobile notification accounts', () => {
+  it('shares defaults and explicit choices between Firebase and polling while preserving the web bell', async () => {
+    const categories = (await categoryOverview(TEST_USER)).categories;
+    const regular = await makeAccount('regular@example.test');
+    const monitor = await makeAccount('monitor@example.test');
+    const disposable = await makeAccount('disposable@example.test');
+    await setAccountCategories(TEST_USER, monitor, [categories.find((c) => c.key === 'monitor')!.id]);
+    await setAccountCategories(TEST_USER, disposable, [categories.find((c) => c.key === 'disposable')!.id]);
+    await configure();
+    await register(cookie, TOK_A);
+    const get = (url: string) => app.inject({ url, headers: { cookie } });
+    const choose = (accountId: number, enabled: boolean, session = cookie) => app.inject({
+      method: 'PUT', url: `/api/mobile/notification-accounts/${accountId}`, headers: { cookie: session }, payload: { enabled },
+    });
+    const deliver = async (accountId: number, subject: string) => {
+      const box = await one<{ id: number }>('SELECT id FROM mailboxes WHERE account_id = ?', [accountId]);
+      const folder = box?.id ?? await makeMailbox(accountId, 'INBOX', 'inbox');
+      const mail = await ingest(accountId, folder, rawEmail({ from: 'Ann <a@example.test>', to: 'owner@example.test', subject }));
+      const messageId = mail!.rowId;
+      await emitEvent(TEST_USER, 'mail.received', { type: 'message', id: messageId }, { messageId, accountId, from: 'Ann', subject });
+      await settle();
+      return `m${messageId}`;
+    };
+    expect((await get('/api/mobile/notification-accounts')).json().accounts).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: regular, defaultEnabled: true, enabled: true }),
+      expect.objectContaining({ id: monitor, defaultEnabled: false, enabled: false }),
+      expect.objectContaining({ id: disposable, defaultEnabled: false, enabled: false }),
+    ]));
+    const normalMail = await deliver(regular, 'Normal mail');
+    await deliver(monitor, 'Quiet monitor mail');
+    await deliver(disposable, 'Quiet disposable mail');
+    expect(sends().map((send) => send.body.message.data.subject)).toEqual(['Normal mail']);
+    expect((await get('/api/notifications/unread-inbox-ids')).json().ids).toEqual([normalMail]);
+    expect(await one('SELECT 1 FROM notifications WHERE user_id = ? AND account_id = ?', [TEST_USER, monitor])).toBeTruthy();
+
+    expect((await choose(regular, false)).json().enabled).toBe(false);
+    expect((await choose(monitor, true)).json().enabled).toBe(true);
+    expect((await choose(disposable, true)).json().enabled).toBe(true);
+    await run('INSERT INTO notification_mutes(user_id, account_id) VALUES (?,?)', [TEST_USER, disposable]);
+    await deliver(regular, 'Switched off');
+    await deliver(disposable, 'Globally muted');
+    const monitorMail = await deliver(monitor, 'Opted in');
+    expect(sends().map((send) => send.body.message.data.subject)).toEqual(['Normal mail', 'Opted in']);
+    expect((await get('/api/notifications/unread-inbox-ids')).json().ids).toContain(monitorMail);
+    expect((await get('/api/notifications/unread-inbox-ids')).json().ids).not.toContain(normalMail);
+
+    await makeUser('unrelated@local');
+    expect((await choose(monitor, false, await login(app, 'unrelated@local'))).statusCode).toBe(404);
   });
 });
 

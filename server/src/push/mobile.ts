@@ -2,6 +2,7 @@
 import { q, one, run } from '../db.ts';
 import { sendFcm, loadServiceAccount, type ServiceAccount } from './fcm.ts';
 import { isViewing } from '../mode.ts';
+import { mobileNotificationAccounts } from './accountPrefs.ts';
 
 export interface DeviceRow {
   id: number; user_id: number; session_id: string | null; fcm_token: string; device_name: string; app_version: string;
@@ -30,8 +31,8 @@ export async function pushNewMail(userId: number, p: { messageId: number; accoun
   if (isViewing()) return 0;                       // Viewing mode: no mail is received, so nothing is announced
   const devices = await q<DeviceRow>('SELECT * FROM mobile_devices WHERE user_id = ? AND notify_mail = true', [userId]);
   if (!devices.length) return 0;
-  const msg = await one<{ thread_id: string; snippet: string }>('SELECT thread_id, snippet FROM messages WHERE id = ? AND user_id = ?', [p.messageId, userId]);
-  if (!msg) return 0;
+  const msg = await one<{ account_id: number; thread_id: string; snippet: string }>('SELECT account_id, thread_id, snippet FROM messages WHERE id = ? AND user_id = ?', [p.messageId, userId]);
+  if (!msg || !(await mobileNotificationAccounts(userId, msg.account_id))[0]?.enabled) return 0;
   return fanOut(devices, (d): Record<string, string> => d.hide_content
     ? { type: 'mail', messageId: String(p.messageId), accountId: String(p.accountId ?? ''), hidden: '1', subject: 'New mail' }
     : { type: 'mail', messageId: String(p.messageId), accountId: String(p.accountId ?? ''), sender: clip(p.from, 120), subject: clip(p.subject, 160), snippet: clip(msg.snippet, 100) },

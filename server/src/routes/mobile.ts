@@ -7,6 +7,8 @@ import { categoryOverview } from '../mail/categories.ts';
 import { currentMode, modeLocked } from '../mode.ts';
 import { saveServiceAccount, clearServiceAccount, fcmStatus, pushConfigured } from '../push/fcm.ts';
 import { pushTest } from '../push/mobile.ts';
+import { mobileNotificationAccounts } from '../push/accountPrefs.ts';
+import { roleFor } from '../auth/access.ts';
 import fs from 'node:fs';
 
 export const MIN_VERSION_KEY = 'mobile_min_version';
@@ -58,6 +60,26 @@ export function register(app: FastifyInstance): void {
     mode: currentMode(),
     modeLocked: modeLocked(),
   }));
+
+  app.get('/api/mobile/notification-accounts', async (req, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    return { accounts: await mobileNotificationAccounts(uid(req)) };
+  });
+  app.put<{ Params: { accountId: string }; Body: { enabled?: boolean } }>('/api/mobile/notification-accounts/:accountId', async (req, reply) => {
+    const userId = uid(req);
+    const accountId = Number(req.params.accountId);
+    if (!Number.isInteger(accountId) || accountId < 1 || accountId > 2 ** 31 - 1 || !(await roleFor(userId, accountId))) {
+      return reply.code(404).send({ error: 'Mailbox not found.' });
+    }
+    if (typeof req.body?.enabled !== 'boolean') return reply.code(400).send({ error: 'Choose whether this mailbox can notify.' });
+    const [account] = await mobileNotificationAccounts(userId, accountId);
+    if (!account) return reply.code(404).send({ error: 'Mailbox not found.' });
+    await run(`
+      INSERT INTO mobile_notification_accounts (user_id, account_id, enabled) VALUES (?,?,?)
+      ON CONFLICT (user_id, account_id) DO UPDATE SET enabled = excluded.enabled
+    `, [userId, accountId, req.body.enabled]);
+    return { ...account, enabled: req.body.enabled && !account.muted };
+  });
 
   app.get('/api/mobile/device', async (req) => (await q<any>(
     'SELECT id, device_name, app_version, notify_mail, notify_alerts, hide_content, last_seen_at, created_at FROM mobile_devices WHERE user_id = ? ORDER BY id', [uid(req)]))

@@ -5,6 +5,8 @@ import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
@@ -60,12 +62,11 @@ fun SettingsScreen(vm: AppViewModel, mail: MailViewModel, onBack: () -> Unit) {
             SwitchRow("New mail", "Notify me about new messages", st.notifyMail, st::updateNotifyMail)
             SwitchRow("Critical alerts", "Tell me when a mailbox stops working", st.notifyAlerts, st::updateNotifyAlerts)
             SwitchRow("Hide message content", "Show only \"New mail\" – no sender or subject", st.hideContent, st::updateHideContent)
-            val accounts = mail.overview?.mailboxes.orEmpty()
-            if (accounts.isNotEmpty()) {
-                Text("Mute a mailbox", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                accounts.forEach { a ->
-                    SwitchRow(a.name.ifBlank { a.email }, if (a.id in st.muted) "Muted – no new-mail notifications" else "Notifications on", a.id !in st.muted) { on -> st.setMuted(a.id, !on) }
-                }
+            ClickRow("Mailboxes that can notify", st.notificationAccounts?.let { accounts ->
+                "${accounts.count { it.enabled }} of ${accounts.size} enabled"
+            } ?: "Monitor and Disposable are off by default") {
+                st.loadNotificationAccounts()
+                dialog = "notificationAccounts"
             }
             ClickRow("Notification channels", "Sound, vibration and lock-screen options in Android settings") {
                 ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -94,7 +95,7 @@ fun SettingsScreen(vm: AppViewModel, mail: MailViewModel, onBack: () -> Unit) {
             if (!on) ClickRow("App lock", "Ask for a 6-digit PIN (or fingerprint) when the app is opened") { pinFlow = "set" }
             else {
                 InfoRow("App lock", "On – 6-digit PIN")
-                if (Biometrics.available(ctx)) SwitchRow("Unlock with fingerprint", "The PIN still works as a backup", lock.biometric && lockTick >= 0) { lock.biometric = it; lockTick++ }
+                if (Biometrics.available(ctx)) SwitchRow("Unlock with fingerprint", "The PIN still works as a backup", lock.biometric && lockTick >= 0, { lock.biometric = it; lockTick++ })
                 ClickRow("Change PIN", null) { pinFlow = "verifyChange" }
                 ClickRow("Turn off app lock", null) { pinFlow = "verifyOff" }
             }
@@ -135,6 +136,7 @@ fun SettingsScreen(vm: AppViewModel, mail: MailViewModel, onBack: () -> Unit) {
     }
 
     when (dialog) {
+        "notificationAccounts" -> NotificationAccountsSheet(st) { dialog = null }
         "swipeRight" -> ChoiceDialog("Swipe right", SwipeAction.entries, st.swipeRight, { it.title }, { st.chooseSwipeRight(it) }) { dialog = null }
         "swipeLeft" -> ChoiceDialog("Swipe left", SwipeAction.entries, st.swipeLeft, { it.title }, { st.chooseSwipeLeft(it) }) { dialog = null }
         "theme" -> ChoiceDialog("Theme", ThemeChoice.entries, ThemeChoice.of(st.theme), { it.title }, { st.chooseTheme(it) }) { dialog = null }
@@ -154,6 +156,49 @@ fun SettingsScreen(vm: AppViewModel, mail: MailViewModel, onBack: () -> Unit) {
         confirmButton = { TextButton(onClick = { confirmSignOut = false; vm.logout() }) { Text("Sign out") } },
         dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text("Cancel") } },
     )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NotificationAccountsSheet(st: SettingsModel, onClose: () -> Unit) {
+    var search by remember { mutableStateOf("") }
+    val accounts = st.notificationAccounts
+    val terms = search.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    val matches = accounts.orEmpty().filter { account ->
+        terms.all { term -> "${account.name} ${account.email}".contains(term, ignoreCase = true) }
+    }
+    ModalBottomSheet(onDismissRequest = onClose) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(bottom = 16.dp)) {
+            Text("Mailboxes that can notify", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp))
+            Text("Applies to your Android devices. Monitor and Disposable are off by default.", style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            st.accountSaveError?.let {
+                Text(it, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.error)
+            }
+            if (st.accountError != null) {
+                Text(st.accountError.orEmpty(), modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = st::loadNotificationAccounts, modifier = Modifier.padding(horizontal = 16.dp)) { Text("Retry") }
+            } else if (accounts == null) {
+                CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally).padding(16.dp))
+            } else {
+                OutlinedTextField(search, { search = it }, singleLine = true, label = { Text("Search name or email") },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
+                LazyColumn(Modifier.weight(1f, fill = false)) {
+                    if (matches.isEmpty()) item { Text(if (search.isBlank()) "No connected mailboxes." else "No matching mailboxes.", Modifier.padding(16.dp)) }
+                    items(matches, key = { it.id }) { account ->
+                        val title = account.name.ifBlank { account.email }
+                        val subtitle = listOfNotNull(
+                            account.email.takeUnless { it == title },
+                            "Muted in server settings".takeIf { account.muted },
+                            "Off by default".takeIf { !account.defaultEnabled && !account.muted },
+                        ).joinToString(" · ")
+                        SwitchRow(title, subtitle, account.enabled, { st.setMobileNotificationAccount(account.id, it) },
+                            enabled = !account.muted && account.id !in st.pendingAccounts)
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -176,9 +221,9 @@ private fun Header(title: String) {
 }
 
 @Composable
-private fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true) {
     Row(
-        Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onChange).padding(horizontal = 16.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -186,7 +231,7 @@ private fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChang
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(12.dp))
-        Switch(checked, null)
+        Switch(checked, null, enabled = enabled)
     }
 }
 

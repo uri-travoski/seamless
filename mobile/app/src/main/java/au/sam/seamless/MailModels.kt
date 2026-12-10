@@ -134,3 +134,8 @@ data class ApiNotificationSummary(
 )
 
 @Serializable data class ViewerSearchPage(val total: Int = 0, val items: List<ViewerSearchHit> = emptyList())
+
+@Serializable data class MobileNotificationAccount(
+    val id: Int, val name: String, val email: String, val enabled: Boolean, val defaultEnabled: Boolean, val muted: Boolean,
+)
+@Serializable data class MobileNotificationAccounts(val accounts: List<MobileNotificationAccount>)

@@ -246,6 +246,14 @@ class Api(
             json.parseToJsonElement(it).jsonObject["notificationsChanged"]?.jsonPrimitive?.booleanOrNull == true
         }
 
+    fun mobileNotificationAccounts(baseUrl: String) =
+        getJson(baseUrl, "/api/mobile/notification-accounts") { json.decodeFromString<MobileNotificationAccounts>(it) }
+
+    fun saveMobileNotificationAccount(baseUrl: String, id: Int, enabled: Boolean) =
+        call(baseUrl, "/api/mobile/notification-accounts/$id", buildJsonObject { put("enabled", enabled) }.toString(), method = "PUT") {
+            json.decodeFromString<MobileNotificationAccount>(it)
+        }
+
     fun notificationPrefs(baseUrl: String) = getJson(baseUrl, "/api/notification-prefs") { json.decodeFromString<ApiNotificationPrefs>(it) }
     /** Sends only the mute list; the server leaves the other notification settings alone. */
     fun saveMutedAccounts(baseUrl: String, ids: List<Int>): ApiResult<Unit> =

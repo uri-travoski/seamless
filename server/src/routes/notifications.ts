@@ -7,6 +7,7 @@ import { getPrefs, setPrefs } from '../events/notifier.ts';
 import { getUserSetting, setUserSetting } from '../classify/settings.ts';
 import { uid } from './util.ts';
 import { queryEmails } from '../mail/store.ts';
+import { mobileNotificationAccounts } from '../push/accountPrefs.ts';
 
 function toApi(r: any): ApiNotification {
   return {
@@ -61,9 +62,12 @@ const idList = (v: unknown): number[] => (Array.isArray(v) ? v.map(Number).filte
 export function register(app: FastifyInstance): void {
   app.get('/api/notifications/unread-inbox-ids', async (req, reply) => {
     reply.header('Cache-Control', 'no-store');
-    const { ids } = await queryEmails(uid(req), {
+    const userId = uid(req);
+    const allowedIds = (await mobileNotificationAccounts(userId)).filter((account) => account.enabled).map((account) => account.id);
+    if (!allowedIds.length) return { ids: [] };
+    const { ids } = await queryEmails(userId, {
       filter: { inMailbox: 'u:inbox', notKeyword: '$seen' }, position: 0, limit: 30,
-    }, { notificationPoll: true });
+    }, { notificationAccountIds: allowedIds });
     return { ids };
   });
 

@@ -156,7 +156,12 @@ describe('Monitor IMAP mailboxes', () => {
     expect((await queryEmails(TEST_USER, { filter, position: 0, limit: 1 })).total).toBe(70);
     expect((await queryEmails(TEST_USER, { filter: { ...filter, scope: `category:${monitor.id}` }, position: 0, limit: 1 })).total).toBe(93);
     expect((await listMailboxes(TEST_USER)).find(({ id }) => id === 'u:inbox')?.totalEmails).toBe(70);
-    const response = await app.inject({ url: '/api/notifications/unread-inbox-ids', headers: { cookie: await login(app) } });
+    const cookie = await login(app);
+    const selected = await app.inject({
+      method: 'PUT', url: `/api/mobile/notification-accounts/${id}`, headers: { cookie }, payload: { enabled: true },
+    });
+    expect(selected.json().enabled).toBe(true);
+    const response = await app.inject({ url: '/api/notifications/unread-inbox-ids', headers: { cookie } });
     expect(response.statusCode).toBe(200);
     const [notificationId] = response.json().ids as string[];
     expect(await one('SELECT account_id FROM messages WHERE id = ?', [Number(notificationId.slice(1))])).toEqual({ account_id: id });

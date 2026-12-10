@@ -263,7 +263,7 @@ async function countMatches(state: string, whereSql: string, params: unknown[]):
   return c;
 }
 
-export async function queryEmails(userId: number, req: EmailQueryRequest, options?: { notificationPoll: boolean }): Promise<EmailQueryResponse> {
+export async function queryEmails(userId: number, req: EmailQueryRequest, options?: { notificationAccountIds: number[] }): Promise<EmailQueryResponse> {
   const f = req.filter ?? {};
   // Notification polling covers all accessible accounts. Mail views apply the selected mailbox scope.
   const accessIds = (await accessibleAccountIds(userId)).map((a) => a.id);
@@ -271,7 +271,7 @@ export async function queryEmails(userId: number, req: EmailQueryRequest, option
   const params: unknown[] = [accessIds];
   let ftsInAttachments = false;
 
-  const scoped = options?.notificationPoll ? null : await scopeAccountIds(userId, f.scope);
+  const scoped = options?.notificationAccountIds ?? await scopeAccountIds(userId, f.scope);
   if (scoped !== null) { where.push('m.account_id = ANY(?::int[])'); params.push(scoped); }
 
   let folderRole: string | null = null;

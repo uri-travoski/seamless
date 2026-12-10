@@ -36,7 +36,10 @@ class SettingsModel(
     var defaultFrom by mutableStateOf(session.defaultFrom); private set
 
     var undoSeconds by mutableStateOf<Int?>(null); private set
-    var muted by mutableStateOf<Set<Int>>(emptySet()); private set
+    var notificationAccounts by mutableStateOf<List<MobileNotificationAccount>?>(null); private set
+    var accountSaveError by mutableStateOf<String?>(null); private set
+    var accountError by mutableStateOf<String?>(null); private set
+    var pendingAccounts by mutableStateOf<Set<Int>>(emptySet()); private set
     var identities by mutableStateOf<List<ApiIdentity>>(emptyList()); private set
     var serverVersion by mutableStateOf(""); private set
     var loadError by mutableStateOf<String?>(null); private set
@@ -45,16 +48,13 @@ class SettingsModel(
     fun load() {
         loading = true; loadError = null
         scope.launch {
-            val (s, n, i) = withContext(Dispatchers.IO) { Triple(api.serverSettings(base), api.notificationPrefs(base), api.identities(base)) }
+            val (s, i) = withContext(Dispatchers.IO) { api.serverSettings(base) to api.identities(base) }
             loading = false
             (withContext(Dispatchers.IO) { api.mobileConfig(base) } as? ApiResult.Ok)?.let { serverVersion = it.value.serverVersion }
             (s as? ApiResult.Ok)?.let { undoSeconds = it.value.undoSendSeconds }
-            (n as? ApiResult.Ok)?.let { muted = it.value.mutedAccountIds.toSet() }
             (i as? ApiResult.Ok)?.let { identities = it.value.filter { id -> id.email.isNotBlank() } }
-            if (s is ApiResult.Unauthorized || n is ApiResult.Unauthorized) { onSignedOut(); return@launch }
-            loadError = listOf(s, n).firstNotNullOfOrNull { r ->
-                when (r) { is ApiResult.Network -> r.message; is ApiResult.Failed -> r.message; else -> null }
-            }
+            if (s is ApiResult.Unauthorized) { onSignedOut(); return@launch }
+            loadError = when (s) { is ApiResult.Network -> s.message; is ApiResult.Failed -> s.message; else -> null }
         }
     }
 
@@ -115,15 +115,30 @@ class SettingsModel(
         }
     }
 
-    /** Mute or unmute new-mail notifications for one mailbox (kept on the server, so the web app agrees). */
-    fun setMuted(accountId: Int, mute: Boolean) {
-        val before = muted
-        muted = if (mute) muted + accountId else muted - accountId
+    fun loadNotificationAccounts() {
+        accountError = null
+        accountSaveError = null
         scope.launch {
-            when (val r = withContext(Dispatchers.IO) { api.saveMutedAccounts(base, muted.toList().sorted()) }) {
-                is ApiResult.Ok -> {}
-                is ApiResult.Failed -> { muted = before; onMessage(r.message) }
-                is ApiResult.Network -> { muted = before; onMessage(r.message) }
+            when (val result = withContext(Dispatchers.IO) { api.mobileNotificationAccounts(base) }) {
+                is ApiResult.Ok -> notificationAccounts = result.value.accounts
+                is ApiResult.Failed -> accountError = if (result.status == 404) "Update the Seamless server to choose notification accounts." else result.message
+                is ApiResult.Network -> accountError = result.message
+                ApiResult.Unauthorized -> onSignedOut()
+            }
+        }
+    }
+
+    fun setMobileNotificationAccount(accountId: Int, enabled: Boolean) {
+        if (accountId in pendingAccounts) return
+        accountSaveError = null
+        pendingAccounts = pendingAccounts + accountId
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { api.saveMobileNotificationAccount(base, accountId, enabled) }
+            pendingAccounts = pendingAccounts - accountId
+            when (result) {
+                is ApiResult.Ok -> notificationAccounts = notificationAccounts?.map { if (it.id == accountId) result.value else it }
+                is ApiResult.Failed -> accountSaveError = result.message
+                is ApiResult.Network -> accountSaveError = result.message
                 ApiResult.Unauthorized -> onSignedOut()
             }
         }

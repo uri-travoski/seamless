@@ -1974,6 +1974,17 @@ CREATE TABLE monitor_blob_cleanup (
 UPDATE mailbox_categories SET builtin = true, icon = 'eye' WHERE key = 'monitor';
 `,
   },
+  {
+    id: 66,
+    sql: `
+CREATE TABLE mobile_notification_accounts (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  enabled BOOLEAN NOT NULL,
+  PRIMARY KEY (user_id, account_id)
+);
+`,
+  },
 ];
 
 /** Run `fn` in one transaction. Events emitted through the client are only turned into
