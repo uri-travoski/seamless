@@ -178,7 +178,7 @@ export default function Sidebar({ open, onNavigate, onAddLabel }: { open: boolea
     <nav className={`sidebar ${open ? 'open' : ''} ${settings.sidebarCollapsed ? 'collapsed' : ''}`} aria-label="Folders">
       <div className="side-brand mobile-only"><MailLogo size="1.4em" /><span className="app-name">{settings.appName || 'Seamless'}</span></div>
       {!viewingMode && <div className="compose-actions">
-        <button className="btn primary compose-btn" onClick={openBlank} title="Compose (c)"><ComposeIcon /> <span className="compose-label">Compose</span></button>
+        <button className="btn primary compose-btn" onClick={(e) => void openBlank(e.detail > 0)} title="Compose (c)"><ComposeIcon /> <span className="compose-label">Compose</span></button>
       </div>}
 
       <div className="side-section">

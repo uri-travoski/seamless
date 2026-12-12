@@ -234,7 +234,7 @@ export default function App() {
       {viewingMode && <div className="viewing-bar" role="status">Viewer · Read-only IMAP backup and archive imports</div>}
       <div className={`main ${isMail && layout === 'table' ? 'table-mode' : ''} ${isMail && selectedId ? 'reading' : ''} ${isMail ? '' : 'page-mode'}`}>
         <Sidebar open={sidebarOpen} onNavigate={() => setSidebarOpen(false)} onAddLabel={addLabel} />
-        {sidebarOpen && <div className="sidebar-scrim mobile-only" onClick={() => setSidebarOpen(false)} />}
+        <div className={`sidebar-scrim mobile-only${sidebarOpen ? ' open' : ''}`} aria-hidden="true" onClick={() => setSidebarOpen(false)} />
         {isMail && <><MessageList /><ReadingPane /></>}
         <Suspense fallback={<div className="page-loading" />}>
           {!viewingMode && route.page === 'mail' && route.folder === 'templates' && <TemplatesView />}
@@ -244,7 +244,7 @@ export default function App() {
           {route.page === 'settings' && <Settings tab={route.tab} />}
         </Suspense>
       </div>
-      {!viewingMode && isMail && !selectedId && <button className="mobile-compose-fab" aria-label="Compose" onClick={() => useCompose.getState().openBlank()}><ComposeIcon size={24} /></button>}
+      {!viewingMode && isMail && !selectedId && <button className="mobile-compose-fab" aria-label="Compose" onClick={(e) => void useCompose.getState().openBlank(e.detail > 0)}><ComposeIcon size={24} /></button>}
       {!viewingMode && <ComposeDock />}
       {!viewingMode && route.page !== 'settings' && <GettingStarted openSettings={(tab) => navigate({ page: 'settings', tab: tab === 'accounts' ? 'mailboxes' : tab })} />}
       {!viewingMode && <SnoozePopup />}

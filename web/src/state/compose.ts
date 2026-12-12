@@ -25,6 +25,7 @@ export interface Draft {
   pgpEncrypt?: boolean;
   smimeSign?: boolean;         // T6.5 F-39 (exclusive with the OpenPGP toggles)
   smimeEncrypt?: boolean;
+  animateEntry?: boolean;
   minimized: boolean;
   maximized: boolean;
 }
@@ -34,7 +35,7 @@ interface ComposeState {
   identities: ApiIdentity[];
   businesses: ApiBusiness[];
   loadIdentities: () => Promise<void>;
-  openBlank: () => Promise<void>;
+  openBlank: (animateEntry?: boolean) => Promise<void>;
   openTemplate: (t: ApiTemplate) => Promise<void>;
   openReply: (email: ApiEmail, mode: 'reply' | 'replyAll' | 'forward', template?: ApiTemplate) => Promise<void>;
   openFromPayload: (p: ComposePayload) => void;
@@ -90,7 +91,7 @@ export const useCompose = create<ComposeState>((set, get) => ({
     try { set({ businesses: await api.get<ApiBusiness[]>('/api/businesses') }); } catch { /* offline */ }
   },
 
-  openBlank: async () => {
+  openBlank: async (animateEntry = false) => {
     if (useSession.getState().mode === 'viewing') return;
     const identities = get().identities;
     const sig = await signatureHtml(identities[0] ?? null);
@@ -101,7 +102,7 @@ export const useCompose = create<ComposeState>((set, get) => ({
         to: [], cc: [], bcc: [], subject: '', initialHtml: withSignature('<p></p>', sig),
         attachments: [], track: useSession.getState().settings.trackByDefault,
         perRecipientTracking: useSession.getState().settings.perRecipientTracking,
-        minimized: false, maximized: false,
+        animateEntry, minimized: false, maximized: false,
       }],
     });
   },

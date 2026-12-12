@@ -48,7 +48,7 @@ export default function NotificationBell() {
   const refresh = useNotifs((s) => s.refresh);
   const markRead = useNotifs((s) => s.markRead);
   const alertCount = useAlerts((s) => s.status.active);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<false | 'keyboard' | 'pointer'>(false);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => { void refresh(); void useAlerts.getState().refresh(); void useNotifs.getState().loadPrefs(); }, [refresh]);
@@ -64,12 +64,12 @@ export default function NotificationBell() {
 
   return (
     <div className="notif-bell" ref={ref}>
-      <button className="icon-btn bell-btn" onClick={() => setOpen((v) => !v)} aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`} title="Notifications">
+      <button className="icon-btn bell-btn" onClick={(e) => setOpen(open ? false : e.detail === 0 ? 'keyboard' : 'pointer')} aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`} title="Notifications">
         <BellIcon size={20} />
         {unread > 0 && <span className="bell-badge">{unread > 99 ? '99+' : unread}</span>}
       </button>
       {open && (
-        <div className="dropdown notif-pop" role="dialog" aria-label="Notifications">
+        <div className="dropdown notif-pop" data-open-input={open} role="dialog" aria-label="Notifications">
           <div className="notif-head">
             <span className="notif-head-title">Notifications</span>
             <button className="btn ghost small" disabled={unread === 0} onClick={() => void markRead('all')}><ChecksIcon size={14} /> Mark all read</button>

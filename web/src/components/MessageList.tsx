@@ -406,15 +406,16 @@ export default function MessageList() {
           <input ref={masterRef} type="checkbox" className="row-check master" title="Select all on this page"
             checked={allMatching || pageAllChecked} onChange={(e) => setAllChecked(e.target.checked)} />
           <span className="bulk-count">{selectedCount.toLocaleString()} selected</span>
-          {!viewing && <>{inBin
-            ? <button className="icon-btn" title={inSpam ? 'Not spam' : 'Restore to Inbox'} onClick={() => void runBulk('inbox')}><RestoreMailIcon /></button>
-            : <button className="icon-btn" title="Archive" onClick={() => void runBulk('archive')}><ArchiveToolbarIcon /></button>}
-          {!inSpam && <button className="icon-btn" title="Report spam" onClick={() => void runBulk('spam')}><JunkIcon /></button>}
-          <button className="icon-btn" title={inBin ? 'Delete forever' : 'Delete'} onClick={() => void runBulk('delete')}><TrashIcon /></button></>}
-          <span className="sep" />
           {anyUnreadSelected
             ? <button className="icon-btn" title="Mark read" onClick={() => void runBulk('read')}><EnvelopeOpenIcon /></button>
             : <button className="icon-btn" title="Mark unread" onClick={() => void runBulk('unread')}><EnvelopeIcon /></button>}
+          {!viewing && <>
+            {inBin && <button className="icon-btn" title={inSpam ? 'Not spam' : 'Restore to Inbox'} onClick={() => void runBulk('inbox')}><RestoreMailIcon /></button>}
+            {!inSpam && <button className="icon-btn" title="Report spam" onClick={() => void runBulk('spam')}><JunkIcon /></button>}
+            {!inBin && <button className="icon-btn" title="Archive" onClick={() => void runBulk('archive')}><ArchiveToolbarIcon /></button>}
+            <button className="icon-btn" title={inBin ? 'Delete forever' : 'Delete'} onClick={() => void runBulk('delete')}><TrashIcon /></button>
+            <span className="sep" />
+          </>}
           <button className="icon-btn" title="Star" onClick={() => void runBulk('star')}><StarIcon /></button>
           <LabelPicker value={[]} onChange={(ids2) => ids2.forEach((id) => void runBulk('label', id))} />
           <span className="sep" />

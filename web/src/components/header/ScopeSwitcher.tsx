@@ -30,7 +30,7 @@ export default function ScopeSwitcher({ dot }: { dot?: React.ReactNode }) {
   const scope = useMail((s) => s.scope);
   const viewing = useSession((s) => s.mode === 'viewing');
   const route = useRouter((s) => s.route);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<false | 'keyboard' | 'pointer'>(false);
   const [filter, setFilter] = useState('');
   const [hi, setHi] = useState(-1);
   const ref = useRef<HTMLDivElement>(null);
@@ -134,7 +134,7 @@ export default function ScopeSwitcher({ dot }: { dot?: React.ReactNode }) {
   useEffect(() => {
     let gAt = 0;
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setOpen(true); return; }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setOpen('keyboard'); return; }
       const t = e.target as HTMLElement;
       if (t.closest('input, textarea, select, [contenteditable]') || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'g') { gAt = Date.now(); return; }
@@ -189,7 +189,7 @@ export default function ScopeSwitcher({ dot }: { dot?: React.ReactNode }) {
   const visible = virtual.getVirtualItems();
   return (
     <div className="scope-switcher" ref={ref}>
-      <button ref={buttonRef} className="scope-btn" onClick={() => setOpen((v) => !v)} aria-haspopup="listbox" aria-expanded={open} title="Switch mailbox (Ctrl+K)">
+      <button ref={buttonRef} className="scope-btn" onClick={(e) => setOpen(open ? false : e.detail === 0 ? 'keyboard' : 'pointer')} aria-haspopup="listbox" aria-expanded={!!open} title="Switch mailbox (Ctrl+K)">
         {dot}
         {!current.icon && <span className="acct-dot" style={{ background: current.color }} />}
         <span className="scope-name">{current.name}</span>
@@ -199,11 +199,11 @@ export default function ScopeSwitcher({ dot }: { dot?: React.ReactNode }) {
       {open && (
         <>
           <div className="sheet-scrim" onClick={() => setOpen(false)} />
-          <div className="dropdown switcher-pop" onKeyDown={onListKey}>
+          <div className="dropdown switcher-pop" data-open-input={open} onKeyDown={onListKey}>
             <input ref={inputRef} type="search" name="seamless-mailbox-filter" role="combobox" {...NO_AUTOFILL}
               className="text-input switch-filter" placeholder="Search name, email or category" value={filter}
               onChange={(e) => { setFilter(e.target.value); setHi(-1); if (scrollRef.current) scrollRef.current.scrollTop = 0; }}
-              aria-label="Filter mailboxes" aria-autocomplete="list" aria-expanded={open} aria-controls={listId}
+              aria-label="Filter mailboxes" aria-autocomplete="list" aria-expanded={!!open} aria-controls={listId}
               aria-activedescendant={visible.some((item) => item.index === hi) ? `${listId}-${hi}` : undefined} />
             {filter.trim() && <span className="switch-results" aria-live="polite">{options.length === 1 ? '1 result' : `${options.length} results`}</span>}
             <div className="switch-scroll" ref={scrollRef} id={listId} role="listbox" aria-label="Mailboxes">

@@ -1,3 +1,4 @@
+import JobProgress from './JobProgress.tsx';
 /** Settings → Storage → "Move to another bucket" (T3 F-27): wizard, progress, retry, switch back, clean up. */
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../api/client.ts';
@@ -81,10 +82,8 @@ export default function StorageMigration({ targets, onChanged }: { targets: Targ
           <div>{LABEL[open.status] ?? open.status}</div>
           {(running(open.status) || open.status === 'completed') && (
             <>
-              <div className="progress-bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}
-                style={{ height: 8, borderRadius: 4, background: 'var(--md-border)', margin: '6px 0', overflow: 'hidden' }}>
-                <div style={{ width: `${open.status === 'completed' ? 100 : pct}%`, height: '100%', background: 'var(--color-success)' }} />
-              </div>
+              <JobProgress label={open.status === 'verifying' ? 'Storage verification progress' : 'Storage migration progress'}
+                percent={open.status === 'completed' ? 100 : pct} migration />
               <div className="hint">
                 {open.copiedItems.toLocaleString()} of {open.totalItems.toLocaleString()} objects · {formatBytes(open.copiedBytes)} of {formatBytes(open.totalBytes)}
                 {open.bytesPerSecond > 0 && running(open.status) && <> · {formatBytes(open.bytesPerSecond)}/s{open.etaMs ? ` · about ${dur(open.etaMs)} left` : ''}</>}

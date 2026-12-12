@@ -10,7 +10,7 @@ import { useMail, scopeToSlug } from '../../state/mail.ts';
 import { useShared } from '../../state/shared.ts';
 
 export default function AppMenu() {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<false | 'keyboard' | 'pointer'>(false);
   const [fetching, setFetching] = useState(false);
   const [sharedOpen, setSharedOpen] = useState(false);
   const overview = useMail((x) => x.overview);
@@ -49,10 +49,10 @@ export default function AppMenu() {
 
   return (
     <div className="app-menu" ref={ref}>
-      <button className={`icon-btn menu-btn ${open ? 'active' : ''}`} aria-haspopup="menu" aria-expanded={open} aria-label="Menu" title="Menu"
-        onClick={() => setOpen((v) => !v)}><MenuIcon size={20} /></button>
+      <button className={`icon-btn menu-btn ${open ? 'active' : ''}`} aria-haspopup="menu" aria-expanded={!!open} aria-label="Menu" title="Menu"
+        onClick={(e) => setOpen(open ? false : e.detail === 0 ? 'keyboard' : 'pointer')}><MenuIcon size={20} /></button>
       {open && (
-        <div className="dropdown app-menu-pop" role="menu">
+        <div className="dropdown app-menu-pop" data-open-input={open} role="menu">
           <button className="side-item" role="menuitem" disabled={fetching} onClick={() => void fetchAll()}>
             <RedoIcon size={17} weight="bold" className={fetching ? 'spin' : ''} /><span className="name">Check New Mail</span>
           </button>

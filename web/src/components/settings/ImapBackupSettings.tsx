@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { Archive, ArrowDown, ArrowsClockwise, ArrowRight, EnvelopeSimple, Folder, LockSimple, Plus } from '@phosphor-icons/react';
+import { Archive, ArrowDown, ArrowsClockwise, ArrowRight, CaretDown, EnvelopeSimple, Folder, LockSimple, Plus } from '@phosphor-icons/react';
 import { api } from '../../api/client.ts';
 import { useMail } from '../../state/mail.ts';
 import GmailTakeoutSettings from './GmailTakeoutSettings.tsx';
@@ -255,7 +255,7 @@ export default function ImapBackupSettings() {
         <button type="button" className="imap-import-toggle" aria-expanded={importOpen} aria-controls="imap-takeout-form" onClick={() => setImportOpen(!importOpen)}>
           <Archive size={21} weight="duotone" />
           <span><strong>Import Gmail Takeout</strong><small>Use a ZIP or MBOX file you already downloaded.</small></span>
-          <span className="imap-import-caret" aria-hidden="true">{importOpen ? '−' : '+'}</span>
+          <CaretDown className="imap-import-caret" size={16} aria-hidden="true" />
         </button>
         <div id="imap-takeout-form" hidden={!importOpen} className="imap-import-body">
           <GmailTakeoutSettings onImported={onImported} />

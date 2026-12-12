@@ -348,7 +348,7 @@ export default function ComposeWindow({ draft }: { draft: Draft }) {
 
   return (
     <IconContext.Provider value={{ weight: 'regular', size: 16 }}>
-    <div className={`compose-win ${draft.maximized ? 'maximized' : ''}`}
+    <div className={`compose-win ${draft.maximized ? 'maximized' : ''}`} data-animate-entry={draft.animateEntry || undefined}
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => { e.preventDefault(); void attach(e.dataTransfer.files); }}>
       <div className="compose-head" onClick={() => update(draft.key, { minimized: true })}>

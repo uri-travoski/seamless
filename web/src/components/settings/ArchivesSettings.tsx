@@ -1,3 +1,4 @@
+import JobProgress from './JobProgress.tsx';
 /** Settings → Archives (T8.6, admin): attach a bucket that holds archives, see what is in it, import old mail + app data to browse. */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../api/client.ts';
@@ -181,9 +182,7 @@ export default function ArchivesSettings() {
       {imports.map((i) => (
         <div key={i.id} className="health-note" style={{ margin: '8px 0' }}>
           <strong>{i.name}</strong> · {STATUS[i.status] ?? i.status}
-          <div role="progressbar" aria-valuenow={Math.round(i.progress * 100)} style={{ height: 6, background: 'var(--border)', borderRadius: 3, margin: '4px 0' }}>
-            <div style={{ width: `${Math.round(i.progress * 100)}%`, height: 6, background: 'var(--accent)', borderRadius: 3 }} />
-          </div>
+          <JobProgress label={`Import progress for ${i.name}`} percent={Math.round(i.progress * 100)} />
           <span className="dim">{i.imported.toLocaleString()} imported · {i.skipped.toLocaleString()} already here · {i.failed.toLocaleString()} failed{i.total != null ? ` · of ${i.total.toLocaleString()}` : ''}</span>
           {i.configResult && <div className="dim">{Object.entries(i.configResult).filter(([, v]) => v && typeof v === 'object' && 'created' in v).map(([k, v]) => `${k}: ${v.created} new, ${v.skipped} kept`).join(' · ')}</div>}
           {i.error && <div className="health-note red">{i.error}</div>}

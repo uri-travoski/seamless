@@ -128,7 +128,7 @@
 .imap-import-toggle svg { flex-shrink: 0; color: var(--md-blue-dark); }
 .imap-import-toggle strong, .imap-import-toggle small { display: block; }
 .imap-import-toggle small { color: var(--md-text-soft); margin-top: 4px; font-size: 13px; }
-.imap-import-caret { margin-left: auto; color: var(--md-text-soft); font-size: 19px; }
+.imap-import-toggle .imap-import-caret { margin-left: auto; color: var(--md-text-soft); }
 .imap-import-body { padding: 16px 17px; border-top: 1px solid var(--md-border); }
 .imap-import-body form { display: grid; gap: 12px; }
 .imap-import-body .btn { width: fit-content; }

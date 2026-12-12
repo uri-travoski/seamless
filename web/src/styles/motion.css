@@ -1,0 +1,104 @@
+/* Entrances start near the resting state. Mounted content and controls work immediately. */
+@media (prefers-reduced-motion: no-preference) {
+  .dropdown[data-open-input="pointer"] {
+    transform-origin: calc(100% - 18px) top;
+    transition: transform 150ms var(--ease-out), opacity 120ms var(--ease-out);
+  }
+
+  .modal:not(.shortcuts-modal),
+  .image-lightbox[open] .image-lightbox-panel {
+    transition: transform 210ms var(--ease-out), opacity 150ms var(--ease-out);
+  }
+  .overlay:has(> .modal:not(.shortcuts-modal)) { background: none; }
+  .overlay:has(> .modal:not(.shortcuts-modal))::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--color-overlay);
+  }
+  .overlay:has(> .modal:not(.shortcuts-modal))::before,
+  .image-lightbox[open]::backdrop {
+    transition: opacity 150ms var(--ease-out);
+  }
+
+  .compose-win[data-animate-entry] {
+    transform-origin: bottom right;
+    transition: transform 200ms var(--ease-out), opacity 150ms var(--ease-out);
+  }
+
+  .toast {
+    transition: transform 180ms var(--ease-out), opacity 140ms var(--ease-out);
+  }
+
+  .imap-import-caret {
+    transition: transform 150ms var(--ease-out);
+  }
+  .imap-import-body:not([hidden]),
+  .imap-folders {
+    transition: transform 160ms var(--ease-out), opacity 130ms var(--ease-out);
+  }
+
+  .job-progress-fill {
+    transition: transform 160ms var(--ease-out);
+  }
+
+  @starting-style {
+    .dropdown[data-open-input="pointer"] { transform: translateY(-3px) scale(0.97); opacity: 0; }
+    .modal:not(.shortcuts-modal),
+    .image-lightbox[open] .image-lightbox-panel { transform: scale(0.97); opacity: 0; }
+    .overlay:has(> .modal:not(.shortcuts-modal))::before,
+    .image-lightbox[open]::backdrop { opacity: 0; }
+    .compose-win[data-animate-entry] { transform: translateY(10px) scale(0.98); opacity: 0; }
+    .toast { transform: translateY(6px); opacity: 0; }
+    .imap-import-body:not([hidden]),
+    .imap-folders { transform: translateY(-4px); opacity: 0; }
+  }
+
+  @media (max-width: 900px) {
+    .sidebar {
+      transition: transform 160ms var(--ease-out), visibility 160ms allow-discrete;
+    }
+    .sidebar.open { transition: transform 220ms var(--ease-out); }
+    .sidebar-scrim.mobile-only { transition: opacity 160ms var(--ease-out); }
+    .sidebar-scrim.open { transition-duration: 220ms; }
+
+    .dropdown:is(.switcher-pop, .notif-pop)[data-open-input="pointer"] {
+      transform-origin: center bottom;
+      transition-duration: 210ms, 150ms;
+    }
+    @starting-style {
+      .dropdown:is(.switcher-pop, .notif-pop)[data-open-input="pointer"] {
+        transform: translateY(16px);
+      }
+    }
+  }
+}
+
+@media (max-width: 900px) {
+  .sidebar:not(.open) { interactivity: inert; }
+}
+
+.imap-import-toggle[aria-expanded="true"] .imap-import-caret { transform: rotate(180deg); }
+
+.job-progress {
+  height: 6px;
+  margin: 4px 0;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--color-border);
+}
+.job-progress-fill {
+  height: 100%;
+  transform-origin: left center;
+  background: var(--color-accent);
+}
+.job-progress.migration { height: 8px; margin: 6px 0; border-radius: 4px; }
+.job-progress.migration .job-progress-fill { background: var(--color-success); }
+
+@media (prefers-reduced-motion: reduce) {
+  .app-menu .spin { animation: none; }
+  .login-card .btn.primary:active { transform: none; }
+  .details-toggle svg,
+  .msg-row .acct-bar { transition: none; }
+}

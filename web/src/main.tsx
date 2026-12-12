@@ -4,6 +4,7 @@ import { IconContext } from '@phosphor-icons/react';
 import App from './App.tsx';
 import './styles/app.css';
 import './styles/modern-themes.css';
+import './styles/motion.css';
 import { applyCachedAppearance } from './state/session.ts';
 
 applyCachedAppearance();
