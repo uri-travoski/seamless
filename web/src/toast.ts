@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export interface ToastAction { label: string; run: () => void }
+export interface ToastAction { label: string; run: () => void; linkStyle?: boolean }
 export interface Toast { id: number; text: string; kind: 'info' | 'error'; action?: ToastAction }
 
 let id = 0;
@@ -8,7 +8,7 @@ let id = 0;
 export const useToasts = create<{
   toasts: Toast[];
   push: (text: string, kind?: Toast['kind'], action?: ToastAction, ms?: number) => number;
-  setText: (id: number, text: string) => void;
+  setText: (id: number, text: string, expired: boolean) => void;
   dismiss: (id: number) => void;
 }>((set, get) => ({
   toasts: [],
@@ -19,7 +19,8 @@ export const useToasts = create<{
     setTimeout(() => get().dismiss(t.id), ms ?? (action ? 5000 : kind === 'error' ? 6000 : 3500));
     return t.id;
   },
-  setText: (tid, text) => set({ toasts: get().toasts.map((t) => (t.id === tid ? { ...t, text } : t)) }),
+  setText: (tid, text, expired) => set({ toasts: get().toasts.map((t) =>
+    t.id === tid ? { ...t, text, action: expired ? undefined : t.action } : t) }),
   dismiss: (tid) => set({ toasts: get().toasts.filter((t) => t.id !== tid) }),
 }));
 
@@ -29,13 +30,21 @@ export const toast = (text: string, kind: Toast['kind'] = 'info') => useToasts.g
 export const undoToast = (text: string, undo: () => void) =>
   useToasts.getState().push(text, 'info', { label: 'Undo', run: undo });
 
-/** "Sending in 10s… Undo": counts down until `releaseAt`, then goes away. Returns a stop function. */
-export function countdownToast(label: (secs: number) => string, releaseAt: number, undo: () => void): () => void {
-  const secsLeft = () => Math.max(0, Math.ceil((releaseAt - Date.now()) / 1000));
-  const id = useToasts.getState().push(label(secsLeft()), 'info', { label: 'Undo', run: undo }, Math.max(0, releaseAt - Date.now()) + 400);
+/** Show zero briefly at release and expire the Cancel action at the deadline. */
+export function countdownToast(label: (secs: number) => string, remainingMs: number, cancel: () => void): void {
+  const duration = Math.max(0, remainingMs);
+  const deadline = performance.now() + duration;
+  const state = useToasts.getState();
+  const id = state.push(label(Math.ceil(duration / 1000)), 'info', duration > 0 ? {
+    label: 'Cancel', linkStyle: true, run: () => { if (performance.now() < deadline) cancel(); },
+  } : undefined, duration + 500);
+  let previous = Math.ceil(duration / 1000);
   const timer = setInterval(() => {
-    if (!useToasts.getState().toasts.some((t) => t.id === id)) { clearInterval(timer); return; }
-    useToasts.getState().setText(id, label(secsLeft()));
-  }, 250);
-  return () => { clearInterval(timer); useToasts.getState().dismiss(id); };
+    const seconds = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
+    if (seconds !== previous) {
+      state.setText(id, label(seconds), seconds === 0);
+      previous = seconds;
+    }
+    if (seconds === 0 || !useToasts.getState().toasts.some((t) => t.id === id)) clearInterval(timer);
+  }, 100);
 }

@@ -81,7 +81,12 @@ fun SettingsScreen(vm: AppViewModel, mail: MailViewModel, onBack: () -> Unit) {
             ClickRow("Swipe left", st.swipeLeft.title) { dialog = "swipeLeft" }
             SwitchRow("Conversation view", "Group messages of one conversation together", st.conversationView, st::updateConversationView)
             ClickRow("Default \"From\"", st.defaultFrom.ifBlank { "The mailbox I am looking at" }) { dialog = "from" }
-            ClickRow("Undo send delay", st.undoSeconds?.let { undoLabel(it) } ?: "Loading…") { if (st.undoSeconds != null) dialog = "undo" }
+            val sendDelay = st.undoSeconds
+            SwitchRow("Show a countdown before sending", "Cancel to reopen the message for editing.",
+                (sendDelay ?: 10) > 0, { st.chooseUndo(if (it) 10 else 0) }, enabled = sendDelay != null && !st.savingSendDelay)
+            if (sendDelay != null && sendDelay > 0) {
+                ClickRow("Countdown duration", undoLabel(sendDelay), enabled = !st.savingSendDelay) { dialog = "undo" }
+            }
             ClickRow("Signature", "Edited in the web app (Settings → Mailboxes). Added to new messages automatically.", enabled = false) {}
 
             Header("Appearance")
@@ -140,7 +145,7 @@ fun SettingsScreen(vm: AppViewModel, mail: MailViewModel, onBack: () -> Unit) {
         "swipeRight" -> ChoiceDialog("Swipe right", SwipeAction.entries, st.swipeRight, { it.title }, { st.chooseSwipeRight(it) }) { dialog = null }
         "swipeLeft" -> ChoiceDialog("Swipe left", SwipeAction.entries, st.swipeLeft, { it.title }, { st.chooseSwipeLeft(it) }) { dialog = null }
         "theme" -> ChoiceDialog("Theme", ThemeChoice.entries, ThemeChoice.of(st.theme), { it.title }, { st.chooseTheme(it) }) { dialog = null }
-        "undo" -> ChoiceDialog("Undo send delay", UNDO_CHOICES, st.undoSeconds ?: 10, { undoLabel(it) }, { st.chooseUndo(it) }) { dialog = null }
+        "undo" -> ChoiceDialog("Countdown duration", UNDO_CHOICES.filter { it > 0 }, st.undoSeconds ?: 10, { undoLabel(it) }, { st.chooseUndo(it) }) { dialog = null }
         "from" -> {
             val opts = listOf("") + st.identities.map { it.email }.distinct()
             ChoiceDialog("Default \"From\"", opts, st.defaultFrom, { it.ifBlank { "The mailbox I am looking at" } }, { st.chooseDefaultFrom(it) }) { dialog = null }

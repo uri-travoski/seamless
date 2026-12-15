@@ -10,6 +10,7 @@ import { toast } from '../../toast.ts';
 import { useMail } from '../../state/mail.ts';
 import { useCompose } from '../../state/compose.ts';
 import GmailTakeoutSettings from './GmailTakeoutSettings.tsx';
+import MailboxNotificationsCheckbox from './MailboxNotificationsCheckbox.tsx';
 import PushInboxSetup, { PushPanel } from './PushInboxSetup.tsx';
 import { SharePanel } from './SharePanel.tsx';
 import { AwaySwitch } from './AwaySwitch.tsx';
@@ -48,7 +49,7 @@ interface Form {
   inboundKind: 'imap' | 'pop3';
   pop3Host: string; pop3Port: number; pop3Secure: boolean; pop3User: string; pop3Pass: string;
   pop3IntervalMin: number; pop3LeaveOnServer: boolean; pop3DeleteAfterDays: number | '';
-  name: string; email: string; color: string;
+  name: string; email: string; color: string; showNotifications: boolean;
   imapHost: string; imapPort: number; imapSecure: boolean; imapUser: string; imapPass: string;
   smtpHost: string; smtpPort: number; smtpSecure: boolean; smtpUser: string; smtpPass: string; smtpSameLogin: boolean;
   categoryIds: number[]; signature: string; aliases: string; sentCopy: boolean; aiCategorize: boolean; healthIgnored: boolean;
@@ -60,7 +61,7 @@ const COLORS = ['#2f7ed8', '#7a5fd0', '#d05f8e', '#d0755f', '#c9a13a', '#4d9e53'
 ];
 
 export const BLANK: Form = {
-  enabled: true, name: '', email: '', color: COLORS[0], inboundKind: 'imap',
+  enabled: true, showNotifications: true, name: '', email: '', color: COLORS[0], inboundKind: 'imap',
   pop3Host: '', pop3Port: 995, pop3Secure: true, pop3User: '', pop3Pass: '', pop3IntervalMin: 5, pop3LeaveOnServer: true, pop3DeleteAfterDays: '',
   imapHost: '', imapPort: 993, imapSecure: true, imapUser: '', imapPass: '',
   smtpHost: '', smtpPort: 465, smtpSecure: true, smtpUser: '', smtpPass: '', smtpSameLogin: true,
@@ -331,6 +332,8 @@ export function Wizard({ initial, categories, onDone }: { initial: Form; categor
                 {transports.length === 0 && <p className="dim">Add providers under Settings → Sending.</p>}
               </div>
             )}
+            {!editing && <label className="checkbox-line"><input type="checkbox" checked={f.showNotifications}
+              onChange={(e) => set('showNotifications', e.target.checked)} /> Show notifications</label>}
             <label className="checkbox-line"><input type="checkbox" checked={f.sentCopy} onChange={(e) => set('sentCopy', e.target.checked)} /> Save a copy in this mailbox's Sent folder (turn off for Gmail, which does it itself)</label>
             <label className="checkbox-line"><input type="checkbox" checked={f.aiCategorize} onChange={(e) => set('aiCategorize', e.target.checked)} /> AI-categorise incoming mail into labels (needs Settings → AI)</label>
             <label className="checkbox-line"><input type="checkbox" checked={f.healthIgnored} onChange={(e) => set('healthIgnored', e.target.checked)} /> Ignore this mailbox in health checks (the green status dot and “can’t connect” alerts skip it)</label>
@@ -557,6 +560,9 @@ export default function MailboxSettings() {
                     </div>
                     {a.status === 'error' && a.lastError && <div className="mbx-error"><WarningIcon size={13} /> {a.lastError}</div>}
                     {!a.gmailTakeout && <div className="dim small">Last sync {ago(a.lastSyncAt)}</div>}
+                    <MailboxNotificationsCheckbox accountId={a.id} accountName={a.name || a.email} checked={a.showNotifications !== false}
+                      onSaved={(showNotifications) => setAccounts((current) => current.map((account) =>
+                        account.id === a.id ? { ...account, showNotifications } : account))} />
                   </div>
                   <div className="mbx-actions">
                     {!a.gmailTakeout && <button className="btn" onClick={() => edit(a)}>Edit</button>}

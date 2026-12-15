@@ -12,9 +12,9 @@ Use the search box to find a topic or jump to the matching section. Press `/` to
 - [Devices & contacts](08-devices-contacts.md) — use your phone or desktop mail app with Seamless
 
 ## Organise
-- [Reading & organising mail](02-reading-organizing.md) — labels, snooze, folders
+- [Reading & organising mail](02-reading-organizing.md) — folder navigation, Gmail-style shortcuts, labels and snooze
 - [Searching](03-searching.md) — including smart views
-- [Composing & sending](04-composing.md) — undo send, follow-ups, templates, quick replies
+- [Composing & sending](04-composing.md) — send countdown, follow-ups, templates and quick replies
 - [Shared mailboxes](19-shared-inbox.md) — roles, assignments, shared labels offered to members, team settings, archive and old mail
 - [Leads](21-leads.md)
 - [Setup recipes, click by click](28-setup-recipes.md)

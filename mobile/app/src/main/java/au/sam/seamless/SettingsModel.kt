@@ -36,6 +36,7 @@ class SettingsModel(
     var defaultFrom by mutableStateOf(session.defaultFrom); private set
 
     var undoSeconds by mutableStateOf<Int?>(null); private set
+    var savingSendDelay by mutableStateOf(false); private set
     var notificationAccounts by mutableStateOf<List<MobileNotificationAccount>?>(null); private set
     var accountSaveError by mutableStateOf<String?>(null); private set
     var accountError by mutableStateOf<String?>(null); private set
@@ -103,15 +104,17 @@ class SettingsModel(
     fun chooseDefaultFrom(email: String) { defaultFrom = email; session.defaultFrom = email }
 
     fun chooseUndo(seconds: Int) {
-        val before = undoSeconds
-        undoSeconds = seconds
+        if (savingSendDelay) return
+        savingSendDelay = true
         scope.launch {
-            when (val r = withContext(Dispatchers.IO) { api.saveUndoSeconds(base, seconds) }) {
-                is ApiResult.Ok -> {}
-                is ApiResult.Failed -> { undoSeconds = before; onMessage(r.message) }
-                is ApiResult.Network -> { undoSeconds = before; onMessage(r.message) }
-                ApiResult.Unauthorized -> onSignedOut()
-            }
+            try {
+                when (val r = withContext(Dispatchers.IO) { api.saveUndoSeconds(base, seconds) }) {
+                    is ApiResult.Ok -> undoSeconds = seconds
+                    is ApiResult.Failed -> onMessage(r.message)
+                    is ApiResult.Network -> onMessage(r.message)
+                    ApiResult.Unauthorized -> onSignedOut()
+                }
+            } finally { savingSendDelay = false }
         }
     }
 

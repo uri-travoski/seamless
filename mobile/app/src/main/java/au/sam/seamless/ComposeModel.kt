@@ -11,7 +11,7 @@ import java.util.Locale
 @Serializable data class ApiUpload(val id: String = "", val filename: String = "", val contentType: String = "", val size: Long = 0)
 
 /** `POST /api/send` answer: either sent at once or held for the undo countdown. */
-@Serializable data class SendResult(val ok: Boolean = true, val queued: Boolean = false, val jobId: Long? = null, val releaseAt: Long? = null)
+@Serializable data class SendResult(val ok: Boolean = true, val queued: Boolean = false, val jobId: Long? = null, val releaseAt: Long? = null, val remainingMs: Long? = null)
 
 @Serializable data class SignatureResponse(val html: String = "")
 

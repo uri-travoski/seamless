@@ -7,12 +7,17 @@ import { assertLive } from '../mode.ts';
 import type { ComposePayload } from '@seamless/shared';
 import { one, q } from '../db.ts';
 import { getUserSetting } from '../classify/settings.ts';
-import { registerJob, enqueueJob, cancelJob } from '../jobs/runner.ts';
+import { registerJob, enqueueJob, wakeJobAt } from '../jobs/runner.ts';
 import { sendEmail, actingUser } from './send.ts';
 import { emitEvent } from '../events/emit.ts';
 import { broadcast } from '../ws.ts';
 
 export const UNDO_CHOICES = ['0', '5', '10', '20', '30', '45', '60'];
+
+export async function getUndoSendSeconds(userId: number): Promise<number> {
+  const value = await getUserSetting(userId, 'undo_send_seconds');
+  return UNDO_CHOICES.includes(value) ? Number(value) : 10;
+}
 
 export type QueueResult =
   | { queued: false; sent: { trackingToken: string | null } }
@@ -20,7 +25,7 @@ export type QueueResult =
 
 export async function queueSend(userId: number, payload: ComposePayload): Promise<QueueResult> {
   assertLive('sending mail');
-  const secs = Number(await getUserSetting(userId, 'undo_send_seconds') || '10');
+  const secs = await getUndoSendSeconds(userId);
   if (!secs || payload.pgpPassphrase) return { queued: false, sent: await sendEmail(userId, payload) };
 
   // validate now so a bad message fails at once instead of 10 seconds later
@@ -29,6 +34,7 @@ export async function queueSend(userId: number, payload: ComposePayload): Promis
 
   const releaseAt = Date.now() + secs * 1000;
   const jobId = await enqueueJob(userId, 'send.release', releaseAt, { payload, subject: payload.subject });
+  wakeJobAt(jobId, releaseAt);
   return { queued: true, jobId, releaseAt };
 }
 
@@ -45,10 +51,14 @@ registerJob('send.release', async (job) => {
 
 /** Cancel a held message and hand its payload back; null when it is too late (or not yours). */
 export async function undoSend(userId: number, jobId: number): Promise<ComposePayload | null> {
-  const row = await one<{ payload: any }>(`SELECT payload FROM jobs WHERE id = ? AND user_id = ? AND kind = 'send.release'`, [jobId, userId]);
-  if (!row) return null;
-  if (!(await cancelJob(userId, jobId))) return null;
-  return row.payload.payload as ComposePayload;
+  if (!Number.isSafeInteger(jobId) || jobId < 1) return null;
+  const row = await one<{ payload: { payload: ComposePayload } }>(`
+    UPDATE jobs SET status = 'cancelled', finished_at = ?
+    WHERE id = ? AND user_id = ? AND kind = 'send.release' AND status = 'pending'
+      AND run_at > EXTRACT(EPOCH FROM clock_timestamp()) * 1000
+    RETURNING payload
+  `, [Date.now(), jobId, userId]);
+  return row?.payload.payload ?? null;
 }
 
 export async function pendingSends(userId: number): Promise<{ id: number; releaseAt: number; subject: string }[]> {

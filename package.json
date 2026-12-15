@@ -1,6 +1,6 @@
 {
   "name": "seamless",
-  "version": "2.10.28",
+  "version": "2.10.29",
   "license": "AGPL-3.0-only",
   "private": true,
   "type": "module",
@@ -18,5 +18,8 @@
     "seed": "node --import tsx scripts/seed.ts",
     "restore": "node --import tsx --env-file=.env scripts/restore.ts",
     "ai-stub": "node --import tsx scripts/ai-stub.ts"
+  },
+  "dependencies": {
+    "playwright-core": "^1.65.0"
   }
 }

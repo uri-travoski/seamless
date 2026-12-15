@@ -3,6 +3,7 @@ package au.sam.seamless
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -349,17 +350,34 @@ private fun SchedulePicker(initial: Long?, onDismiss: () -> Unit, onPick: (Long)
     }
 }
 
-/** The bar shown while the server holds a message for the undo-send countdown. */
+/** One countdown per message held by the server. */
 @Composable
-fun PendingSendBar(mail: MailViewModel, modifier: Modifier = Modifier) {
-    val p = mail.pendingSend ?: return
-    var now by remember(p.jobId) { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(p.jobId) { while (true) { kotlinx.coroutines.delay(250); now = System.currentTimeMillis() } }
-    val left = ((p.releaseAtLocal - now + 999) / 1000).coerceAtLeast(0)
-    Surface(modifier.padding(12.dp).navigationBarsPadding(), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.inverseSurface, tonalElevation = 6.dp) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Sending… ${left}s", Modifier.weight(1f).semantics { contentDescription = "Sending in $left seconds" }, color = MaterialTheme.colorScheme.inverseOnSurface)
-            TextButton(mail::undoPendingSend) { Text("Undo", color = MaterialTheme.colorScheme.inversePrimary, fontWeight = FontWeight.Bold) }
+fun PendingSendBars(mail: MailViewModel, onCancelled: () -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier.padding(12.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        mail.pendingSends.forEach { pending ->
+            key(pending.jobId) {
+                var now by remember { mutableStateOf(SystemClock.elapsedRealtime()) }
+                LaunchedEffect(pending.deadline) {
+                    while (now < pending.deadline) {
+                        kotlinx.coroutines.delay(100)
+                        now = SystemClock.elapsedRealtime()
+                    }
+                }
+                val left = ((pending.deadline - now + 999) / 1000).coerceAtLeast(0)
+                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.inverseSurface, tonalElevation = 6.dp) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Sending in ${left}s…", color = MaterialTheme.colorScheme.inverseOnSurface)
+                            if (pending.subject.isNotBlank()) Text(pending.subject, color = MaterialTheme.colorScheme.inverseOnSurface,
+                                style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        if (left > 0) TextButton(onClick = { mail.cancelPendingSend(pending.jobId, onCancelled) }, enabled = !pending.cancelling,
+                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.inversePrimary)) {
+                            Text("Cancel", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
         }
     }
 }

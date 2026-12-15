@@ -24,7 +24,7 @@ import { EmailMenuItems } from './EmailMenu.tsx';
 import { actions } from '../state/actions.ts';
 import {
   EyeIcon, ImageIcon, AttachIcon, PencilIcon, ReplyIcon, ReplyAllIcon, ForwardIcon, DownloadIcon,
-  EnvelopeOpenIcon, BackIcon, ArchiveIcon, ArchiveToolbarIcon, JunkIcon, TrashIcon, EnvelopeIcon, SparkleIcon, CloseIcon,
+  EnvelopeOpenIcon, BackIcon, CaretLeftIcon, CaretRightIcon, ArchiveIcon, ArchiveToolbarIcon, JunkIcon, TrashIcon, EnvelopeIcon, SparkleIcon, CloseIcon,
   KebabIcon, SourceIcon, NoteIcon, ScheduledIcon, CaretDownIcon, RestoreMailIcon, StarIcon, InboxIcon, ChartIcon, ShieldWarnIcon,
   SnoozeIcon,
 } from '../icons.tsx';
@@ -645,6 +645,7 @@ export default function ReadingPane() {
   const viewing = useSession((s) => s.mode === 'viewing');
   const selectedId = useMail((s) => s.selectedId);
   const threadIds = useMail((s) => s.threadIds);
+  const listIds = useMail((s) => s.ids);
   const emails = useMail((s) => s.emails);
   const select = useMail((s) => s.select);
   const markRead = useMail((s) => s.markRead);
@@ -706,6 +707,9 @@ export default function ReadingPane() {
   };
 
   const inBin = selected.mailboxRole === 'trash' || selected.mailboxRole === 'junk';
+  const indexInList = listIds.indexOf(selected.id);
+  const newer = indexInList > 0 ? listIds[indexInList - 1] : undefined;
+  const older = indexInList >= 0 ? listIds[indexInList + 1] : undefined;
 
   return (
     <section className="read-pane">
@@ -736,6 +740,10 @@ export default function ReadingPane() {
         <ToolbarMore email={selected} />
         {!viewing && <button className={`icon-btn ${teachOpen ? 'active' : ''}`} title="Teach the AI about emails like this" onClick={() => setTeachOpen((v) => !v)}><SparkleIcon /></button>}
         <div style={{ flex: 1 }} />
+        <button className="icon-btn" title="Newer message (k)" aria-label="Newer message" disabled={!newer}
+          onClick={() => newer && void select(newer)}><CaretLeftIcon /></button>
+        <button className="icon-btn" title="Older message (j)" aria-label="Older message" disabled={!older}
+          onClick={() => older && void select(older)}><CaretRightIcon /></button>
         {!viewing && <><ConnectorButtons emailId={selected.id} />
         <button className="btn ghost" disabled={summarizing} onClick={summarize}><SparkleIcon /> {summarizing ? 'Summarizing…' : 'Summarize'}</button></>}
       </div>

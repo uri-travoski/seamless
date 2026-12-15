@@ -215,6 +215,13 @@ describe('read-only backup acquisition', () => {
       expect((await app.inject({ method: 'POST', url: '/api/imap-backups', headers: { cookie }, payload })).statusCode).toBe(409);
       const list = await app.inject({ url: '/api/imap-backups', headers: { cookie } });
       expect(list.body).not.toContain('test-secret');
+      expect(list.json()).toContainEqual(expect.objectContaining({ id, showNotifications: true }));
+      expect((await app.inject({
+        method: 'PUT', url: `/api/accounts/${id}/notifications`, headers: { cookie }, payload: { showNotifications: false },
+      })).statusCode).toBe(200);
+      expect((await app.inject({ url: '/api/imap-backups', headers: { cookie } })).json()).toContainEqual(
+        expect.objectContaining({ id, showNotifications: false }),
+      );
       expect((await app.inject({ method: 'PUT', url: `/api/imap-backups/${id}`, headers: { cookie }, payload: { enabled: false } })).statusCode).toBe(200);
       expect((await accountRow(id))?.enabled).toBe(false);
     } finally {

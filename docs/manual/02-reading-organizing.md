@@ -94,7 +94,7 @@ Archive, Delete, Spam and Move show an **Undo** for 5 seconds (bulk actions too)
 
 ## Mailbox categories and the switcher
 
-The button in the top-right shows where you are — **Unified**, a category (**Work**, **Personal**, **Disposable**, **Monitor**, or your own) or a single mailbox — with its unread count. Click it (or press **Ctrl+K**) for the list: categories first, then recently used accounts and every mailbox A–Z. Search by name, email address, or category, and use the arrow keys and Enter to switch. Shortcuts: **g u** Unified, **g w** Work, **g p** Personal, **g d** Disposable.
+The button in the top-right shows where you are — **Unified**, a category (**Work**, **Personal**, **Disposable**, **Monitor**, or your own) or a single mailbox — with its unread count. Click it (or press **Ctrl+K**) for the list: categories first, then recently used accounts and every mailbox A–Z. Search by name, email address, or category, and use the arrow keys and Enter to switch. Shortcuts: **g u** Unified, **g w** Work, **g p** Personal, **g x** Disposable.
 
 Everything follows the scope: the list, folder counts, label counts, Starred and search. In the web sidebar, each label badge shows the total number of messages with that label in the selected scope. Hover over it to see how many are unread. The choice is remembered and is part of the address (`/mail/work/inbox`), so a reload keeps it. Assign mailboxes to categories in **Settings > Accounts > Categories** (drag a mailbox onto a category; one mailbox can be in several).
 
@@ -108,7 +108,20 @@ Inbox (with **Review** under it when the AI needs a decision), Starred, Drafts, 
 
 ## Keyboard shortcuts
 
-Press **?** for the full list (turn them off there or in Settings > General): **j/k** next/previous, **o**/Enter open, **u** back, **x** select, **e** archive, **#** delete, **!** spam, **s** star, **Shift+I/U** read/unread, **l** label, **v** move, **r/a/f** reply/all/forward, **c** compose, **/** search.
+Press **?** for the full list. Turn shortcuts on or off there or in **Settings > General**.
+
+### Gmail-style navigation and selection
+
+| Action | What Seamless does |
+| --- | --- |
+| Click **Inbox**, another folder, a label, or a pinned view in the sidebar | Returns to that list, closes the open message, and clears bulk selection. Clicking the active folder works too. |
+| Press **g**, then **i**, **s**, **b**, **t**, or **d** | Opens Inbox, Starred, Snoozed, Sent, or Drafts in the current mailbox scope. |
+| Press **j** or **k** in a list, then **Enter** or **o** | Highlights the older or newer row. Open it when you are ready to read. |
+| Press **j** or **k** while reading, or use **Older message** and **Newer message** | Opens the adjacent loaded message in the current list. |
+| Press **u** or click the back arrow | Returns to the current list. **Shift+U** marks the open message unread and returns to the list. |
+| Press **x** or a selection shortcut | **x** toggles the highlighted or open message. Press `*` then **a** or **n** to select loaded rows or clear the selection. Use **r** or **u** for read or unread, and **s** or **t** for starred or unstarred. |
+
+The other shortcuts include **e** to archive, **#** to delete, **!** to report spam, **s** to star, **Shift+I** to mark read, **l** to label, **v** to move, **r/a/f** to reply, reply all, or forward, **c** to compose, and **/** to search. [Gmail keyboard shortcuts](https://support.google.com/mail/answer/6594/keyboard-shortcuts-for-gmail-computer)
 
 ## Themes
 

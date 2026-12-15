@@ -4,6 +4,8 @@ Add and manage mailboxes under **Settings > Accounts**. Each mailbox syncs indep
 
 On a narrow browser screen, use the **Settings section** picker to switch pages. **Mailboxes** lists your connected accounts. Switch to **Categories** to organise how mailboxes appear in the mailbox selector. To share a mailbox in live Seamless, choose **Share with…** on its card. Under **Invite someone**, choose a person and a role. Seamless explains what that role can do below the role selector. Use **Also share my labels** to offer your labels for them to accept, and **Team settings** to configure shared snoozing and round-robin assignments.
 
+**Show notifications** is checked by default on new mailboxes. Uncheck it on a mailbox card to silence that mailbox on web and Android. Mail continues to sync. See [Notifications](13-notifications.md).
+
 ## IMAP / SMTP accounts
 
 For most providers (Fastmail, iCloud, company mail, self-hosted), choose **Add account** and enter:

@@ -26,13 +26,16 @@ function toApiAlert(a: AlertRow): ApiAlert {
 
 const idList = (v: unknown): number[] => (Array.isArray(v) ? v.map(Number).filter((x) => Number.isFinite(x)) : []);
 
+const visibleAlerts = `alerts.user_id = ?
+  AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = alerts.account_id AND NOT a.show_notifications)`;
+
 /** Unread alerts (open ones, and fixed ones nobody has read yet), newest first. */
 export async function activeAlerts(userId: number): Promise<ApiAlert[]> {
-  return (await q<AlertRow>('SELECT * FROM alerts WHERE user_id = ? AND read_at IS NULL ORDER BY (state = \'open\') DESC, opened_at DESC, id DESC LIMIT 100', [userId])).map(toApiAlert);
+  return (await q<AlertRow>(`SELECT * FROM alerts WHERE ${visibleAlerts} AND read_at IS NULL ORDER BY (state = 'open') DESC, opened_at DESC, id DESC LIMIT 100`, [userId])).map(toApiAlert);
 }
 
 export async function alertStatus(userId: number): Promise<{ active: number; open: number; hasChannel: boolean }> {
-  const c = await one<{ active: string; open: string }>(`SELECT COUNT(*) AS active, COUNT(*) FILTER (WHERE state = 'open') AS open FROM alerts WHERE user_id = ? AND read_at IS NULL`, [userId]);
+  const c = await one<{ active: string; open: string }>(`SELECT COUNT(*) AS active, COUNT(*) FILTER (WHERE state = 'open') AS open FROM alerts WHERE ${visibleAlerts} AND read_at IS NULL`, [userId]);
   return { active: Number(c?.active ?? 0), open: Number(c?.open ?? 0), hasChannel: await hasVerifiedChannel(userId) };
 }
 
@@ -49,7 +52,7 @@ export function register(app: FastifyInstance): void {
   app.get('/api/alerts', async (req) => {
     const all = (req.query as any)?.all === '1';
     const items = all
-      ? (await q<AlertRow>('SELECT * FROM alerts WHERE user_id = ? ORDER BY id DESC LIMIT 100', [uid(req)])).map(toApiAlert)
+      ? (await q<AlertRow>(`SELECT * FROM alerts WHERE ${visibleAlerts} ORDER BY id DESC LIMIT 100`, [uid(req)])).map(toApiAlert)
       : await activeAlerts(uid(req));
     return { items, status: await alertStatus(uid(req)) };
   });

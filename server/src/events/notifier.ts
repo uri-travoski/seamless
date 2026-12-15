@@ -202,7 +202,11 @@ export async function notifyFromEvent(ev: EventRow): Promise<number | null> {
   if (!pref.inApp && !pref.push) return null;
   const r = render(ev);
   if (r.accountId !== null) {
-    const muted = await one('SELECT 1 FROM notification_mutes WHERE user_id = ? AND account_id = ?', [ev.user_id, r.accountId]);
+    const muted = await one(`
+      SELECT 1 FROM accounts WHERE id = ? AND NOT show_notifications
+      UNION ALL
+      SELECT 1 FROM notification_mutes WHERE user_id = ? AND account_id = ?
+    `, [r.accountId, ev.user_id, r.accountId]);
     if (muted) return null;
   }
 

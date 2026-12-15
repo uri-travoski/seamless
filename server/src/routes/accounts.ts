@@ -62,8 +62,8 @@ export function register(app: FastifyInstance): void {
     const id = await insertId(`
       INSERT INTO accounts(user_id, name, email, aliases, imap_host, imap_port, imap_secure, imap_user, imap_pass_enc,
         smtp_host, smtp_port, smtp_secure, smtp_user, smtp_pass_enc, color, signature, sent_copy, ai_categorize, enabled, created_at,
-        inbound_kind, pop3_host, pop3_port, pop3_secure, pop3_user, pop3_pass_enc, pop3_interval_min, pop3_leave_on_server, pop3_delete_after_days)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        inbound_kind, pop3_host, pop3_port, pop3_secure, pop3_user, pop3_pass_enc, pop3_interval_min, pop3_leave_on_server, pop3_delete_after_days, show_notifications)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
     `, [
       ownerId, b.name ?? '', b.email, JSON.stringify(b.aliases ?? []),
       pop3 ? '' : b.imapHost, pop3 ? 0 : b.imapPort, !!b.imapSecure, pop3 ? '' : b.imapUser, encrypt(pop3 ? '' : b.imapPass),
@@ -73,6 +73,7 @@ export function register(app: FastifyInstance): void {
       pop3 ? 'pop3' : 'imap', b.pop3Host ?? '', Number(b.pop3Port) || 995, b.pop3Secure !== false, b.pop3User ?? '', encrypt(b.pop3Pass ?? ''),
       Math.max(1, Number(b.pop3IntervalMin) || 5), b.pop3LeaveOnServer !== false,
       b.pop3DeleteAfterDays ? Math.max(1, Number(b.pop3DeleteAfterDays)) : null,
+      b.showNotifications !== false,
     ]);
     await syncAccountIdentities(id);
     if (pop3) await ensureLocalMailboxes(id);
@@ -117,6 +118,22 @@ export function register(app: FastifyInstance): void {
     await bumpState();
     broadcast({ type: 'stateChange' }, uid(req));
     return { ok: true };
+  });
+
+  app.put<{ Params: { id: string }; Body: { showNotifications?: boolean } }>('/api/accounts/:id/notifications', async (req, reply) => {
+    const id = Number(req.params.id);
+    const userId = uid(req);
+    const showNotifications = req.body?.showNotifications;
+    if (!Number.isInteger(id) || id < 1 || id > 2 ** 31 - 1) return reply.code(404).send({ error: 'Mailbox not found.' });
+    if (typeof showNotifications !== 'boolean') return reply.code(400).send({ error: 'Choose whether to show notifications.' });
+    const account = await one<{ shared_with: number[] }>(`
+      UPDATE accounts SET show_notifications = ? WHERE id = ? AND user_id = ?
+      RETURNING ARRAY(SELECT user_id FROM mailbox_shares WHERE account_id = accounts.id) AS shared_with
+    `, [showNotifications, id, userId]);
+    if (!account) return reply.code(404).send({ error: 'Mailbox not found.' });
+    broadcast({ type: 'notifications' }, userId);
+    for (const recipient of account.shared_with) broadcast({ type: 'notifications' }, recipient);
+    return { showNotifications };
   });
 
   app.delete('/api/accounts/:id', async (req, reply) => {

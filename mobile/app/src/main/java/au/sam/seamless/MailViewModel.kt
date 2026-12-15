@@ -1,11 +1,13 @@
 package au.sam.seamless
 
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
@@ -17,7 +19,7 @@ import java.time.ZonedDateTime
 import java.time.temporal.TemporalAdjusters
 
 /** A message held by the server's undo-send countdown. */
-data class PendingSend(val jobId: Long, val releaseAtLocal: Long, val subject: String, val payload: kotlinx.serialization.json.JsonObject)
+data class PendingSend(val jobId: Long, val deadline: Long, val subject: String, val cancelling: Boolean = false)
 
 data class Snack(val message: String, val undoLabel: String? = null, val onUndo: (() -> Unit)? = null)
 
@@ -293,15 +295,18 @@ class MailViewModel(
 
     // ---- compose (T9.6) ----
     var composer by mutableStateOf<ComposeViewModel?>(null); private set
-    var pendingSend by mutableStateOf<PendingSend?>(null); private set
-    private var sendTimer: kotlinx.coroutines.Job? = null
+    var pendingSends by mutableStateOf<List<PendingSend>>(emptyList()); private set
+    private val cancelledDrafts = ArrayDeque<ComposeRequest.Restore>()
 
     /** Opens the compose screen. Viewing mode keeps it shut (the server would refuse the send anyway). */
     fun compose(request: ComposeRequest) {
         if (viewingMode) { snacks.tryEmit(Snack("Viewing mode: this server is not sending mail, so you can't write a message.")); return }
         if (composer != null) { snacks.tryEmit(Snack("Finish or close the message you're writing first.")); return }
         composer = ComposeViewModel(api, session, scope, request, MailQuery.accountOf(scopeId), viewingMode, files,
-            onSent = ::sentOne, onScheduled = ::scheduledOne, onClose = { composer = null }, onSignedOut = onSignedOut).also { it.start() }
+            onSent = { result, _, subject -> sentOne(result, subject) }, onScheduled = ::scheduledOne, onClose = {
+                composer = null
+                cancelledDrafts.removeFirstOrNull()?.let(::compose)
+            }, onSignedOut = onSignedOut).also { it.start() }
     }
 
     /** Reply / reply-all / forward from the conversation. */
@@ -309,17 +314,17 @@ class MailViewModel(
 
     fun composeNew() = compose(ComposeRequest.New())
 
-    private fun sentOne(r: SendResult, payload: kotlinx.serialization.json.JsonObject, subject: String) {
-        conversation?.let { /* a reply was sent from here: stay in the conversation */ }
+    private fun sentOne(r: SendResult, subject: String) {
         val job = r.jobId
         if (!r.queued || job == null) { snacks.tryEmit(Snack("Message sent.")); refresh(); return }
-        val left = ((r.releaseAt ?: 0L) - System.currentTimeMillis()).let { if (it <= 0 || it > 65_000) 10_000L else it }
-        val p = PendingSend(job, System.currentTimeMillis() + left, subject, payload)
-        pendingSend = p
-        sendTimer?.cancel()
-        sendTimer = scope.launch {
-            kotlinx.coroutines.delay(left + 600)
-            if (pendingSend?.jobId == job) { pendingSend = null; snacks.tryEmit(Snack("Message sent.")); refresh() }
+        val left = (r.remainingMs ?: r.releaseAt?.minus(System.currentTimeMillis()) ?: 10_000L).coerceIn(0, 60_000)
+        pendingSends = pendingSends + PendingSend(job, SystemClock.elapsedRealtime() + left, subject)
+        scope.launch {
+            delay(left + 500)
+            if (pendingSends.any { it.jobId == job }) {
+                pendingSends = pendingSends.filterNot { it.jobId == job }
+                refresh()
+            }
         }
     }
 
@@ -329,16 +334,30 @@ class MailViewModel(
         refresh()
     }
 
-    fun undoPendingSend() {
-        val p = pendingSend ?: return
-        pendingSend = null; sendTimer?.cancel()
+    fun cancelPendingSend(jobId: Long, onCancelled: () -> Unit) {
+        val pending = pendingSends.firstOrNull { it.jobId == jobId } ?: return
+        if (pending.cancelling || SystemClock.elapsedRealtime() >= pending.deadline) return
+        pendingSends = pendingSends.map { if (it.jobId == jobId) it.copy(cancelling = true) else it }
         scope.launch {
-            when (val r = withContext(Dispatchers.IO) { api.undoSend(base, p.jobId) }) {
-                is ApiResult.Ok -> compose(ComposeRequest.Restore(r.value))
-                is ApiResult.Failed -> snacks.tryEmit(Snack(if (r.status == 409) "Too late — that message has already been sent." else r.message))
-                is ApiResult.Network -> { pendingSend = p; snacks.tryEmit(Snack("No connection, so it couldn't be undone. " + r.message)) }
-                ApiResult.Unauthorized -> {}
+            when (val result = withContext(Dispatchers.IO) { api.undoSend(base, jobId) }) {
+                is ApiResult.Ok -> {
+                    pendingSends = pendingSends.filterNot { it.jobId == jobId }
+                    onCancelled()
+                    val draft = ComposeRequest.Restore(result.value)
+                    if (composer == null) compose(draft)
+                    else {
+                        cancelledDrafts.addLast(draft)
+                        snacks.tryEmit(Snack("Send cancelled. The message will reopen when you close this editor."))
+                    }
+                }
+                is ApiResult.Failed -> {
+                    if (result.status == 409) pendingSends = pendingSends.filterNot { it.jobId == jobId }
+                    snacks.tryEmit(Snack(result.message))
+                }
+                is ApiResult.Network -> snacks.tryEmit(Snack("Could not cancel sending the message. " + result.message))
+                ApiResult.Unauthorized -> onSignedOut()
             }
+            pendingSends = pendingSends.map { if (it.jobId == jobId) it.copy(cancelling = false) else it }
         }
     }
 

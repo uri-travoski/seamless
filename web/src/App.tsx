@@ -253,7 +253,7 @@ export default function App() {
         {toasts.map((t) => (
           <div key={t.id} className={`toast ${t.kind}`}>
             {t.text}
-            {t.action && <button className="toast-action" onClick={() => { t.action!.run(); dismiss(t.id); }}>{t.action.label}</button>}
+            {t.action && <button className={t.action.linkStyle ? 'toast-action link-style' : 'toast-action'} onClick={() => { t.action!.run(); dismiss(t.id); }}>{t.action.label}</button>}
           </div>
         ))}
       </div>

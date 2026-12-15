@@ -92,7 +92,7 @@ export interface BusinessWarning { domain: string; message: string; usualBusines
 export const checkCompose = (p: { identityId?: number; to: { email: string }[]; cc: { email: string }[]; bcc: { email: string }[] }) =>
   api.post<{ warnings: BusinessWarning[] }>('/api/compose/check', p);
 export const fetchIdentities = () => api.get<ApiIdentity[]>('/api/identities');
-export const sendMail = (payload: ComposePayload) => api.post<{ ok: boolean; queued: boolean; jobId?: number; releaseAt?: number }>('/api/send', payload);
+export const sendMail = (payload: ComposePayload) => api.post<{ ok: boolean; queued: boolean; jobId?: number; releaseAt?: number; remainingMs?: number }>('/api/send', payload);
 export const undoSendApi = (jobId: number) => api.post<{ payload: ComposePayload }>('/api/send/undo', { jobId });
 export const saveDraftApi = (payload: ComposePayload) => api.post<{ ok: boolean }>('/api/draft', payload);
 export const scheduleMail = (payload: ComposePayload, sendAt: number) =>

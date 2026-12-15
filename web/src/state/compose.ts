@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { ApiTemplateRender, ApiBusiness, ComposePayload, ApiAddress, ApiEmail, ApiEmailBody, ApiIdentity, ApiTemplate } from '@seamless/shared';
 import { fillTemplate } from './templates.ts';
-import { api, sendMail, undoSendApi, matchIdentity, fetchIdentities, fetchIdentitySignature, fetchBody } from '../api/client.ts';
+import { api, ApiError, sendMail, undoSendApi, matchIdentity, fetchIdentities, fetchIdentitySignature, fetchBody } from '../api/client.ts';
 import { useSession } from './session.ts';
 import { toast, countdownToast } from '../toast.ts';
 
@@ -81,6 +81,25 @@ async function quotedBody(email: ApiEmail): Promise<string> {
   }
 }
 
+export function showSendCountdown(result: Awaited<ReturnType<typeof sendMail>>, message = 'Sending'): void {
+  if (!result.queued || result.jobId === undefined || result.releaseAt === undefined) {
+    toast('Message sent');
+    return;
+  }
+  const { jobId, releaseAt, remainingMs } = result;
+  countdownToast((seconds) => `${message} in ${seconds}s…`, remainingMs ?? releaseAt - Date.now(), async () => {
+    try {
+      const { payload } = await undoSendApi(jobId);
+      useCompose.getState().openFromPayload(payload);
+      toast('Send cancelled. Your message is back in the editor.');
+    } catch (error) {
+      toast(error instanceof ApiError && error.status === 409
+        ? 'The send window has closed.'
+        : 'Could not cancel sending the message.', 'error');
+    }
+  });
+}
+
 export const useCompose = create<ComposeState>((set, get) => ({
   windows: [],
   identities: [],
@@ -130,14 +149,18 @@ export const useCompose = create<ComposeState>((set, get) => ({
   openFromPayload: (p) => {
     if (useSession.getState().mode === 'viewing') return;
     const identities = get().identities;
-    const identity = identities.find((i) => i.accountId === p.accountId && i.email.toLowerCase() === p.fromEmail.toLowerCase())
+    const identity = identities.find((i) => p.identityId !== undefined && i.id === p.identityId)
+      ?? identities.find((i) => i.accountId === p.accountId && i.email.toLowerCase() === p.fromEmail.toLowerCase())
       ?? identities.find((i) => i.accountId === p.accountId) ?? identities[0] ?? null;
     set({
       windows: [...get().windows, {
         key: `c${++counter}`, identity,
         to: p.to, cc: p.cc, bcc: p.bcc, subject: p.subject, initialHtml: p.html,
         inReplyTo: p.inReplyTo, replyToEmailId: p.replyToEmailId, draftId: p.draftId,
-        attachments: p.attachments ?? [], track: p.track, perRecipientTracking: !!p.perRecipientTracking, followupDays: p.followupDays,
+        attachments: p.attachmentIds.map((id, index) =>
+          p.attachments?.find((attachment) => attachment.id === id) ?? { id, filename: `Attachment ${index + 1}`, size: 0 }),
+        track: p.track, perRecipientTracking: !!p.perRecipientTracking, followupDays: p.followupDays,
+        pgpSign: p.pgpSign, pgpEncrypt: p.pgpEncrypt, smimeSign: p.smimeSign, smimeEncrypt: p.smimeEncrypt,
         minimized: false, maximized: false,
       }],
     });
@@ -200,17 +223,7 @@ export const useCompose = create<ComposeState>((set, get) => ({
             accountId: identity.accountId, fromEmail: identity.email, identityId: identity.id, to, cc, bcc: [], subject,
             html, inReplyTo: email.messageId ?? undefined, replyToEmailId: email.id, attachmentIds: [], track: false, quickReplyId: template.id,
           });
-          if (res.queued && res.jobId && res.releaseAt) {
-            const jobId = res.jobId;
-            const stop = countdownToast((n) => `Sending “${template.name}” in ${n}s…`, res.releaseAt, async () => {
-              try {
-                const back = await undoSendApi(jobId);
-                stop();
-                get().openFromPayload(back.payload);
-                toast('Send cancelled — your message is back in the editor');
-              } catch { stop(); toast('Too late — it has already been sent', 'error'); }
-            });
-          } else toast('Message sent');
+          showSendCountdown(res, `Sending “${template.name}”`);
           return;
         }
       } catch (e: any) { toast(e?.message ?? 'Could not fill the template', 'error'); }

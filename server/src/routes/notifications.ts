@@ -33,7 +33,8 @@ export interface NotificationQuery {
 
 export async function listNotifications(userId: number, f: NotificationQuery): Promise<ApiNotificationPage> {
   // Older releases and restored backups can contain notifications about the reader's own activity.
-  const visible = "n.user_id = ? AND n.type <> 'mail.viewed'";
+  const visible = `n.user_id = ? AND n.type <> 'mail.viewed'
+    AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = n.account_id AND NOT a.show_notifications)`;
   const where = [visible];
   const params: unknown[] = [userId];
   if (f.status === 'unread') where.push('n.read_at IS NULL');

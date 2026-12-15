@@ -1985,6 +1985,10 @@ CREATE TABLE mobile_notification_accounts (
 );
 `,
   },
+  {
+    id: 67,
+    sql: `ALTER TABLE accounts ADD COLUMN show_notifications BOOLEAN NOT NULL DEFAULT true;`,
+  },
 ];
 
 /** Run `fn` in one transaction. Events emitted through the client are only turned into

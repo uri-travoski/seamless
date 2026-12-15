@@ -3,6 +3,7 @@ import { Archive, ArrowDown, ArrowsClockwise, ArrowRight, CaretDown, EnvelopeSim
 import { api } from '../../api/client.ts';
 import { useMail } from '../../state/mail.ts';
 import GmailTakeoutSettings from './GmailTakeoutSettings.tsx';
+import MailboxNotificationsCheckbox from './MailboxNotificationsCheckbox.tsx';
 import './imap-backup.css';
 
 interface SourceForm {
@@ -14,6 +15,7 @@ interface SourceForm {
   password: string;
   interval: number;
   folders: string[] | null;
+  showNotifications: boolean;
 }
 
 interface Source extends Omit<SourceForm, 'password'> {
@@ -26,17 +28,26 @@ interface Source extends Omit<SourceForm, 'password'> {
   skipped: string[];
 }
 
+interface Mailbox {
+  id: number;
+  name: string;
+  email: string;
+  inboundKind: string;
+  showNotifications: boolean;
+}
+
 const endpoint = '/api/imap-backups';
 const gmailHost = 'imap.gmail.com';
-const blank: SourceForm = { name: '', host: gmailHost, port: 993, secure: true, user: '', password: '', interval: 30, folders: null };
+const blank: SourceForm = { name: '', host: gmailHost, port: 993, secure: true, user: '', password: '', interval: 30, folders: null, showNotifications: true };
 const states = { connecting: 'Syncing', ok: 'Up to date', error: 'Needs attention', paused: 'Paused' };
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const pluralFolders = (count: number) => `${count} ${count === 1 ? 'folder' : 'folders'}`;
 
-function SourceCard({ source, busy, edit, run }: {
+function SourceCard({ source, busy, edit, run, onNotificationsSaved }: {
   source: Source;
   busy: boolean;
   edit: () => void;
+  onNotificationsSaved: (checked: boolean) => void;
   run: (action: () => Promise<unknown>) => void;
 }) {
   const state = source.enabled ? source.state : 'paused';
@@ -57,6 +68,8 @@ function SourceCard({ source, busy, edit, run }: {
         <summary>{pluralFolders(source.skipped.length)} skipped</summary>
         <ul>{source.skipped.map((folder) => <li key={folder}>{folder}</li>)}</ul>
       </details>}
+      <MailboxNotificationsCheckbox accountId={source.id} accountName={source.name} checked={source.showNotifications !== false}
+        onSaved={onNotificationsSaved} />
       <div className="imap-actions imap-source-actions">
         <button className="btn primary" disabled={busy || !source.enabled || state === 'connecting'}
           onClick={() => run(() => api.post(`${endpoint}/${source.id}/sync`))}><ArrowsClockwise size={15} /> Sync now</button>
@@ -170,6 +183,8 @@ function BackupForm({ source, close, saved }: { source?: Source; close: () => vo
             <label>Sync every (minutes) <input type="number" min={5} max={1440} required value={form.interval}
               onChange={(e) => field('interval', Number(e.target.value))} /></label>
           </div>
+          {!source && <label className="checkbox-line"><input type="checkbox" checked={form.showNotifications}
+            onChange={(e) => field('showNotifications', e.target.checked)} /> Show notifications</label>}
           {source && <details className="imap-skipped">
             <summary>Change password</summary>
             <label>{provider === 'gmail' ? 'Google app password' : 'IMAP password'} <input type="password"
@@ -194,6 +209,7 @@ function BackupForm({ source, close, saved }: { source?: Source; close: () => vo
 
 export default function ImapBackupSettings() {
   const [sources, setSources] = useState<Source[]>();
+  const [otherMailboxes, setOtherMailboxes] = useState<Mailbox[]>([]);
   const [editing, setEditing] = useState<Source | 'new'>();
   const [importOpen, setImportOpen] = useState(false);
   const [busyId, setBusyId] = useState<number>();
@@ -209,10 +225,18 @@ export default function ImapBackupSettings() {
     const poll = window.setInterval(load, 5000);
     return () => window.clearInterval(poll);
   }, [refresh]);
+  const refreshOtherMailboxes = useCallback(async () => {
+    const accounts = await api.get<Mailbox[]>('/api/accounts');
+    setOtherMailboxes(accounts.filter((account) => account.inboundKind !== 'imap_backup'));
+  }, []);
+  useEffect(() => {
+    void refreshOtherMailboxes().catch((e: Error) => setActionError(e.message));
+  }, [refreshOtherMailboxes]);
   const onImported = useCallback(() => {
+    void refreshOtherMailboxes().catch((e: Error) => setActionError(e.message));
     void useMail.getState().refreshMailboxes();
     void useMail.getState().refreshLabels();
-  }, []);
+  }, [refreshOtherMailboxes]);
   const run = async (id: number, action: () => Promise<unknown>) => {
     setBusyId(id);
     setActionError('');
@@ -247,10 +271,27 @@ export default function ImapBackupSettings() {
           </div>
           <div className="imap-source-list">
             {sources.map((source) => <SourceCard key={source.id} source={source} busy={busyId === source.id}
-              edit={() => { setActionError(''); setEditing(source); }} run={(action) => void run(source.id, action)} />)}
+              edit={() => { setActionError(''); setEditing(source); }} run={(action) => void run(source.id, action)}
+              onNotificationsSaved={(showNotifications) => setSources((current) => current?.map((item) =>
+                item.id === source.id ? { ...item, showNotifications } : item))} />)}
           </div>
         </section>}
       </>}
+      {otherMailboxes.length > 0 && <section aria-label="Other mailboxes">
+        <div className="imap-section-heading"><h3>Other mailboxes</h3></div>
+        <div className="imap-source-list">
+          {otherMailboxes.map((account) => <article key={account.id} className="imap-card">
+            <div className="imap-source-heading">
+              <div className="imap-source-icon"><EnvelopeSimple size={21} weight="duotone" /></div>
+              <div><h3>{account.name || account.email}</h3>{account.name && account.name !== account.email && <p>{account.email}</p>}</div>
+            </div>
+            <MailboxNotificationsCheckbox accountId={account.id} accountName={account.name || account.email}
+              checked={account.showNotifications !== false}
+              onSaved={(showNotifications) => setOtherMailboxes((current) => current.map((item) =>
+                item.id === account.id ? { ...item, showNotifications } : item))} />
+          </article>)}
+        </div>
+      </section>}
       <section className="imap-card imap-import">
         <button type="button" className="imap-import-toggle" aria-expanded={importOpen} aria-controls="imap-takeout-form" onClick={() => setImportOpen(!importOpen)}>
           <Archive size={21} weight="duotone" />

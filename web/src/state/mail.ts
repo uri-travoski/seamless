@@ -1,8 +1,16 @@
 import { create } from 'zustand';
 import type { ApiEmail, ApiLabel, ApiMailbox, EmailQueryFilter, ApiCategoryOverview, ScopeId } from '@seamless/shared';
 import { api, fetchMailboxes, queryEmailPage, getEmailsByIds, getThread, emailSet } from '../api/client.ts';
-import type { QuickFilter } from '../router.ts';
+import { navigate, type QuickFilter, type Route } from '../router.ts';
 import { cache } from '../api/cache.ts';
+
+/** An explicit folder or saved-view selection always returns to the list. */
+export function goToMailList(route: Extract<Route, { page: 'mail' }>): void {
+  const mail = useMail.getState();
+  void mail.select(null);
+  mail.clearChecked();
+  navigate(route);
+}
 
 export const PAGE = 120;
 /** Lists longer than this switch from one long scroll to real pages (a browser can't scroll millions of rows). */

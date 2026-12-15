@@ -22,6 +22,10 @@ Recipient opens appear under **Opened** in the web notification filters. Use the
 
 Choose 25, 50 or 100 per page. Tick notifications to mark them read, unread, or delete them.
 
+## Silence a mailbox
+
+In Seamless, open **Settings > Accounts > Mailboxes** and uncheck **Show notifications** on the mailbox. In Viewer, find the same checkbox under **Settings > IMAP backup**. New mailboxes start with the checkbox enabled. Turning it off silences the mailbox across the web notification centre, browser push, and Android push and background checks.
+
 ## Settings > Notifications
 
 - A row per type with **In-app** (the bell) and **Push** (your phone or desktop).

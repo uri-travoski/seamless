@@ -5,10 +5,13 @@ import { CloseIcon } from '../icons.tsx';
 
 export const SHORTCUTS: [string, string][][] = [
   [
-    ['j / k', 'Next / previous message'],
+    ['j / k', 'Older / newer message'],
     ['o or Enter', 'Open message'],
     ['u', 'Back to the list'],
-    ['x', 'Select message'],
+    ['x', 'Toggle selection'],
+    ['* a / * n', 'Select loaded messages / clear selection'],
+    ['* r / * u', 'Select read / unread messages'],
+    ['* s / * t', 'Select starred / unstarred messages'],
     ['/', 'Search'],
     ['c', 'Compose'],
     ['?', 'This cheatsheet'],
@@ -25,8 +28,10 @@ export const SHORTCUTS: [string, string][][] = [
   ],
   [
     ['r / a / f', 'Reply / reply all / forward'],
+    ['g i / g s', 'Inbox / Starred'],
+    ['g b / g t / g d', 'Snoozed / Sent / Drafts'],
     ['g u', 'Unified mailbox'],
-    ['g w / g p / g d', 'Work / Personal / Disposable'],
+    ['g w / g p / g x', 'Work / Personal / Disposable'],
     ['Ctrl+K', 'Switch mailbox (type to filter)'],
   ],
 ];

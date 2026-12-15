@@ -91,7 +91,8 @@ async function allowList(): Promise<string[]> { return (await q<{ cidr_or_host: 
 async function channelsFor(a: AlertRow): Promise<ChannelRow[]> {
   let team = false;
   if (a.account_id) {
-    const acct = await one<{ user_id: number }>('SELECT user_id FROM accounts WHERE id = ?', [a.account_id]);
+    const acct = await one<{ user_id: number; show_notifications: boolean }>('SELECT user_id, show_notifications FROM accounts WHERE id = ?', [a.account_id]);
+    if (acct?.show_notifications === false) return [];
     team = !!acct && acct.user_id === a.user_id && !!(await one('SELECT 1 FROM mailbox_shares WHERE account_id = ? LIMIT 1', [a.account_id]));
   } else if (a.source_type === 'instance') {
     const first = await one<{ id: number }>("SELECT id FROM users WHERE role = 'admin' AND disabled = false ORDER BY id LIMIT 1");
@@ -151,7 +152,7 @@ export async function raiseAlert(userId: number, kind: string, source: AlertSour
   }
   const a = (await load(ins[0].id))!;
   await afterChange(userId);
-  // critical alerts always reach the user's phones, whether or not an outside channel is set up
+  // Phone delivery is independent of external channels.
   void pushAlert(userId, { id: a.id, title: a.title, body: a.body, accountId: a.account_id }).catch(() => {});
   await sendOpen(a, now);
   return { alert: (await load(a.id))!, created: true };

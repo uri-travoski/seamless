@@ -241,14 +241,15 @@ describe('F-23 pollPop3', () => {
     const ck = await login(app);
     const res = await app.inject({ method: 'POST', url: '/api/accounts', headers: { cookie: ck }, payload: {
       inboundKind: 'pop3', email: 'bob@demo.test', name: 'Bob', pop3Host: '127.0.0.1', pop3Port: server.port, pop3Secure: false,
-      pop3User: 'bob', pop3Pass: 'secret', pop3IntervalMin: 10, smtpHost: 'smtp.test', smtpPort: 465, smtpSecure: true, smtpUser: 'bob', smtpPass: 'x',
+      pop3User: 'bob', pop3Pass: 'secret', pop3IntervalMin: 10, showNotifications: false, smtpHost: 'smtp.test', smtpPort: 465, smtpSecure: true, smtpUser: 'bob', smtpPass: 'x',
     } });
     expect(res.statusCode).toBe(200);
     const id = res.json().id;
     expect((await q('SELECT 1 FROM mailboxes WHERE account_id = ?', [id])).length).toBe(6);
-    const acct = await one<any>('SELECT inbound_kind, pop3_interval_min, pop3_pass_enc FROM accounts WHERE id = ?', [id]);
+    const acct = await one<any>('SELECT inbound_kind, pop3_interval_min, pop3_pass_enc, show_notifications FROM accounts WHERE id = ?', [id]);
     expect(acct.inbound_kind).toBe('pop3');
     expect(acct.pop3_interval_min).toBe(10);
+    expect(acct.show_notifications).toBe(false);
     expect(acct.pop3_pass_enc).not.toContain('secret');
     syncManager.stopAccount(id);
   });

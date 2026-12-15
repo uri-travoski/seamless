@@ -20,6 +20,7 @@ export default function GeneralSettings() {
   const [appName, setAppName] = useState(settings.appName);
   const [domains, setDomains] = useState(settings.noTrackDomains.join(', '));
 
+  const [savingSendDelay, setSavingSendDelay] = useState(false);
   const [srv, setSrv] = useState<{ undoSendSeconds: number; snoozeWakeOnReply: boolean } | null>(null);
   useEffect(() => { api.get<{ undoSendSeconds: number; snoozeWakeOnReply: boolean }>('/api/settings/server').then(setSrv).catch(() => {}); }, []);
   const saveSrv = async (patch: Partial<{ undoSendSeconds: number; snoozeWakeOnReply: boolean }>) => {
@@ -27,6 +28,12 @@ export default function GeneralSettings() {
     const prev = srv;
     setSrv({ ...srv, ...patch });
     try { await api.put('/api/settings/server', patch); } catch { setSrv(prev); toast('Could not save', 'error'); }
+  };
+
+  const saveSendDelay = async (seconds: number) => {
+    setSavingSendDelay(true);
+    try { await saveSrv({ undoSendSeconds: seconds }); }
+    finally { setSavingSendDelay(false); }
   };
 
   const enablePush = async () => {
@@ -92,15 +99,20 @@ export default function GeneralSettings() {
       </div>
 
       <h3>Sending and snoozing</h3>
-      <div className="field">
-        <label>Undo send</label>
-        <select className="text-input compact" style={{ maxWidth: 220 }} disabled={!srv} value={srv?.undoSendSeconds ?? 10}
-          onChange={(e) => void saveSrv({ undoSendSeconds: Number(e.target.value) })}>
-          <option value={0}>Off — send immediately</option>
-          {[5, 10, 20, 30, 45, 60].map((n) => <option key={n} value={n}>Hold for {n} seconds</option>)}
+      <label className="checkbox-line">
+        <input type="checkbox" checked={(srv?.undoSendSeconds ?? 10) > 0} disabled={!srv || savingSendDelay}
+          onChange={(e) => void saveSendDelay(e.target.checked ? 10 : 0)} />
+        Show a countdown before sending
+      </label>
+      {(srv?.undoSendSeconds ?? 10) > 0 && <div className="field">
+        <label htmlFor="send-countdown-duration">Countdown duration</label>
+        <select id="send-countdown-duration" className="text-input compact" style={{ maxWidth: 220 }}
+          disabled={!srv || savingSendDelay} value={srv?.undoSendSeconds ?? 10}
+          onChange={(e) => void saveSendDelay(Number(e.target.value))}>
+          {[5, 10, 20, 30, 45, 60].map((n) => <option key={n} value={n}>{n} seconds</option>)}
         </select>
-        <span className="hint">After you press Send the message waits this long so you can take it back. Scheduled sends are not delayed.</span>
-      </div>
+        <span className="hint">Cancel during the countdown to reopen the message for editing.</span>
+      </div>}
       <label className="checkbox-line">
         <input type="checkbox" disabled={!srv} checked={srv?.snoozeWakeOnReply ?? true} onChange={(e) => void saveSrv({ snoozeWakeOnReply: e.target.checked })} />
         Snooze: bring a conversation back early when someone replies

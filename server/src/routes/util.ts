@@ -29,6 +29,7 @@ export function accountToApi(r: AccountRow) {
     aiCategorize: !!r.ai_categorize, enabled: !!r.enabled,
     safeDeleteEnabled: !!r.safe_delete_enabled, safeDeleteMode: r.safe_delete_mode ?? 'trash',
     safeDeleteGraceDays: r.safe_delete_grace_days ?? 30,
+    showNotifications: r.show_notifications,
     healthIgnored: !!r.health_ignored,
     outboundTransportId: r.outbound_transport_id ?? null,
     inboundKind: r.inbound_kind ?? 'imap',

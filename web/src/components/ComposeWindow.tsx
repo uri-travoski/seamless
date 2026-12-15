@@ -14,13 +14,13 @@ import Placeholder from '@tiptap/extension-placeholder';
 import { renderTemplate, hasRecipientTokens, type ApiIdentity, type ComposePayload, type ApiTemplate } from '@seamless/shared';
 import { useTemplates, fillTemplate } from '../state/templates.ts';
 import { NO_AUTOFILL } from '../state/ui.ts';
-import { useCompose, type Draft } from '../state/compose.ts';
+import { showSendCountdown, useCompose, type Draft } from '../state/compose.ts';
 import { FollowupChoices } from './FollowupMenu.tsx';
 import AddressField from './AddressField.tsx';
 import { useMail } from '../state/mail.ts';
 import { Node as TipNode } from '@tiptap/core';
-import { checkCompose, fetchIdentitySignature, sendMail, undoSendApi, saveDraftApi, scheduleMail, uploadFile, api } from '../api/client.ts';
-import { toast, countdownToast } from '../toast.ts';
+import { checkCompose, fetchIdentitySignature, sendMail, saveDraftApi, scheduleMail, uploadFile, api } from '../api/client.ts';
+import { toast } from '../toast.ts';
 import {
   MinimizeIcon, MaximizeIcon, RestoreIcon, CloseIcon, UndoIcon, RedoIcon, BoldIcon, ItalicIcon,
   UnderlineIcon, StrikethroughIcon, HighlightIcon, BulletListIcon, NumberedListIcon,
@@ -239,17 +239,7 @@ export default function ComposeWindow({ draft }: { draft: Draft }) {
         sendPayload.pgpPassphrase = pp;
       }
       const res = await sendMail(sendPayload);
-      if (res.queued && res.jobId && res.releaseAt) {
-        const jobId = res.jobId;
-        const stop = countdownToast((n) => `Sending in ${n}s…`, res.releaseAt, async () => {
-          try {
-            const back = await undoSendApi(jobId);
-            stop();
-            useCompose.getState().openFromPayload(back.payload);
-            toast('Send cancelled — your message is back in the editor');
-          } catch { stop(); toast('Too late — it has already been sent', 'error'); }
-        });
-      } else toast('Message sent');
+      showSendCountdown(res);
       close(draft.key);
       void useMail.getState().refreshCurrent();
     } catch (e: any) {

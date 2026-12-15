@@ -19,6 +19,7 @@ interface SourceInput {
   folders?: string[] | null;
   interval?: number;
   enabled?: boolean;
+  showNotifications?: boolean;
 }
 
 function preferences(body: SourceInput) {
@@ -92,7 +93,7 @@ export function register(app: FastifyInstance): void {
       return {
         id: account.id, name: account.name, user: account.imap_user, host: account.imap_host, port: account.imap_port,
         secure: account.imap_secure, enabled: account.enabled, folders: account.imap_backup_folders ?? null,
-        interval: account.imap_backup_interval,
+        interval: account.imap_backup_interval, showNotifications: account.show_notifications,
         ...status,
         lastSyncAt: status.lastSyncAt ?? account.imap_backup_status?.lastSyncAt ?? null,
         lastError: status.lastError || account.imap_backup_status?.lastError || '',
@@ -132,12 +133,12 @@ export function register(app: FastifyInstance): void {
       INSERT INTO accounts(
         user_id, name, email, imap_host, imap_port, imap_secure, imap_user, imap_pass_enc,
         smtp_host, smtp_port, smtp_user, smtp_pass_enc, enabled, sent_copy, inbound_kind,
-        imap_backup_folders, imap_backup_interval, created_at
-      ) VALUES (?,?,?,?,?,?,?,?,'',0,'','',true,false,'imap_backup',?,?,?)
+        imap_backup_folders, imap_backup_interval, created_at, show_notifications
+      ) VALUES (?,?,?,?,?,?,?,?,'',0,'','',true,false,'imap_backup',?,?,?,?)
       ON CONFLICT DO NOTHING RETURNING id
     `, [
       userId, body.name?.trim() || spec.imap_user, spec.imap_user, spec.imap_host, spec.imap_port, spec.imap_secure,
-      spec.imap_user, spec.imap_pass_enc, folders, minutes, Date.now(),
+      spec.imap_user, spec.imap_pass_enc, folders, minutes, Date.now(), body.showNotifications !== false,
     ]);
     if (!account) return reply.code(409).send({ error: 'This IMAP source is already connected.' });
     await syncManager.restartAccount(account.id);

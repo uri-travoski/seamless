@@ -39,8 +39,9 @@ export async function pushNewMail(userId: number, p: { messageId: number; accoun
   `thread-${msg.thread_id}`.slice(0, 200));
 }
 
-/** A critical alert (T8.9, "a mailbox stopped working"). Always sent, whatever the mail settings say. */
+/** Critical alerts follow the mailbox-wide setting and the device alert preference. */
 export async function pushAlert(userId: number, a: { id: number; title: string; body: string; accountId: number | null }): Promise<number> {
+  if (a.accountId !== null && await one('SELECT 1 FROM accounts WHERE id = ? AND NOT show_notifications', [a.accountId])) return 0;
   const devices = await q<DeviceRow>('SELECT * FROM mobile_devices WHERE user_id = ? AND notify_alerts = true', [userId]);
   return fanOut(devices, (d): Record<string, string> => d.hide_content
     ? { type: 'alert', alertId: String(a.id), accountId: String(a.accountId ?? ''), hidden: '1', subject: 'Seamless needs attention' }

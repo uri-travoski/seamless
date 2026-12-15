@@ -4,6 +4,8 @@ Seamless Viewer keeps a searchable backup of your email on your own server. Conn
 
 Viewer stores mail in its own database and object storage. It keeps backed-up messages when they disappear upstream. The regular Seamless app handles sending and live mailbox management.
 
+Under **Settings > IMAP backup**, uncheck **Show notifications** to silence alerts for an individual backup mailbox on web and Android. The checkbox starts enabled and you can change it at any time.
+
 ## Choose how to bring in mail
 
 - **Read-only IMAP backup** → **Settings → IMAP backup → Connect mailbox**. Viewer copies selected folders on a schedule.

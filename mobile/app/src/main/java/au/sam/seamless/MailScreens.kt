@@ -57,26 +57,27 @@ fun HomeScreen(vm: AppViewModel) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     var help by remember { mutableStateOf(false) }
-    when (vm.overlay) {
-        Overlay.Settings -> { SettingsScreen(vm, mail) { vm.overlay = Overlay.None }; return }
-        Overlay.Labels -> { LabelsScreen(mail) { vm.overlay = Overlay.None }; return }
-        Overlay.Notifications -> { NotificationsScreen(mail) { vm.overlay = Overlay.None }; return }
-        Overlay.None -> {}
-    }
     Box(Modifier.fillMaxSize()) {
-    ModalNavigationDrawer(
-        drawerState = drawer,
-        gesturesEnabled = !mail.searchOpen,
-        drawerContent = {
-            DrawerContent(vm, mail, close = { scope.launch { drawer.close() } },
-                onSettings = { vm.overlay = Overlay.Settings }, onLabels = { vm.overlay = Overlay.Labels }, onHelp = { help = true })
-        },
-    ) {
-        MailHome(mail, onMenu = { scope.launch { drawer.open() } }, onNotifications = { vm.overlay = Overlay.Notifications })
-    }
-    mail.conversation?.let { conv -> ConversationScreen(mail, conv, vm.apiClient, vm.session) }
-    mail.composer?.let { ComposeScreen(it) }
-    PendingSendBar(mail, Modifier.align(Alignment.BottomCenter))
+        when (vm.overlay) {
+            Overlay.Settings -> SettingsScreen(vm, mail) { vm.overlay = Overlay.None }
+            Overlay.Labels -> LabelsScreen(mail) { vm.overlay = Overlay.None }
+            Overlay.Notifications -> NotificationsScreen(mail) { vm.overlay = Overlay.None }
+            Overlay.None -> {
+                ModalNavigationDrawer(
+                    drawerState = drawer,
+                    gesturesEnabled = !mail.searchOpen,
+                    drawerContent = {
+                        DrawerContent(vm, mail, close = { scope.launch { drawer.close() } },
+                            onSettings = { vm.overlay = Overlay.Settings }, onLabels = { vm.overlay = Overlay.Labels }, onHelp = { help = true })
+                    },
+                ) {
+                    MailHome(mail, onMenu = { scope.launch { drawer.open() } }, onNotifications = { vm.overlay = Overlay.Notifications })
+                }
+                mail.conversation?.let { conv -> ConversationScreen(mail, conv, vm.apiClient, vm.session) }
+                mail.composer?.let { ComposeScreen(it) }
+            }
+        }
+        if (mail.pendingSends.isNotEmpty()) PendingSendBars(mail, { vm.overlay = Overlay.None }, Modifier.align(Alignment.BottomCenter))
     }
     if (help) HelpDialog(vm.session.serverUrl) { help = false }
     if (vm.askNotifications) NotificationAsk(vm)

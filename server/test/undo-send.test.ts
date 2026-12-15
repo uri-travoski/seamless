@@ -54,6 +54,26 @@ describe('F-17 undo send', () => {
     expect(sent).toHaveLength(1);
   });
 
+  it('rejects cancellation at the deadline even while the worker has yet to claim the send', async () => {
+    const r = await queueSend(TEST_USER, payload(acct));
+    if (!r.queued) throw new Error('expected queued');
+    await run('UPDATE jobs SET run_at = ? WHERE id = ?', [Date.now() - 1, r.jobId]);
+    expect(await undoSend(TEST_USER, r.jobId)).toBeNull();
+    expect(sent).toHaveLength(0);
+    await runDueJobs(Date.now(), r.jobId);
+    expect(sent).toHaveLength(1);
+  });
+
+  it('a deadline wake releases only its own job', async () => {
+    const first = await queueSend(TEST_USER, payload(acct));
+    const second = await queueSend(TEST_USER, payload(acct));
+    if (!first.queued || !second.queued) throw new Error('expected queued');
+    expect(await runDueJobs(first.releaseAt - 1, first.jobId)).toBe(0);
+    expect(await runDueJobs(Math.max(first.releaseAt, second.releaseAt), first.jobId)).toBe(1);
+    expect(await pendingSends(TEST_USER)).toMatchObject([{ id: second.jobId }]);
+    expect(sent).toHaveLength(1);
+  });
+
   it('setting 0 sends immediately', async () => {
     await setUserSetting(TEST_USER, 'undo_send_seconds', '0');
     const r = await queueSend(TEST_USER, payload(acct));
@@ -87,12 +107,20 @@ describe('F-17 undo send', () => {
 
   it('HTTP: /api/send queues, /api/send/undo returns the payload, 409 afterwards', async () => {
     const cookie = await login(app);
-    const res = await app.inject({ method: 'POST', url: '/api/send', headers: { cookie }, payload: payload(acct) });
+    const settings = await app.inject({ url: '/api/settings/server', headers: { cookie } });
+    expect(settings.json().undoSendSeconds).toBe(10);
+    const res = await app.inject({ method: 'POST', url: '/api/send', headers: { cookie }, payload: payload(acct, {
+      identityId: 2, cc: [{ name: 'Chris', email: 'chris@x.test' }], pgpEncrypt: true,
+    }) });
     const j = res.json();
     expect(j.queued).toBe(true);
+    expect(j.remainingMs).toBeGreaterThan(9000);
+    expect(j.remainingMs).toBeLessThanOrEqual(10000);
     const u1 = await app.inject({ method: 'POST', url: '/api/send/undo', headers: { cookie }, payload: { jobId: j.jobId } });
     expect(u1.statusCode).toBe(200);
-    expect(u1.json().payload.subject).toBe('Quote');
+    expect(u1.json().payload).toMatchObject({
+      subject: 'Quote', html: '<p>hello</p>', identityId: 2, pgpEncrypt: true, cc: [{ name: 'Chris', email: 'chris@x.test' }],
+    });
     const u2 = await app.inject({ method: 'POST', url: '/api/send/undo', headers: { cookie }, payload: { jobId: j.jobId } });
     expect(u2.statusCode).toBe(409);
     const set = await app.inject({ method: 'PUT', url: '/api/settings/server', headers: { cookie }, payload: { undoSendSeconds: 7 } });

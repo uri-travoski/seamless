@@ -194,6 +194,7 @@ describe('F-09 Settings → Mailboxes', () => {
     expect(list.body).not.toContain('smtp-secret-1');
     const acct = list.json().find((a: any) => a.id === id);
     expect(acct.categoryIds).toEqual([personal]);
+    expect(acct.showNotifications).toBe(true);
     expect(acct).not.toHaveProperty('imapPass');
     const enc = await one<{ imap_pass_enc: string }>('SELECT imap_pass_enc FROM accounts WHERE id = ?', [id]);
     expect(enc!.imap_pass_enc).not.toContain('imap-secret-1');

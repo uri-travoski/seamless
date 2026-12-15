@@ -247,6 +247,7 @@ svg { flex: 0 0 auto; vertical-align: middle; }
 }
 .msg-row:hover { background: var(--md-hover); }
 .msg-row.selected { background: var(--md-selected); box-shadow: inset 3px 0 0 var(--color-selected-rule); }
+.msg-row.keyboard-focused { outline: 2px solid var(--color-accent); outline-offset: -2px; }
 .msg-row.checked { background: var(--color-checked); }
 .msg-row.checked:hover { background: color-mix(in srgb, var(--color-checked) 88%, var(--color-text)); }
 .msg-row .acct-bar { width: 9px; height: 9px; border-radius: 50%; align-self: center; flex: 0 0 auto; }
@@ -874,6 +875,7 @@ kbd { font-family: var(--font-mono); font-size: 11.5px; padding: 1px 6px; border
 
 /* toasts with an action */
 .toast-action { border: none; background: transparent; color: var(--color-accent-warm); font: inherit; font-weight: 700; cursor: pointer; padding: 2px 4px; text-transform: uppercase; letter-spacing: 0.04em; font-size: 12px; }
+.toast-action.link-style { text-decoration: underline; text-transform: none; letter-spacing: normal; }
 [data-mode="light"][data-theme="seamless"] .toast-action { color: #9cc8f5; }
 
 /* sidebar extras */

@@ -19,6 +19,7 @@ import {
   TableViewIcon, SplitViewIcon, CompactIcon, ComfortableIcon, CloseIcon, NoteIcon, RestoreMailIcon, ReplyIcon, InboxIcon, SnoozeIcon,
 } from '../icons.tsx';
 import { useSession } from '../state/session.ts';
+import { useRouter } from '../router.ts';
 import { useUi } from '../state/ui.ts';
 import QuickStrip from './QuickStrip.tsx';
 import SnoozeButton from './SnoozeMenu.tsx';
@@ -182,7 +183,7 @@ function useRowBits(email: ApiEmail) {
   return { isChecked, chips, unread: email.keywords.$seen !== true, from: email.from[0] };
 }
 
-function Row({ email, selected, onMenu }: { email: ApiEmail; selected: boolean; onMenu: (e: React.MouseEvent, email: ApiEmail) => void }) {
+function Row({ email, selected, focused, onMenu }: { email: ApiEmail; selected: boolean; focused: boolean; onMenu: (e: React.MouseEvent, email: ApiEmail) => void }) {
   const select = useMail((s) => s.select);
   const toggleChecked = useMail((s) => s.toggleChecked);
   const { isChecked, chips, unread, from } = useRowBits(email);
@@ -193,7 +194,7 @@ function Row({ email, selected, onMenu }: { email: ApiEmail; selected: boolean; 
   return (
     <div className="swipe-wrap" style={{ height: '100%' }}>
       {swipe.dx !== 0 && <div className={`swipe-under ${swipe.dx < 0 ? 'left' : 'right'}`}>{swipe.dx < 0 ? <ArchiveIcon /> : <EnvelopeOpenIcon />}</div>}
-      <div className={`msg-row ${unread ? 'unread' : ''} ${selected ? 'selected' : ''} ${isChecked ? 'checked' : ''}`}
+      <div className={`msg-row ${unread ? 'unread' : ''} ${selected ? 'selected' : ''} ${focused ? 'keyboard-focused' : ''} ${isChecked ? 'checked' : ''}`}
         style={{ height: '100%', transform: swipe.dx ? `translateX(${swipe.dx}px)` : undefined }}
         onClick={() => void select(email.id)} onContextMenu={(e) => onMenu(e, email)} {...swipe.handlers}>
         <span className="acct-bar" style={{ background: email.accountColor }} title={email.accountEmail} />
@@ -232,7 +233,7 @@ function Row({ email, selected, onMenu }: { email: ApiEmail; selected: boolean; 
 }
 
 /** Gmail-style dense single-line row. */
-function TableRow({ email, selected, onMenu }: { email: ApiEmail; selected: boolean; onMenu: (e: React.MouseEvent, email: ApiEmail) => void }) {
+function TableRow({ email, selected, focused, onMenu }: { email: ApiEmail; selected: boolean; focused: boolean; onMenu: (e: React.MouseEvent, email: ApiEmail) => void }) {
   const select = useMail((s) => s.select);
   const toggleChecked = useMail((s) => s.toggleChecked);
   const { isChecked, chips, unread, from } = useRowBits(email);
@@ -240,7 +241,7 @@ function TableRow({ email, selected, onMenu }: { email: ApiEmail; selected: bool
   const who = isSent ? `To: ${email.to.map((a) => a.name || a.email).join(', ') || '—'}` : (from?.name || from?.email || '(unknown)');
 
   return (
-    <div className={`msg-row table ${unread ? 'unread' : ''} ${selected ? 'selected' : ''} ${isChecked ? 'checked' : ''}`} style={{ height: '100%' }}
+    <div className={`msg-row table ${unread ? 'unread' : ''} ${selected ? 'selected' : ''} ${focused ? 'keyboard-focused' : ''} ${isChecked ? 'checked' : ''}`} style={{ height: '100%' }}
       onClick={() => void select(email.id)} onContextMenu={(e) => onMenu(e, email)}>
       <span className="acct-bar" style={{ background: email.accountColor }} title={email.accountEmail} />
       <input type="checkbox" className="row-check" checked={isChecked} title="Select (x)" aria-label="Select"
@@ -287,6 +288,8 @@ export default function MessageList() {
   const saveSettings = useSession((s) => s.saveSettings);
   const settings = useSession((s) => s.settings);
   const table = layout === 'table';
+  const [focusedId, setFocusedId] = useState<string | null>(null);
+  const route = useRouter((state) => state.route);
   const [menu, setMenu] = useState<{ email: ApiEmail; pos: MenuPos } | null>(null);
 
   const viewMailbox = view.kind === 'mailbox' ? mailboxes.find((m) => m.id === view.mailboxId) : undefined;
@@ -322,15 +325,17 @@ export default function MessageList() {
     for (const p of needed) void loadPage(p);
   }, [items, loadPage, view, paged]);
 
-  // reset scroll on view change
-  useEffect(() => { scrollRef.current?.scrollTo({ top: 0 }); }, [view, pageIndex]);
-
-  // keep the selected row in view when moving with j/k
   useEffect(() => {
-    if (!selectedId) return;
-    const idx = useMail.getState().ids.indexOf(selectedId);
+    setFocusedId(null);
+    scrollRef.current?.scrollTo({ top: 0 });
+  }, [view, pageIndex, route]);
+
+  useEffect(() => {
+    const id = selectedId ?? focusedId;
+    if (!id) return;
+    const idx = useMail.getState().ids.indexOf(id);
     if (idx >= 0) virtualizer.scrollToIndex(idx, { align: 'auto' });
-  }, [selectedId, virtualizer]);
+  }, [selectedId, focusedId, virtualizer]);
 
   const openMenu = (e: React.MouseEvent, email: ApiEmail) => {
     e.preventDefault();
@@ -339,21 +344,50 @@ export default function MessageList() {
 
   // Gmail-compatible keyboard shortcuts (toggle in Settings / the "?" cheatsheet)
   useEffect(() => {
+    let selectionPrefixAt = 0;
     const onKey = (e: KeyboardEvent) => {
-      if (!useSession.getState().settings.shortcuts) return;
       const target = e.target as HTMLElement;
-      if (target.closest('input, textarea, [contenteditable], select') || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.defaultPrevented || !useSession.getState().settings.shortcuts || document.querySelector('[role="dialog"]')
+        || target.closest('input, textarea, [contenteditable], select') || e.ctrlKey || e.metaKey || e.altKey) {
+        selectionPrefixAt = 0;
+        return;
+      }
       const st = useMail.getState();
-      const sel = st.selectedId;
+      const opened = st.selectedId;
+      const sel = opened ?? focusedId;
       const idx = sel ? st.ids.indexOf(sel) : -1;
       const k = e.key;
       const handled = () => e.preventDefault();
-      if (k === 'j') { const next = st.ids[idx + 1]; if (next) { handled(); void st.select(next); } }
-      else if (k === 'k') { const prev = st.ids[Math.max(0, idx - 1)]; if (prev && idx > 0) { handled(); void st.select(prev); } }
-      else if ((k === 'o' || k === 'Enter') && !sel && st.ids[0]) { handled(); void st.select(st.ids[0]); }
-      else if (k === 'u' && sel) { handled(); void st.select(null); }
-      else if (k === 'c') { handled(); useCompose.getState().openBlank(); }
-      else if (k === '/') { handled(); (document.getElementById('global-search') as HTMLInputElement | null)?.focus(); }
+      if (k === '*') { selectionPrefixAt = Date.now(); handled(); return; }
+      if (Date.now() - selectionPrefixAt < 1200) {
+        selectionPrefixAt = 0;
+        if (k === 'a' || k === 'n') { handled(); st.setAllChecked(k === 'a'); return; }
+        if (['r', 'u', 's', 't'].includes(k)) {
+          handled();
+          const keyword = k === 'r' || k === 'u' ? '$seen' : '$flagged';
+          const value = k === 'r' || k === 's';
+          useMail.setState({ allMatching: false, checked: new Set(st.ids.filter((id) => {
+            const email = st.emails[id];
+            return email && (email.keywords[keyword] === true) === value;
+          })) });
+          return;
+        }
+      }
+      if (k === 'j' || k === 'k') {
+        const next = st.ids[idx < 0 ? 0 : idx + (k === 'j' ? 1 : -1)];
+        if (next) {
+          handled();
+          if (opened) void st.select(next);
+          else setFocusedId(next);
+        }
+      }
+      else if ((k === 'o' || (k === 'Enter' && !target.closest('button, a, summary'))) && !opened) {
+        const id = idx >= 0 ? st.ids[idx] : st.ids[0];
+        if (id) { handled(); void st.select(id); }
+      }
+      else if (k === 'u' && opened) { handled(); setFocusedId(opened); void st.select(null); }
+      else if (k === 'c') { handled(); void useCompose.getState().openBlank(); }
+      else if (k === '/') { handled(); document.getElementById('global-search')?.focus(); }
       else if (!sel) return;
       else if (k === 'x') { handled(); st.toggleChecked(sel); }
       else if (k === 'e') { handled(); actions.archive(sel); }
@@ -361,7 +395,7 @@ export default function MessageList() {
       else if (k === '!') { handled(); actions.spam(sel); }
       else if (k === 's') { handled(); actions.star(sel); }
       else if (k === 'I') { handled(); actions.markRead(sel, true); }
-      else if (k === 'U') { handled(); actions.markRead(sel, false); }
+      else if (k === 'U') { handled(); actions.markRead(sel, false); if (opened) void st.select(null); }
       else if (k === 'r') { handled(); actions.reply(sel); }
       else if (k === 'a') { handled(); actions.replyAll(sel); }
       else if (k === 'f') { handled(); actions.forward(sel); }
@@ -381,7 +415,7 @@ export default function MessageList() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [focusedId]);
 
   const pairedSearch = viewerSearchQuery(view.query ?? '');
   const monitorSearch = view.kind === 'search' || !!view.search;
@@ -471,7 +505,7 @@ export default function MessageList() {
             return (
               <div key={item.key} style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: item.size, transform: `translateY(${item.start}px)` }}>
                 {email
-                  ? (table ? <TableRow email={email} selected={id === selectedId} onMenu={openMenu} /> : <Row email={email} selected={id === selectedId} onMenu={openMenu} />)
+                  ? (table ? <TableRow email={email} selected={id === selectedId} focused={!selectedId && id === focusedId} onMenu={openMenu} /> : <Row email={email} selected={id === selectedId} focused={!selectedId && id === focusedId} onMenu={openMenu} />)
                   : <div className="msg-row" style={{ height: '100%' }}><div className="rest"><div className="line1"><span className="from skeleton" /></div><div className="line2"><span className="subject skeleton wide" /></div></div></div>}
               </div>
             );

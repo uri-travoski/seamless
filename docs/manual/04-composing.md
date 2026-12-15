@@ -18,17 +18,14 @@ Attach files with the paperclip button, or **drag and drop** them onto the compo
 
 ## Send, or send later
 
-- **Send** delivers immediately.
+- **Send** starts the countdown when it is enabled. With the countdown off, sending starts immediately.
 - The **caret** next to Send opens **Send later**: quick choices (in 1 hour, this evening, tomorrow morning, Monday) or a custom date/time. Scheduled mail waits under **Scheduled** and can be edited or cancelled until it fires.
 
-## Undo send
+## Send countdown
 
-After you press **Send**, the message is held for a few seconds (10 by default) and a bar at the bottom shows
-**Sending in 10s… Undo**. Press **Undo** and the compose window comes back with everything as you left it —
-recipients, text and attachments. Once the time is up the message goes out and can't be recalled.
+After you press **Send**, Seamless counts down from 10 seconds by default. Click **Cancel** before zero to bring the message back into the editor with its recipients, body, and attachments. At zero, the server releases the message for delivery.
 
-Change the delay (Off, 5, 10, 20, 30, 45 or 60 seconds) in **Settings > General > Sending and snoozing**. Scheduled
-(send-later) messages aren't delayed. If the server restarts while a message is being held, it is still sent once.
+Use **Show a countdown before sending** under **Settings > General > Sending and snoozing** to turn it off, or choose a different **Countdown duration**. The choice applies to every mailbox you send from. Scheduled mail goes out at its scheduled time. Messages that require an OpenPGP passphrase send immediately so the passphrase stays out of the queue.
 
 ## Follow-up reminders
 

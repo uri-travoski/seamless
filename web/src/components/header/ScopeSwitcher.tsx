@@ -1,12 +1,12 @@
 import { useSession } from '../../state/session.ts';
 /**
  * Top-right scope switcher (T1 F-08): categories first (Unified, Work, Personal,
- * Disposable, custom), then every mailbox A–Z. Keyboard: g u / g w / g p / g d,
+ * Disposable, custom), then every mailbox A–Z. Keyboard: g u / g w / g p / g x,
  * Ctrl/Cmd+K to open with type-to-filter, arrows + Enter. Mobile: bottom sheet.
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { useMail, scopeToSlug, scopeName } from '../../state/mail.ts';
+import { goToMailList, useMail, scopeToSlug, scopeName } from '../../state/mail.ts';
 import { useRouter, navigate, type Route } from '../../router.ts';
 import { CaretDownIcon, CategoryGlyph, SettingsIcon, TimerIcon } from '../../icons.tsx';
 import { NO_AUTOFILL } from '../../state/ui.ts';
@@ -113,7 +113,7 @@ export default function ScopeSwitcher({ dot }: { dot?: React.ReactNode }) {
     const r: Route = route.page === 'mail'
       ? { ...route, scope: slug, ...(route.folder === 'folder' ? { folder: 'inbox', arg: undefined } : {}) }
       : { page: 'mail', scope: slug, folder: 'inbox' };
-    navigate(r);
+    goToMailList(r);
   };
 
   // close on outside click
@@ -130,25 +130,33 @@ export default function ScopeSwitcher({ dot }: { dot?: React.ReactNode }) {
 
   useEffect(() => { setHi(-1); }, [open]);
 
-  // global keys: g u / g w / g p / g d, Ctrl/Cmd+K
+  // Handle two-key jumps before the message list sees the second keystroke.
   useEffect(() => {
     let gAt = 0;
+    const folders: Record<string, string> = { i: 'inbox', s: 'starred', b: 'snoozed', t: 'sent', d: 'drafts' };
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setOpen('keyboard'); return; }
       const t = e.target as HTMLElement;
-      if (t.closest('input, textarea, select, [contenteditable]') || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!useSession.getState().settings.shortcuts || t.closest('input, textarea, select, [contenteditable], [role="dialog"]')
+        || document.querySelector('[role="dialog"]') || e.ctrlKey || e.metaKey || e.altKey || e.repeat) { gAt = 0; return; }
       if (e.key === 'g') { gAt = Date.now(); return; }
       if (Date.now() - gAt > 1200) return;
-      const ov = useMail.getState().overview;
-      const byKey = (k: string) => ov?.categories.find((c) => c.key === k);
-      const target = e.key === 'u' ? 'unified' : e.key === 'w' ? byKey('work') : e.key === 'p' ? byKey('personal') : e.key === 'd' ? byKey('disposable') : null;
-      if (!target) return;
       gAt = 0;
+      const { overview: ov, scope: currentScope } = useMail.getState();
+      const folder = folders[e.key];
+      if (folder && (folder !== 'snoozed' || !viewing)) {
+        e.preventDefault();
+        goToMailList({ page: 'mail', scope: scopeToSlug(currentScope, ov), folder });
+        return;
+      }
+      const categoryKey = ({ w: 'work', p: 'personal', x: 'disposable' } as Record<string, string>)[e.key];
+      const category = ov?.categories.find((c) => c.key === categoryKey);
+      if (e.key !== 'u' && !category) return;
       e.preventDefault();
-      pick(typeof target === 'string' ? target : `category:${target.id}`);
+      pick(category ? `category:${category.id}` : 'unified');
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   });
 
   const onListKey = (e: React.KeyboardEvent) => {

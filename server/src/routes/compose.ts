@@ -37,7 +37,10 @@ export function register(app: FastifyInstance): void {
     try {
       const result = await queueSend(uid(req), req.body as ComposePayload);
       broadcast({ type: 'stateChange' }, uid(req));
-      if (result.queued) return { ok: true, queued: true, jobId: result.jobId, releaseAt: result.releaseAt };
+      if (result.queued) return {
+        ok: true, queued: true, jobId: result.jobId, releaseAt: result.releaseAt,
+        remainingMs: Math.max(0, result.releaseAt - Date.now()),
+      };
       return { ok: true, queued: false, trackingToken: result.sent.trackingToken };
     } catch (err: any) {
       if (err?.statusCode === 403) return reply.code(403).send({ error: err.message });
@@ -51,7 +54,7 @@ export function register(app: FastifyInstance): void {
   app.post('/api/send/undo', async (req, reply) => {
     const { jobId } = (req.body ?? {}) as { jobId?: number };
     const payload = await undoSend(uid(req), Number(jobId));
-    if (!payload) return reply.code(409).send({ error: 'already sent' });
+    if (!payload) return reply.code(409).send({ error: 'The send window has closed.' });
     broadcast({ type: 'stateChange' }, uid(req));
     return { payload };
   });

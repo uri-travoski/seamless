@@ -45,13 +45,13 @@ export async function cancelJob(userId: number, id: number): Promise<boolean> {
   return n > 0;
 }
 
-export async function runDueJobs(now = Date.now()): Promise<number> {
-  await run(`UPDATE jobs SET status = 'pending', locked_until = NULL WHERE status = 'running' AND locked_until < ?`, [now]);
+export async function runDueJobs(now = Date.now(), jobId?: number): Promise<number> {
+  if (jobId === undefined) await run(`UPDATE jobs SET status = 'pending', locked_until = NULL WHERE status = 'running' AND locked_until < ?`, [now]);
   const claimed = await q<JobRow>(
     `UPDATE jobs SET status = 'running', locked_until = ?, attempts = attempts + 1
      WHERE id IN (SELECT id FROM jobs WHERE status = 'pending' AND run_at <= ?
-                  ORDER BY run_at LIMIT 20 FOR UPDATE SKIP LOCKED)
-     RETURNING *`, [now + LOCK_MS, now]);
+                  AND (?::bigint IS NULL OR id = ?) ORDER BY run_at LIMIT 20 FOR UPDATE SKIP LOCKED)
+     RETURNING *`, [now + LOCK_MS, now, jobId ?? null, jobId ?? null]);
 
   for (const raw of claimed) {
     const job: JobRow = { ...raw, id: Number(raw.id), run_at: Number(raw.run_at) };
@@ -78,6 +78,15 @@ export async function runDueJobs(now = Date.now()): Promise<number> {
 }
 
 let timer: NodeJS.Timeout | null = null;
+
+/** Wake for a time-sensitive job. The regular sweep also recovers jobs after a restart. */
+export function wakeJobAt(jobId: number, runAt: number): void {
+  if (!timer) return;
+  setTimeout(() => {
+    runDueJobs(Date.now(), jobId).catch((err) => console.error('[jobs] run failed:', err?.message ?? err));
+  }, Math.max(0, runAt - Date.now())).unref();
+}
+
 export function startJobRunner(): void {
   if (timer) return;
   timer = setInterval(() => { runDueJobs().catch((err) => console.error('[jobs] run failed:', err?.message ?? err)); }, 5000);

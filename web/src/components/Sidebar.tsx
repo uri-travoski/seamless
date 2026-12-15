@@ -9,10 +9,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ComponentType } from 'react';
 import type { ApiLabel } from '@seamless/shared';
-import { useMail, scopeToSlug } from '../state/mail.ts';
+import { goToMailList, useMail, scopeToSlug } from '../state/mail.ts';
 import { useCompose } from '../state/compose.ts';
 import { useSession, normaliseSidebar, SIDEBAR_FOLDERS } from '../state/session.ts';
-import { useRouter, navigate, FOLDER_ROLE, FOLDER_TITLE } from '../router.ts';
+import { useRouter, FOLDER_ROLE, FOLDER_TITLE } from '../router.ts';
 import {
   InboxIcon, DraftsIcon, SentIcon, ScheduledIcon, ArchiveSidebarIcon, JunkIcon, TrashIcon, FolderIcon, ComposeIcon,
   CaretDownIcon, CaretRightIcon, StarIcon, ReviewIcon, TemplateIcon, MailLogo, SidebarCollapseIcon, SettingsIcon, SnoozeIcon, ReadLaterIcon, WaitingIcon,
@@ -76,7 +76,7 @@ export default function Sidebar({ open, onNavigate, onAddLabel }: { open: boolea
   const ownFolders = singleAccount ? mailboxes.filter((m) => m.accountId === singleAccount && !m.role) : [];
   const tree = useMemo(() => labelTree(labels, settings.labelSort ?? 'az', true), [labels, settings.labelSort]);
 
-  const go = (folder: string, arg?: string) => { navigate({ page: 'mail', scope: slug, folder, arg }); onNavigate(); };
+  const go = (folder: string, arg?: string) => { goToMailList({ page: 'mail', scope: slug, folder, arg }); onNavigate(); };
   const isActive = (folder: string, arg?: string) =>
     route.page === 'mail' && route.folder === folder && (arg === undefined || route.arg === arg);
 
@@ -88,7 +88,7 @@ export default function Sidebar({ open, onNavigate, onAddLabel }: { open: boolea
   const pinned = views.filter((v) => v.pinned);
   const [newLeads, setNewLeads] = useState(0);
   useEffect(() => { if (!viewingMode) void api.get<{ total: number }>('/api/leads?status=new&limit=1').then((r) => setNewLeads(r.total)).catch(() => {}); }, [overview, viewingMode]);
-  const openView = (v: { query: string; scope: string }) => { navigate({ page: 'mail', scope: scopeToSlug(v.scope, overview), folder: 'search', q: v.query }); onNavigate(); };
+  const openView = (v: { query: string; scope: string }) => { goToMailList({ page: 'mail', scope: scopeToSlug(v.scope, overview), folder: 'search', q: v.query }); onNavigate(); };
   const viewActive = (v: { query: string; scope: string }) =>
     route.page === 'mail' && route.folder === 'search' && route.q === v.query && route.scope === scopeToSlug(v.scope, overview);
 

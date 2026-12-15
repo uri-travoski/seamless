@@ -126,6 +126,44 @@ describe('devices and config', () => {
 });
 
 describe('mobile notification accounts', () => {
+  it('honors the mailbox checkbox for web, Firebase, and polling even when mobile mail is enabled', async () => {
+    await configure();
+    await register(cookie, TOK_A);
+    const { acct, rowId } = await newMail();
+    const get = (url: string) => app.inject({ url, headers: { cookie } });
+    const set = (showNotifications: boolean, session = cookie) => app.inject({
+      method: 'PUT', url: `/api/accounts/${acct}/notifications`, headers: { cookie: session }, payload: { showNotifications },
+    });
+    expect((await get('/api/accounts')).json()).toEqual([expect.objectContaining({ id: acct, showNotifications: true })]);
+    await makeUser('other@local');
+    expect((await set(false, await login(app, 'other@local'))).statusCode).toBe(404);
+    expect((await set(false)).json()).toEqual({ showNotifications: false });
+
+    const response = await app.inject({
+      method: 'PUT', url: `/api/mobile/notification-accounts/${acct}`, headers: { cookie }, payload: { enabled: true },
+    });
+    expect(response.json()).toMatchObject({ enabled: false, muted: true });
+    expect((await get('/api/mobile/notification-accounts')).json().accounts).toEqual([
+      expect.objectContaining({ id: acct, enabled: false, muted: true }),
+    ]);
+
+    await emitEvent(TEST_USER, 'mail.received', { type: 'message', id: rowId }, { messageId: rowId, accountId: acct, vip: true });
+    const source = { type: 'account', id: acct, accountId: acct };
+    await raiseAlert(TEST_USER, 'mailbox.sync', source, 'Mailbox stopped working', 'Check settings');
+    await settle();
+    expect(sends().map((send) => send.body.message.data.type)).toEqual(['mail']);
+    expect(await q('SELECT id FROM notifications WHERE account_id = ?', [acct])).toHaveLength(1);
+    expect((await get('/api/notifications/summary')).json()).toEqual({ unread: 0, latest: [] });
+    expect((await get('/api/notifications/unread-inbox-ids')).json().ids).toEqual([]);
+    expect((await get('/api/alerts/summary')).json()).toMatchObject({ items: [], status: { active: 0, open: 0 } });
+
+    expect((await set(true)).json()).toEqual({ showNotifications: true });
+    expect((await get('/api/notifications/unread-inbox-ids')).json().ids).toEqual([`m${rowId}`]);
+    await emitEvent(TEST_USER, 'mail.received', { type: 'message', id: rowId }, { messageId: rowId, accountId: acct });
+    await settle();
+    expect(sends().map((send) => send.body.message.data.type)).toEqual(['mail', 'mail']);
+  });
+
   it('shares defaults and explicit choices between Firebase and polling while preserving the web bell', async () => {
     const categories = (await categoryOverview(TEST_USER)).categories;
     const regular = await makeAccount('regular@example.test');

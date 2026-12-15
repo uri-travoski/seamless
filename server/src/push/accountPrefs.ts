@@ -13,8 +13,9 @@ export interface MobileNotificationAccount {
 export async function mobileNotificationAccounts(userId: number, accountId?: number): Promise<MobileNotificationAccount[]> {
   const ids = accountId === undefined ? (await accessibleAccountIds(userId)).map(({ id }) => id) : [accountId];
   return q<MobileNotificationAccount>(`
-    SELECT a.id, a.name, a.email, defaults.enabled AS "defaultEnabled", (mute.account_id IS NOT NULL) AS muted,
-           (mute.account_id IS NULL AND COALESCE(pref.enabled, defaults.enabled)) AS enabled
+    SELECT a.id, a.name, a.email, defaults.enabled AS "defaultEnabled",
+           (NOT a.show_notifications OR mute.account_id IS NOT NULL) AS muted,
+           (a.show_notifications AND mute.account_id IS NULL AND COALESCE(pref.enabled, defaults.enabled)) AS enabled
     FROM accounts a
     CROSS JOIN LATERAL (SELECT NOT EXISTS (
       SELECT 1 FROM mailbox_category_members member
