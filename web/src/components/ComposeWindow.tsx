@@ -27,7 +27,7 @@ import {
   AlignLeftIcon, AlignCenterIcon, AlignRightIcon, LinkIcon, ImageIcon, ClearFormatIcon, AttachIcon, SparkleIcon, EyeIcon, EyeSlashIcon, MoreToolsIcon, TrashIcon,
   ScheduledIcon, CaretDownIcon, TemplateIcon, KebabIcon, AlarmIcon,
 } from '../icons.tsx';
-import { IconContext } from '@phosphor-icons/react';
+import { IconContext, Smiley } from '@phosphor-icons/react';
 import { ShieldIcon, LockIcon, SealCheckIcon, LockKeyIcon } from '../icons.tsx';
 
 interface QuickTime { label: string; at: number }
@@ -72,7 +72,7 @@ function swapSignature(html: string, sig: string): string {
   return doc.body.innerHTML;
 }
 
-export default function ComposeWindow({ draft }: { draft: Draft }) {
+export default function ComposeWindow({ draft, inline = false }: { draft: Draft; inline?: boolean }) {
   const update = useCompose((s) => s.update);
   const close = useCompose((s) => s.close);
   const identities = useCompose((s) => s.identities);
@@ -83,6 +83,8 @@ export default function ComposeWindow({ draft }: { draft: Draft }) {
   const [toolsMore, setToolsMore] = useState(false);
   const viewingMode = useSession((s) => s.mode === 'viewing');
   const [sending, setSending] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [emojiOpen, setEmojiOpen] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [customDt, setCustomDt] = useState('');
@@ -141,6 +143,10 @@ export default function ComposeWindow({ draft }: { draft: Draft }) {
       Placeholder.configure({ placeholder: 'Write your message…' }),
     ],
     content: draft.initialHtml,
+    autofocus: inline ? 'start' : false,
+    onUpdate: ({ editor: activeEditor }) => {
+      if (draftRef.current.inlineThread) update(draftRef.current.key, { initialHtml: activeEditor.getHTML(), inlineEdited: true });
+    },
   });
   editorRef.current = editor;
 
@@ -281,14 +287,17 @@ export default function ComposeWindow({ draft }: { draft: Draft }) {
 
   const attach = async (files: FileList | null) => {
     if (!files) return;
+    setUploading(true);
     for (const file of Array.from(files)) {
       try {
         const meta = await uploadFile(file);
-        update(draft.key, { attachments: [...useCompose.getState().windows.find((w) => w.key === draft.key)!.attachments, meta] });
+        const current = useCompose.getState().windows.find((w) => w.key === draft.key);
+        if (current) update(draft.key, { attachments: [...current.attachments, meta] });
       } catch {
         toast(`Upload failed: ${file.name}`, 'error');
       }
     }
+    setUploading(false);
   };
 
   const saveAsTemplate = async () => {
@@ -313,6 +322,55 @@ export default function ComposeWindow({ draft }: { draft: Draft }) {
       setAiBusy(false);
     }
   };
+
+  const insertImage = () => {
+    const input = document.createElement('input');
+    input.type = 'file'; input.accept = 'image/*';
+    input.onchange = () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => editor?.chain().focus().setImage({ src: String(reader.result) }).run();
+      reader.readAsDataURL(file);
+    };
+    input.click();
+  };
+
+  if (inline) {
+    return (
+      <div className="inline-compose" aria-label="Quick reply">
+        <div className="inline-compose-recipient">
+          <span>To <strong>{draft.to.map((person) => person.name || person.email).join(', ') || '—'}</strong></span>
+          <button className="btn ghost small" onClick={() => update(draft.key, { inlineThread: undefined })}>Open in composer</button>
+        </div>
+        {draft.replyNotice && <p className="dim">{draft.replyNotice}</p>}
+        <div className="inline-compose-editor"><EditorContent editor={editor} /></div>
+        {draft.attachments.length > 0 && <div className="compose-atts">{draft.attachments.map((file) => (
+          <span className="addr-chip" key={file.id}>{file.filename}
+            <button type="button" aria-label={`Remove ${file.filename}`} onClick={() => update(draft.key, { attachments: draft.attachments.filter((entry) => entry.id !== file.id) })}><CloseIcon /></button>
+          </span>
+        ))}</div>}
+        <div className="inline-compose-controls">
+          <button className="icon-btn" aria-label="Formatting" title="Formatting" aria-expanded={toolsMore} onClick={() => setToolsMore((value) => !value)}><BoldIcon /></button>
+          {toolsMore && <>
+            <button className="icon-btn" aria-label="Bold" onClick={() => editor?.chain().focus().toggleBold().run()}><BoldIcon /></button>
+            <button className="icon-btn" aria-label="Italic" onClick={() => editor?.chain().focus().toggleItalic().run()}><ItalicIcon /></button>
+            <button className="icon-btn" aria-label="Bulleted list" onClick={() => editor?.chain().focus().toggleBulletList().run()}><BulletListIcon /></button>
+          </>}
+          <button className="icon-btn" aria-label="Attach files" title="Attach files" disabled={uploading} onClick={() => fileRef.current?.click()}><AttachIcon /></button>
+          <input ref={fileRef} type="file" multiple hidden onChange={(event) => { void attach(event.target.files); event.target.value = ''; }} />
+          <button className="icon-btn" aria-label="Insert emoji" title="Insert emoji" aria-expanded={emojiOpen} onClick={() => setEmojiOpen((value) => !value)}><Smiley /></button>
+          {emojiOpen && <div className="inline-emoji" aria-label="Emoji choices">{['🙂', '👍', '🎉', '❤️', '🙏'].map((emoji) => (
+            <button type="button" key={emoji} onClick={() => { editor?.chain().focus().insertContent(emoji).run(); setEmojiOpen(false); }}>{emoji}</button>
+          ))}</div>}
+          <button className="icon-btn" aria-label="Insert image" title="Insert image" onClick={insertImage}><ImageIcon /></button>
+          <span className="inline-compose-spacer" />
+          <button className="btn primary" disabled={sending || uploading || !(draft.inlineEdited || draft.attachments.length)} onClick={() => void doSend()}>{sending ? 'Sending…' : 'Send'}</button>
+          <button className="btn" disabled={sending} onClick={() => close(draft.key)}>Discard</button>
+        </div>
+      </div>
+    );
+  }
 
   if (draft.minimized) {
     return (
@@ -422,18 +480,7 @@ export default function ComposeWindow({ draft }: { draft: Draft }) {
             const url = window.prompt('Link URL');
             if (url) editor?.chain().focus().setLink({ href: url }).run();
           })}
-          {tb(false, 'Insert image', <ImageIcon />, () => {
-            const input = document.createElement('input');
-            input.type = 'file'; input.accept = 'image/*';
-            input.onchange = () => {
-              const f = input.files?.[0];
-              if (!f) return;
-              const reader = new FileReader();
-              reader.onload = () => editor?.chain().focus().setImage({ src: String(reader.result) }).run();
-              reader.readAsDataURL(f);
-            };
-            input.click();
-          })}
+          {tb(false, 'Insert image', <ImageIcon />, insertImage)}
           {tb(false, 'Clear formatting', <ClearFormatIcon />, () => editor?.chain().focus().clearNodes().unsetAllMarks().run())}
           <button className={`icon-btn ${cryptoShown ? 'active' : ''}`} title={cryptoShown ? 'Hide signing and encryption' : 'More: signing and encryption'} aria-pressed={cryptoShown}
             onMouseDown={(e) => e.preventDefault()} onClick={() => setToolsMore((v) => !v)}><MoreToolsIcon /></button>

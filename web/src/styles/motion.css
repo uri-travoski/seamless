@@ -99,6 +99,5 @@
 @media (prefers-reduced-motion: reduce) {
   .app-menu .spin { animation: none; }
   .login-card .btn.primary:active { transform: none; }
-  .details-toggle svg,
   .msg-row .acct-bar { transition: none; }
 }

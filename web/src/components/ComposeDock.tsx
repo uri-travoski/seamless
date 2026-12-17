@@ -1,9 +1,11 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
+import { useMail } from '../state/mail.ts';
+import { useRouter } from '../router.ts';
 import { useCompose } from '../state/compose.ts';
 import { useAsk } from '../state/templates.ts';
 
 // TipTap is heavy; load it only when a compose window opens
-const ComposeWindow = lazy(() => import('./ComposeWindow.tsx'));
+export const ComposeWindow = lazy(() => import('./ComposeWindow.tsx'));
 
 /** Answers for a template's {{?Question}} placeholders. */
 function AskDialog() {
@@ -35,13 +37,18 @@ function AskDialog() {
 
 export default function ComposeDock() {
   const windows = useCompose((s) => s.windows);
+  const selected = useMail((s) => s.selectedId ? s.emails[s.selectedId] : undefined);
+  const route = useRouter((state) => state.route);
+  const thread = selected && route.page === 'mail' && route.folder !== 'templates'
+    ? `${selected.accountId}:${selected.threadId}` : undefined;
+  const floating = windows.filter((draft) => !draft.inlineThread || draft.inlineThread !== thread);
   return (
     <>
       <AskDialog />
-      {windows.length > 0 && (
+      {floating.length > 0 && (
         <div className="compose-dock">
           <Suspense fallback={null}>
-            {windows.map((w) => <ComposeWindow key={w.key} draft={w} />)}
+            {floating.map((w) => <ComposeWindow key={w.key} draft={w} />)}
           </Suspense>
         </div>
       )}

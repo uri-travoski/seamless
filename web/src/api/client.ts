@@ -1,4 +1,4 @@
-import type { ApiEmail, ApiEmailBody, ApiMailbox, ApiIdentity, ComposePayload, EmailQueryFilter, EmailQueryResponse, TrackingInfo } from '@seamless/shared';
+import type { ApiEmail, ApiEmailBody, ApiMailbox, ApiIdentity, ComposePayload, EmailQueryFilter, EmailQueryResponse, ApiOpenReport } from '@seamless/shared';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -83,7 +83,7 @@ export async function emailSet(update: Record<string, Record<string, unknown>>, 
 
 export const fetchBody = (id: string, remote: boolean, pgpPassphrase?: string) =>
   req<ApiEmailBody>(`/api/message/${id}/body${remote ? '?remote=1' : ''}`, pgpPassphrase ? { headers: { 'x-pgp-passphrase': pgpPassphrase } } : undefined);
-export const fetchTracking = (id: string) => api.get<TrackingInfo>(`/api/message/${id}/tracking`);
+export const fetchOpenReport = (id: string) => api.get<ApiOpenReport>(`/api/message/${encodeURIComponent(id)}/opens`);
 
 export const saveNote = (emailId: string, body: string) => api.put<{ ok: boolean }>(`/api/message/${emailId}/note`, { body });
 export const matchIdentity = (emailId: string) => api.post<ApiIdentity & { viaDisposable?: string }>('/api/identity/match', { emailId });

@@ -2,10 +2,21 @@ import type React from 'react';
 // Central Phosphor icon barrel. All icons render filled by default (set via
 // IconContext in main.tsx). Import from here so glyph choices stay consistent.
 
-// Use the same envelope artwork as the web favicon.
+export function FilledMailIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+      <path d="M2.003 5.884L10 9.882l7.997-3.998A2 2 0 0016 4H4a2 2 0 00-1.997 1.884z" />
+      <path d="M18 8.118l-8 4-8-4V14a2 2 0 002 2h12a2 2 0 002-2V8.118z" />
+    </svg>
+  );
+}
+
 export function MailLogo({ size = '1.3em' }: { size?: string | number }) {
-  const h = typeof size === 'number' ? `${size * 0.85}px` : `calc(${size} * 0.85)`;
-  return <img src="/icon.svg?v=2.10.18" alt="" aria-hidden="true" style={{ height: h, width: 'auto', display: 'block', flex: 'none' }} />;
+  return (
+    <span className="mail-logo" style={{ width: size, height: size }} aria-hidden="true">
+      <FilledMailIcon />
+    </span>
+  );
 }
 
 // Archive glyphs supplied by the user: outline box for the toolbar, solid-lid box for the sidebar.

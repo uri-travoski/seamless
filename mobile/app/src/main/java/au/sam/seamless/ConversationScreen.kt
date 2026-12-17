@@ -121,7 +121,10 @@ private fun ThreadList(mail: MailViewModel, conv: ConversationViewModel, api: Ap
     val byId = remember(mail.labels) { mail.labels.associateBy { it.id } }
     val openedIndex = conv.messages.indexOfFirst { it.email.id == conv.openedId }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = if (openedIndex > 0) openedIndex + 1 else 0)
-    LazyColumn(Modifier.fillMaxSize(), state = listState) {
+    LazyColumn(
+        Modifier.fillMaxSize().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = 810.dp).fillMaxSize(),
+        state = listState,
+    ) {
         item {
             Text(conv.subject, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             val chips = conv.labelIds.mapNotNull { byId[it] }
@@ -189,8 +192,10 @@ private fun ExpandedMessage(mail: MailViewModel, conv: ConversationViewModel, m:
             }
         }
         if (showDetails) Column(Modifier.padding(start = 68.dp, end = 16.dp, bottom = 6.dp)) {
-            DetailLine("From", e.from.joinToString { it.name.ifBlank { it.email } + " <" + it.email + ">" })
+            DetailLine("From", e.from.joinToString { if (it.name.isBlank()) it.email else "${it.name} <${it.email}>" })
             DetailLine("To", e.to.joinToString { it.email })
+            if (e.cc.isNotEmpty()) DetailLine("Cc", e.cc.joinToString { it.email })
+            if (e.accountEmail.isNotBlank()) DetailLine("Via", e.accountEmail)
             DetailLine("Date", ConvFormat.full(e.receivedAt))
         }
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -201,11 +206,27 @@ private fun ExpandedMessage(mail: MailViewModel, conv: ConversationViewModel, m:
         }
         if (noteOpen && m.body != null) {
             var draft by remember(e.id) { mutableStateOf(m.body.note) }
-            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            val noteSurface = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) Color(0xFFFFFBEB) else Color(0xFF352C18)
+            Surface(color = noteSurface, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                Column(Modifier.padding(8.dp)) {
                 OutlinedTextField(draft, { draft = it }, label = { Text("Personal note · only you") },
                     modifier = Modifier.fillMaxWidth(), enabled = !m.noteSaving, minLines = 2, maxLines = 5)
                 TextButton(onClick = { conv.saveNote(e.id, draft) { ok -> if (ok) noteOpen = false } },
                     enabled = !m.noteSaving && draft != m.body.note) { Text(if (m.noteSaving) "Saving…" else "Save note") }
+                }
+            }
+        }
+        if (!mail.viewingMode && e.openCount >= 0) {
+            Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Message Open Info", style = MaterialTheme.typography.titleSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Text("Real opens: ${e.openCount}", style = MaterialTheme.typography.bodySmall)
+                        Text("Likely automatic: ${e.autoOpenCount}", style = MaterialTheme.typography.bodySmall)
+                    }
+                    e.lastOpenAt?.let { DetailLine("Last real open", ConvFormat.full(it)) }
+                }
             }
         }
         if (m.activityOpen) MessageActivityPanel(mail, conv, m)

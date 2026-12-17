@@ -16,6 +16,7 @@ export interface ThemeDef {
   name: string;
   description: string;
   tokens: { light?: Tokens; dark?: Tokens };   // a theme may support one mode only
+  bundledFont?: string;                          // name of a locally bundled default font
   systemFont?: boolean;                        // use the platform font at the default font setting
   fonts?: string[];                              // Google font families to load (display faces)
   swatch: [string, string, string];              // preview chips in Settings → Appearance
@@ -221,6 +222,55 @@ const graphiteDark: Tokens = {
   '--header-height': graphiteLight['--header-height'], '--sidebar-width': graphiteLight['--sidebar-width'], '--display-weight': graphiteLight['--display-weight'],
 };
 
+const ansaSans = '"Inter Variable", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif';
+
+const ansaLight: Tokens = {
+  ...seamlessLight,
+  '--color-bg': '#f5f5f7', '--color-surface': '#ffffff', '--color-surface-2': '#f1f1f4',
+  '--color-border': '#e7e7ec', '--color-border-strong': '#d6d6de',
+  '--color-text': '#18181d', '--color-text-strong': '#18181d', '--color-text-soft': '#55555f', '--color-text-muted': '#71717c',
+  '--color-accent': '#5448e2', '--color-accent-strong': '#4336c9', '--color-accent-soft': '#eeedfd', '--color-accent-warm': '#5448e2',
+  '--color-hover': '#ececf0', '--color-selected': '#eeedfd', '--color-selected-rule': 'transparent', '--color-checked': '#eeedfd',
+  '--color-header-bg': '#221f5c', '--color-header-text': '#f8f7ff', '--color-header-search-bg': '#39366d',
+  '--color-header-search-text': '#f8f7ff', '--color-header-rule': 'transparent',
+  '--color-sidebar-bg': '#f5f5f7', '--color-sidebar-icon': '#71717c',
+  '--color-ink': '#5448e2', '--color-ink-hover': '#4639cf', '--color-ink-text': '#ffffff',
+  '--color-danger': '#c9302c', '--color-danger-soft': '#fdecec',
+  '--color-warning': '#a15c00', '--color-warning-soft': '#fdf1dc',
+  '--color-success': '#17803d', '--color-success-soft': '#e4f6ea',
+  '--color-note-bg': '#fff8e1', '--color-note-border': '#f3e3a8', '--color-note-text': '#7a5a00',
+  '--color-unread': '#5448e2', '--color-focus': '#5448e2',
+  '--color-login-bg': 'linear-gradient(150deg, #282561, #161536)',
+  '--radius-sm': '6px', '--radius-md': '9px', '--radius-lg': '12px',
+  '--shadow-1': '0 1px 2px rgba(20, 20, 30, 0.06)',
+  '--shadow-2': '0 8px 24px rgba(20, 20, 30, 0.16), 0 1px 3px rgba(20, 20, 30, 0.08)',
+  '--font-sans': ansaSans, '--font-display': ansaSans, '--display-weight': '650',
+  '--header-height': '48px',
+};
+
+const ansaDark: Tokens = {
+  ...seamlessDark,
+  '--color-bg': '#0f0f12', '--color-surface': '#17171b', '--color-surface-2': '#1e1e24',
+  '--color-border': '#27272e', '--color-border-strong': '#36363f',
+  '--color-text': '#ededf1', '--color-text-strong': '#faf9ff', '--color-text-soft': '#b1b1bc', '--color-text-muted': '#8d8d99',
+  '--color-accent': '#7b70f5', '--color-accent-strong': '#b3acff', '--color-accent-soft': '#24223f',
+  '--color-accent-contrast': '#17132c', '--color-accent-warm': '#7b70f5',
+  '--color-hover': '#26262d', '--color-selected': '#292646', '--color-selected-rule': 'transparent', '--color-checked': '#302b51',
+  '--color-header-bg': '#1a1938', '--color-header-text': '#efedff', '--color-header-search-bg': '#29274a',
+  '--color-header-search-text': '#efedff', '--color-header-rule': 'transparent',
+  '--color-sidebar-bg': '#141418', '--color-sidebar-icon': '#8d8d99',
+  '--color-ink': '#7b70f5', '--color-ink-hover': '#8d83f8', '--color-ink-text': '#17132c',
+  '--color-danger': '#f0716c', '--color-danger-soft': '#331818',
+  '--color-warning': '#e3a44a', '--color-warning-soft': '#2e2212',
+  '--color-success': '#4cc27a', '--color-success-soft': '#13291c',
+  '--color-note-bg': '#2a2413', '--color-note-border': '#4a3f1c', '--color-note-text': '#e9c765',
+  '--color-unread': '#a69bff', '--color-focus': '#a69bff',
+  '--color-login-bg': 'linear-gradient(150deg, #1a1938, #0f0f12)',
+  '--radius-sm': ansaLight['--radius-sm'], '--radius-md': ansaLight['--radius-md'], '--radius-lg': ansaLight['--radius-lg'],
+  '--font-sans': ansaSans, '--font-display': ansaSans, '--display-weight': ansaLight['--display-weight'],
+  '--header-height': ansaLight['--header-height'],
+};
+
 export const THEMES: ThemeDef[] = [
   {
     id: 'seamless', name: 'Seamless', description: 'The original look: navy header, blue accent.',
@@ -241,6 +291,10 @@ export const THEMES: ThemeDef[] = [
   {
     id: 'graphite', name: 'Graphite', description: 'Crisp dividers, subdued violet accents and a structured inbox.',
     tokens: { light: graphiteLight, dark: graphiteDark }, systemFont: true, swatch: ['#201d24', '#694d9f', '#f5f4f7'],
+  },
+  {
+    id: 'ansa', name: 'Ansa', description: 'Inter typography, an indigo header, and compact outline navigation.',
+    tokens: { light: ansaLight, dark: ansaDark }, bundledFont: 'Inter Variable', swatch: ['#221f5c', '#5448e2', '#f5f5f7'],
   },
 ];
 

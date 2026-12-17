@@ -32,7 +32,7 @@ Open a shared thread to find its team controls above the messages.
 - **Assigned to…** — pick who owns the thread (only people with access to the mailbox are listed). They get a notification
   ("Alex assigned you a thread"). The list shows their initials on the row.
 - **Open / Pending / Done** — the thread's status. A thread nobody has touched counts as Open.
-- **Team notes** — expand this section to read or add internal comments. They are **never sent** to the customer. Type `@name`
+- **Team notes** — read or add internal comments on the green card in **Message details**. If the sidebar is closed, expand **Team notes** above the conversation. They are **never sent** to the customer. Type `@name`
   (first name or the part of the email before `@`) to mention a teammate; they get a notification, but only if they have access
   to that mailbox. Comments are limited to 5000 characters. People with the shared mailbox Viewer role can read comments. Responders and managers can post them.
 - **"Alex is replying…"** — while a teammate has a reply open on the same thread you see this line, so you don't answer twice.

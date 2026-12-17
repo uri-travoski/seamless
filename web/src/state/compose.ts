@@ -26,6 +26,8 @@ export interface Draft {
   smimeSign?: boolean;         // T6.5 F-39 (exclusive with the OpenPGP toggles)
   smimeEncrypt?: boolean;
   animateEntry?: boolean;
+  inlineThread?: string;
+  inlineEdited?: boolean;
   minimized: boolean;
   maximized: boolean;
 }
@@ -37,7 +39,7 @@ interface ComposeState {
   loadIdentities: () => Promise<void>;
   openBlank: (animateEntry?: boolean) => Promise<void>;
   openTemplate: (t: ApiTemplate) => Promise<void>;
-  openReply: (email: ApiEmail, mode: 'reply' | 'replyAll' | 'forward', template?: ApiTemplate) => Promise<void>;
+  openReply: (email: ApiEmail, mode: 'reply' | 'replyAll' | 'forward', template?: ApiTemplate, inlineThread?: string) => Promise<void>;
   openFromPayload: (p: ComposePayload) => void;
   /** T5.4: quick reply to a lead — addressed to the lead's own email, sent as the business's identity. */
   openLead: (o: { to: ApiAddress[]; subject: string; identityId: number | null; accountId: number | null }) => Promise<void>;
@@ -182,7 +184,7 @@ export const useCompose = create<ComposeState>((set, get) => ({
     });
   },
 
-  openReply: async (email, mode, template) => {
+  openReply: async (email, mode, template, inlineThread) => {
     if (useSession.getState().mode === 'viewing') return;
     let identity: ApiIdentity | null = null;
     let viaDisposable: string | undefined;
@@ -236,6 +238,7 @@ export const useCompose = create<ComposeState>((set, get) => ({
         initialHtml: html,
         inReplyTo: mode === 'forward' ? undefined : email.messageId ?? undefined,
         replyToEmailId: mode === 'forward' ? undefined : email.id,
+        inlineThread,
         replyNotice: viaDisposable && identity ? `This reply will come from ${identity.email}, not the disposable one (${viaDisposable}). Pick another identity above if you prefer.` : undefined,
         attachments: [],
         track: useSession.getState().settings.trackByDefault,

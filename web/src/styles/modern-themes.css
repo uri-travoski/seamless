@@ -129,3 +129,53 @@
     backdrop-filter: none;
   }
 }
+
+:root[data-theme="ansa"] body {
+  font-size: calc(13.125px * var(--md-scale));
+  line-height: 1.5;
+  font-feature-settings: 'cv11', 'ss03';
+}
+
+:root[data-theme="ansa"] .topbar .brand-link { font-weight: 650; gap: 6px; }
+:root[data-theme="ansa"] .topbar .icon-btn { width: 32px; height: 32px; }
+:root[data-theme="ansa"] .scope-btn { min-height: 32px; height: auto; border-radius: var(--radius-sm); }
+:root[data-theme="ansa"] .sidebar { --ansa-nav-row: 32px; }
+:root[data-theme="ansa"][data-density="compact"] .sidebar { --ansa-nav-row: 29px; }
+:root[data-theme="ansa"] .sidebar:not(.collapsed) { padding: 10px 7px; }
+:root[data-theme="ansa"] .sidebar:not(.collapsed) .compose-actions { margin: 0 3px 12px; }
+:root[data-theme="ansa"] .sidebar .compose-btn {
+  min-height: 34px; padding-block: 6px; background: var(--color-ink);
+  border-color: var(--color-ink); color: var(--color-ink-text); font-size: .93em;
+}
+:root[data-theme="ansa"] .sidebar .compose-btn:hover {
+  background: var(--color-ink-hover); border-color: var(--color-ink-hover);
+}
+:root[data-theme="ansa"] .sidebar .side-item {
+  min-height: var(--ansa-nav-row); font-size: .93em; font-weight: 500;
+  color: var(--color-text-soft); border-radius: var(--radius-sm);
+}
+:root[data-theme="ansa"] .sidebar:not(.collapsed) .side-item:not(.label-item) { padding-block: 4px; gap: 10px; }
+:root[data-theme="ansa"] .sidebar .side-item.sub { padding-inline-start: 32px; }
+:root[data-theme="ansa"] .sidebar .side-item.active {
+  color: var(--color-accent-strong); background: var(--color-surface);
+  box-shadow: var(--shadow-1);
+}
+:root[data-theme="ansa"][data-mode="dark"] .sidebar .side-item.active { background: var(--color-accent-soft); }
+:root[data-theme="ansa"] .sidebar .side-item .glyph { width: 16px; height: 16px; }
+:root[data-theme="ansa"] .sidebar .side-item .count {
+  background: transparent; color: var(--color-text-muted); padding: 0;
+  min-width: 0; font-size: .9em; font-variant-numeric: tabular-nums;
+}
+:root[data-theme="ansa"] .sidebar .side-item.active .count { color: var(--color-accent-strong); }
+:root[data-theme="ansa"] .sidebar .label-name-btn { padding-block: 4px; }
+:root[data-theme="ansa"] .sidebar:not(.collapsed) .side-header { font-size: .8em; letter-spacing: .04em; padding-block: 5px; }
+
+:root[data-theme="ansa"] .read-details { background: var(--color-bg); }
+:root[data-theme="ansa"] .read-details-head { background: var(--color-surface); }
+:root[data-theme="ansa"] .msg-card,
+:root[data-theme="ansa"] .message-detail-block { box-shadow: var(--shadow-1); }
+:root[data-theme="ansa"] .read-toolbar .read-details-toggle.active { color: var(--color-accent-strong); }
+:root[data-theme="ansa"] :is(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}

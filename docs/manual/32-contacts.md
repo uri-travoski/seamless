@@ -35,7 +35,7 @@ Mail you send from another app (your phone, Thunderbird) is picked up within ten
 - Click a name to open its card: all addresses, phones, how often you wrote, and your **recent conversations** with them (with shortcuts to search mail from / to them).
 - **Select** several contacts to hide, delete, make "My contact", add to or remove from a group, or export just those.
 - **Merge duplicates** lists pairs that share a name or an address; you confirm each merge. Nothing is lost: all emails, phones and groups are kept and the counts are added up.
-- In the reading pane, a sender who is not saved shows **Add to contacts**; hover a sender's name for a small card with what Seamless knows.
+- In the reading pane, open **Message details → Headers & Technical Details** to see the sender’s contact details or use **Add to contacts**.
 - **Rebuild from mail** rescans your sent mail and replies (it does not undo your edits).
 
 ## Groups

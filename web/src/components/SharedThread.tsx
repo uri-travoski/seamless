@@ -1,13 +1,15 @@
 /** Shared-inbox panel above a thread (T4 F-32): assignee, status, presence, internal comments. */
+import { createPortal } from 'react-dom';
 import { useEffect, useState } from 'react';
 import type { ApiAssignment, ApiEmail, ApiThreadComment } from '@seamless/shared';
 import { useSession } from '../state/session.ts';
 import { useCompose } from '../state/compose.ts';
 import { useMail } from '../state/mail.ts';
 import {
-  useShared, livePresence, sendPresence, isSharedAccount, fetchAssignment, saveAssignment, fetchComments, postComment, fetchPeople,
+  useShared, livePresence, sendPresence, fetchAssignment, saveAssignment, fetchComments, postComment, fetchPeople,
 } from '../state/shared.ts';
 import { toast } from '../toast.ts';
+import { LockIcon, NoteIcon } from '../icons.tsx';
 
 export function AssigneeChip({ email }: { email: ApiEmail }) {
   const a = email.assignment;
@@ -21,7 +23,7 @@ export function AssigneeChip({ email }: { email: ApiEmail }) {
   );
 }
 
-export default function SharedThread({ email }: { email: ApiEmail }) {
+export default function SharedThread({ email, notesHost }: { email: ApiEmail; notesHost: HTMLDivElement | null }) {
   const viewing = useSession((s) => s.mode === 'viewing');
   const me = useSession((s) => s.user);
   const overview = useMail((s) => s.overview);
@@ -90,6 +92,26 @@ export default function SharedThread({ email }: { email: ApiEmail }) {
   };
   const status = asg?.status ?? 'open';
 
+  const noteContents = (
+    <>
+      <p className="comments-hint">Visible to teammates with access to this mailbox.</p>
+      {commentError && <p role="alert">{commentError}</p>}
+      {comments.length > 0 && <div className="comments-list" tabIndex={0} role="region" aria-label="Team notes history">{comments.map((c) => (
+        <div key={c.id} className="comment">
+          <b>{c.userName}</b> <span className="dim">{new Date(c.createdAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</span>
+          <div className="comment-body">{c.body}</div>
+        </div>
+      ))}</div>}
+      {canWork && (
+        <div className="comment-form">
+          <textarea value={text} aria-label="Add a team note" disabled={sending} maxLength={5000} placeholder="Add a team internal comment… use @name to mention someone" onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void send(); }} />
+          <button className="btn" disabled={sending || !text.trim()} onClick={() => void send()}>{sending ? 'Posting…' : 'Post note'}</button>
+        </div>
+      )}
+    </>
+  );
+
   return (
     <div className="shared-thread">
       {replier && <div className="presence-line">✎ {replier.userName} is replying…</div>}
@@ -108,24 +130,21 @@ export default function SharedThread({ email }: { email: ApiEmail }) {
           ))}
         </span>
       </div>}
-      <details className="comments-panel">
-        <summary className="comments-head">Team notes {comments.length > 0 && <span className="dim">({comments.length})</span>}</summary>
-        <p className="comments-hint">Visible to teammates with access to this mailbox.</p>
-        {commentError && <p role="alert">{commentError}</p>}
-        {comments.length > 0 && <div className="comments-list" tabIndex={0} role="region" aria-label="Team notes history">{comments.map((c) => (
-          <div key={c.id} className="comment">
-            <b>{c.userName}</b> <span className="dim">{new Date(c.createdAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</span>
-            <div className="comment-body">{c.body}</div>
+      {notesHost ? createPortal(
+        <section className="message-detail-block comments-panel" aria-label="Team notes">
+          <div className="details-card-heading">
+            <h3><NoteIcon size={16} /> Team notes{comments.length > 0 && <span className="dim">({comments.length})</span>}</h3>
+            <span><LockIcon size={13} /> Team only</span>
           </div>
-        ))}</div>}
-        {canWork && (
-          <div className="comment-form">
-            <textarea value={text} aria-label="Add a team note" disabled={sending} maxLength={5000} placeholder="Add a team internal comment… use @name to mention someone" onChange={(e) => setText(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void send(); }} />
-            <button className="btn" disabled={sending || !text.trim()} onClick={() => void send()}>{sending ? 'Posting…' : 'Post note'}</button>
-          </div>
-        )}
-      </details>
+          {noteContents}
+        </section>,
+        notesHost,
+      ) : (
+        <details className="comments-panel">
+          <summary className="comments-head">Team notes {comments.length > 0 && <span className="dim">({comments.length})</span>}</summary>
+          {noteContents}
+        </details>
+      )}
     </div>
   );
 }

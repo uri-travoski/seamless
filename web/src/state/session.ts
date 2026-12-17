@@ -101,12 +101,12 @@ function applyFontSize(px: number): void {
 }
 
 /** Load a Google font by family name and apply it app-wide via the --md-font var. */
-function applyFontFamily(family: string, systemDefault: boolean): void {
+function applyFontFamily(family: string, preferThemeFont: boolean): void {
   const root = document.documentElement.style;
   const id = 'md-google-font';
   document.getElementById(id)?.remove();
   const trimmed = family.trim() || 'Inter';
-  if (systemDefault && trimmed === 'Inter') {
+  if (preferThemeFont && trimmed === 'Inter') {
     root.removeProperty('--md-font');
     return;
   }
@@ -121,7 +121,8 @@ function applyFontFamily(family: string, systemDefault: boolean): void {
 function applyAppearance(s: ClientSettings): void {
   applyTheme({ theme: s.theme, mode: s.mode, accent: s.accent, density: s.density });
   applyFontSize(s.fontSize);
-  applyFontFamily(s.fontFamily, !!getTheme(s.theme).systemFont);
+  const theme = getTheme(s.theme);
+  applyFontFamily(s.fontFamily, !!(theme.systemFont || theme.bundledFont));
   try {
     localStorage.setItem(APPEARANCE_CACHE, JSON.stringify({ theme: s.theme, mode: s.mode, accent: s.accent, density: s.density, appName: s.appName }));
   } catch { /* storage blocked: fine, the server copy wins after login */ }

@@ -545,7 +545,7 @@ function Pager({ total, pageIndex, onGo }: { total: number; pageIndex: number; o
 }
 
 /** "Move to" for the bulk bar: unified folders (per account target resolved server-side). */
-function MoveMenu({ onPick }: { onPick: (target: string) => void }) {
+export function MoveMenu({ onPick, targets = [['u:inbox', 'Inbox'], ['u:archive', 'Archive'], ['u:junk', 'Spam'], ['u:trash', 'Bin']] }: { onPick: (target: string) => void; targets?: [string, string][] }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -554,7 +554,6 @@ function MoveMenu({ onPick }: { onPick: (target: string) => void }) {
     window.addEventListener('mousedown', onDown);
     return () => window.removeEventListener('mousedown', onDown);
   }, [open]);
-  const targets: [string, string][] = [['u:inbox', 'Inbox'], ['u:archive', 'Archive'], ['u:junk', 'Spam'], ['u:trash', 'Bin']];
   return (
     <div className="label-menu" ref={ref}>
       <button className={`icon-btn ${open ? 'active' : ''}`} title="Move to" onClick={() => setOpen(!open)}><InboxIcon /></button>

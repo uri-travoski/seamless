@@ -2,6 +2,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { IconContext } from '@phosphor-icons/react';
 import App from './App.tsx';
+import '@fontsource-variable/inter';
 import './styles/app.css';
 import './styles/modern-themes.css';
 import './styles/motion.css';

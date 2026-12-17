@@ -24,6 +24,8 @@ Two layouts are available (switch in **Settings > Appearance**, or with the layo
 
 ## Change the web theme
 
+**Ansa** uses an indigo header, Inter typography and compact outline folder icons in the existing Seamless layout. Select it under **Settings → Appearance → Theme**. It supports Light, Dark and Match system.
+
 Open **Settings → Appearance** and choose a theme. **Mist** uses soft blue accents, rounded panes and a lightly translucent toolbar when your browser supports it. **Graphite** uses opaque surfaces, sharper dividers and violet accents. Both work in **Light**, **Dark**, or **Match system**, and in both Seamless and Viewer. The theme's system font is used at the default font setting. You can still choose a custom font, accent, layout or density.
 
 ## The top-right menu

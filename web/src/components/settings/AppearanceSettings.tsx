@@ -16,7 +16,7 @@ export default function AppearanceSettings() {
   const s = useSession((x) => x.settings);
   const save = useSession((x) => x.saveSettings);
   const theme = getTheme(s.theme);
-  const defaultFont = theme.systemFont ? 'System font' : 'Inter';
+  const defaultFont = theme.bundledFont ?? (theme.systemFont ? 'System font' : 'Inter');
   const fontName = !s.fontFamily || s.fontFamily === 'Inter' ? defaultFont : s.fontFamily;
 
   return (
@@ -70,7 +70,7 @@ export default function AppearanceSettings() {
       <p className="settings-desc">Choose a Google font by name, or use the theme’s default ({defaultFont}).</p>
       <div className="field-row" style={{ alignItems: 'flex-end' }}>
         <div className="field" style={{ marginBottom: 0 }}>
-          <input className="text-input" list="google-fonts" value={theme.systemFont && s.fontFamily === 'Inter' ? '' : s.fontFamily} placeholder={`${defaultFont} (default)`}
+          <input className="text-input" list="google-fonts" value={(theme.systemFont || theme.bundledFont) && s.fontFamily === 'Inter' ? '' : s.fontFamily} placeholder={`${defaultFont} (default)`}
             onChange={(e) => save({ fontFamily: e.target.value })} aria-label="Google font" />
           <datalist id="google-fonts">{POPULAR_FONTS.map((f) => <option key={f} value={f} />)}</datalist>
         </div>

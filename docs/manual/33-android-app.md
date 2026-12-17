@@ -1,6 +1,6 @@
 # Seamless for Android
 
-Seamless for Android is a small, native app for your own Seamless server. It uses the same sign-in, mailboxes, labels and saved searches as the web app. This guide covers Android app **1.2.8** with a current Seamless server. The app supports **Android 8.0 and later**.
+Seamless for Android is a small, native app for your own Seamless server. It uses the same sign-in, mailboxes, labels and saved searches as the web app. This guide covers Android app **1.2.14** with a current Seamless server. The app supports **Android 8.0 and later**.
 
 ## Choose live Seamless or Viewer
 
@@ -18,7 +18,7 @@ Seamless and Viewer can run on the same machine, but the supplied stacks keep se
 2. Open the downloaded file. If Android asks whether to allow installs from that source, follow the prompt for your browser or file manager, then return to the installer and tap **Install**.
 3. Open **Seamless**. When upgrading, install an APK signed with the same key over your current app to keep its settings and sign-in. A signing mismatch can prevent an update. Ask your administrator for the matching APK before removing an existing installation.
 
-For builds installed from GitHub, open **Menu → Settings → About → Check for updates**. If the app offers an update, open the release and install its APK. Developers can build the app from `mobile/` and use `adb install -r seamless-1.2.9.apk` from a connected computer. An administrator can also arrange for their server to serve the file at `/downloads/seamless.apk` using `SEAMLESS_APK_PATH`. In Docker, the configured path must be readable inside the app container.
+For builds installed from GitHub, open **Menu → Settings → About → Check for updates**. If the app offers an update, open the release and install its APK. Developers can build the app from `mobile/` and use `adb install -r seamless-1.2.14.apk` from a connected computer. An administrator can also arrange for their server to serve the file at `/downloads/seamless.apk` using `SEAMLESS_APK_PATH`. In Docker, the configured path must be readable inside the app container.
 
 ## Connect and sign in
 
@@ -53,9 +53,10 @@ When a file matches, the result shows its filename and a text snippet. OCR match
 
 ## Read a conversation
 
-Tap a message. Older read replies are collapsed so you can reach the newest messages first. Tap a sender row to expand or collapse it, and tap the recipient line for the full addresses and date.
+Tap a message. Older read replies are collapsed so you can reach the newest messages first. Tap a sender row to expand or collapse it, and tap the recipient line for the full addresses, mailbox and date. On larger screens, the conversation is centered in a capped reading column.
 
-- **Personal notes.** Below the message header, tap **Add note** or **Personal note**, enter your text, then tap **Save note**. Only your account can see the note. It stays with the message on the server and is never sent in a reply.
+- **Personal notes.** Below the message header, tap **Add note** or **Personal note** to open the note card, enter your text, then tap **Save note**. Only your account can see the note. It stays with the message on the server and is never sent in a reply.
+- **Message Open Info.** Expanded tracked mail in live Seamless shows real and likely automatic open counts and the last real open when available.
 - **Activity.** Tap **Activity** below the header to see available rule or AI decisions, assignment changes, and folder moves. Tap **Show older activity** for more entries. Live Seamless offers **Undo move** when the server says the latest move can still be reversed and you have permission.
 - **Images and links.** Remote images start hidden. Tap **Show images** for this message, or **Always from this sender** to remember the sender on this phone. Inline images come from the server. When you tap a link in HTML mail, the app shows its real destination before opening it. JavaScript is disabled in message bodies.
 - **Attachments.** Tap a file and choose **Save to…** to save it through Android's file picker, or **Open with…** to use another app. Temporary open-with copies share a 24 MiB cache. Use **Save to…** for larger files.

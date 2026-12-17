@@ -48,15 +48,21 @@ Tick one or more checkboxes and a bulk toolbar appears: mark read/unread, move, 
 
 ## The reading pane
 
-Opening a message shows the whole **conversation**: older messages are collapsed, click to expand. Each message has its own star, a **Reply** / **Forward** row, and a **Download .eml** button for the raw original.
+Opening a message shows the whole **conversation**. Collapsed rows show the sender, recipient hint, time, and a preview. Click the sender row to expand it and see the full sender address, delivery route and message. Expanded mail offers **Reply**, **Reply all**, **Forward**, and **Export (.eml)** where the mailbox allows it.
 
 - **Attachments** appear in rows under the message. Image attachments have thumbnails, as do embedded JPEG, PNG, GIF, WebP and AVIF images wider or taller than 450 pixels. Click an image thumbnail to view it full size or download the original. PDF tiles show a first-page preview when available. Other files have an icon tile. Click a file tile to download it.
-- **Summarize** (top right) uses AI to condense a long thread into a few bullets.
-- **Why this label?** (next to the sender) shows which tier applied the label and how confident it was.
+- The toolbar groups navigation, message selection, filing, and organizing. The selection menu can select one email or the entire thread. **Summarize with AI** sits beside the message count and latest message time.
+- **Headers & Technical Details** in Message details shows the full sender address, receiving mailbox and contact actions. It also shows the filing explanation when one is available.
+
+### Message details sidebar
+
+Messages are centered in a reading column with a maximum width. Opening an email also opens **Message details**. It sits beside the conversation when there is room and below it on narrow screens. Use the panel icon at the right end of the toolbar to hide or reopen it. Details follow the expanded message as you scroll. Use the sender and date dropdown to inspect another message without scrolling.
+
+The sidebar starts with To and Cc recipients and a button to copy each address. Use the pencil on the yellow **Personal note** card to edit it. Team notes stay on a green card in shared mailboxes. **Message Open Info** shows real and likely automatic opens in a timeline. **Headers & Technical Details** and **Message activity** open on demand. The message’s More menu takes you directly to each section. In Viewer, the sidebar shows notes, headers and available activity on backed-up mail.
 
 ## Labels
 
-Labels are colored, work across all accounts, and each carries its own **retention** (see AI, rules & retention).
+Labels are colored, work across all accounts, and each carries its own **retention** (see AI, rules & retention). The sidebar groups flat labels with a shared slash prefix, such as Staff/Docs and Staff/Timesheet, under a collapsible heading.
 
 - **Apply / remove** — use the tag menu in the reading-pane toolbar to toggle labels on the open message. On the applied chips, click the **×** to remove a label directly.
 - **Recolor** — click the **color dot** in front of a label (in the sidebar or in Settings > Labels) to open the color palette and pick a new color; it updates everywhere.
@@ -79,7 +85,7 @@ Snooze hides a conversation from your Inbox and brings it back, unread and at th
 
 ## Private notes
 
-Open a message and select the **Personal note** icon beside the date. The note opens above the email body. Add a **private note** — a personal reminder attached to that email. It is only visible to you and is never sent. This is different from **Teach the AI**, which changes how future mail is handled.
+Open a message and select the **Personal note** icon beside the date. The note opens in **Message details**. Add a private reminder for that email. It saves when you leave the note field and is visible only to you. This is different from **Teach the AI**, which changes how future mail is handled.
 
 ## Moving & cleaning up
 
@@ -174,4 +180,4 @@ There is no newsletter digest email.
 
 ## Message activity
 
-Open the clock icon in a message header to see recorded folder moves, classification decisions, filter matches, retention and provider cleanup events, and shared-thread assignments. Your automation details are private. Mailbox members can see shared moves and assignment changes. An **Undo move** button appears when the latest move can still be reversed and you have permission to move the message. Provider cleanup and permanent deletion have no undo in this panel.
+Choose **Message activity** from a message’s More menu or expand it in the details sidebar to see recorded folder moves, classification decisions, filter matches, retention and provider cleanup events, and shared-thread assignments. Your automation details are private. Mailbox members can see shared moves and assignment changes. An **Undo move** button appears when the latest move can still be reversed and you have permission to move the message. Provider cleanup and permanent deletion have no undo in this panel.

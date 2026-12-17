@@ -4,7 +4,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import type { ApiOpenReport } from '@seamless/shared';
-import { api } from '../api/client.ts';
+import { fetchOpenReport } from '../api/client.ts';
 import { navigate } from '../router.ts';
 import { useMail } from '../state/mail.ts';
 import { BackIcon, EyeIcon, RefreshIcon } from '../icons.tsx';
@@ -59,7 +59,7 @@ export default function OpenReport({ emailId }: { emailId: string }) {
   const [showAuto, setShowAuto] = useState(true);
 
   const load = async () => {
-    try { setReport(await api.get<ApiOpenReport>(`/api/message/${emailId}/opens`)); setError(''); }
+    try { setReport(await fetchOpenReport(emailId)); setError(''); }
     catch (e: any) { setError(e?.message === 'not tracked' ? 'This message was sent without open tracking.' : (e?.message ?? 'Could not load the report')); }
   };
   useEffect(() => { void load(); }, [emailId]); // eslint-disable-line react-hooks/exhaustive-deps

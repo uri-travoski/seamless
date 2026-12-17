@@ -22,7 +22,7 @@ const LABELS: Record<string, string> = {
   safe_delete: 'Provider cleanup',
 };
 
-export default function MessageActivity({ emailId, panelId }: { emailId: string; panelId: string }) {
+export default function MessageActivity({ emailId }: { emailId: string }) {
   const [items, setItems] = useState<Activity[]>();
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
@@ -51,8 +51,7 @@ export default function MessageActivity({ emailId, panelId }: { emailId: string;
   };
 
   return (
-    <section className="message-activity note-box" id={panelId} aria-label="Message activity">
-      <div className="note-head">Message activity</div>
+    <div className="message-activity">
       {status && <p role="status">{status}</p>}
       {!items && !status && <p role="status">Loading activity…</p>}
       {items?.length === 0 && <p>No activity recorded for this message.</p>}
@@ -66,6 +65,6 @@ export default function MessageActivity({ emailId, panelId }: { emailId: string;
           </li>
         ))}
       </ol>}
-    </section>
+    </div>
   );
 }

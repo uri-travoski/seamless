@@ -2,6 +2,10 @@
 
 Click **Compose** (or **Reply** / **Forward** on an open message). Compose windows dock in the corner so you can write several at once; use the header buttons to **minimize**, **maximize** to a full popup, or close (closing saves a draft).
 
+## Quick reply in a thread
+
+In live Seamless, use **Reply to …** at the bottom of the conversation to reply to the last message. Use the formatting, attachment, emoji and image controls, then choose **Send** or **Discard**. **Open in composer** opens the same reply in the full editor, where you can change recipients or use the other sending tools. Quick reply uses the usual send countdown.
+
 ## From, recipients, subject
 
 - **From** — pick which account and identity to send as. If the account has **aliases**, they appear here too.
@@ -45,6 +49,7 @@ Ask to be told if nobody answers.
 
 The **eye** on the formatting toolbar turns open tracking on or off for this message (filled = on). It's on by default; change the default in **Settings > General**. Drafts and scheduled mail remember the setting.
 
+- A tracked message shows its open counts and event history automatically under **Message Open Info** in the details sidebar. Choose **Message Open Info** in the message’s More menu to jump to this card, or **Open report** for the full report.
 - Opens show as **👁 N** on your sent mail. Click it (or the notification) for the **open report**: total and real opens, first and last open, devices, a timeline, and every open with time (Perth), client and IP.
 - Apple Mail Privacy Protection, Gmail's image proxy and corporate scanners fetch the pixel without a person reading it. Those are marked **automatic** and left out of the real-open count.
 - **Track each recipient separately** (in the ⋮ menu by the Send button) sends every recipient their own copy with its own pixel, so the report shows *who* opened. Everyone still sees the full To/Cc.

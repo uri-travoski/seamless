@@ -14,7 +14,7 @@ import { useCompose } from '../state/compose.ts';
 import { useSession, normaliseSidebar, SIDEBAR_FOLDERS } from '../state/session.ts';
 import { useRouter, FOLDER_ROLE, FOLDER_TITLE } from '../router.ts';
 import {
-  InboxIcon, DraftsIcon, SentIcon, ScheduledIcon, ArchiveSidebarIcon, JunkIcon, TrashIcon, FolderIcon, ComposeIcon,
+  InboxIcon, DraftsIcon, SentIcon, ScheduledIcon, ArchiveSidebarIcon, ArchiveToolbarIcon, JunkIcon, TrashIcon, FolderIcon, ComposeIcon,
   CaretDownIcon, CaretRightIcon, StarIcon, ReviewIcon, TemplateIcon, MailLogo, SidebarCollapseIcon, SettingsIcon, SnoozeIcon, ReadLaterIcon, WaitingIcon,
 } from '../icons.tsx';
 import { IconContext } from '@phosphor-icons/react';
@@ -66,6 +66,7 @@ export default function Sidebar({ open, onNavigate, onAddLabel }: { open: boolea
   const saveSettings = useSession((s) => s.saveSettings);
   const [moreOpen, setMoreOpen] = useState(false);
   const [collapsedLabels, setCollapsedLabels] = useState<Set<number>>(new Set());
+  const [labelGroupChoices, setLabelGroupChoices] = useState(new Map<string, boolean>());
 
   const saved = normaliseSidebar(settings.sidebar);
   // folders added after the user saved their layout (Snoozed, Waiting for reply) show up under "More"
@@ -75,6 +76,20 @@ export default function Sidebar({ open, onNavigate, onAddLabel }: { open: boolea
   const singleAccount = scope.startsWith('account:') ? Number(scope.slice(8)) : null;
   const ownFolders = singleAccount ? mailboxes.filter((m) => m.accountId === singleAccount && !m.role) : [];
   const tree = useMemo(() => labelTree(labels, settings.labelSort ?? 'az', true), [labels, settings.labelSort]);
+  const labelGroups = useMemo(() => {
+    const groups = new Map<string, LabelNode[]>();
+    const namedParents = new Set(tree.filter((node) => !node.label.name.includes('/')).map((node) => node.label.name));
+    for (const node of tree) {
+      const slash = node.label.name.indexOf('/');
+      if (slash <= 0 || slash === node.label.name.length - 1 || node.children.length) continue;
+      const prefix = node.label.name.slice(0, slash);
+      if (namedParents.has(prefix)) continue;
+      const members = groups.get(prefix) ?? [];
+      members.push(node);
+      groups.set(prefix, members);
+    }
+    return groups;
+  }, [tree]);
 
   const go = (folder: string, arg?: string) => { goToMailList({ page: 'mail', scope: slug, folder, arg }); onNavigate(); };
   const isActive = (folder: string, arg?: string) =>
@@ -95,7 +110,7 @@ export default function Sidebar({ open, onNavigate, onAddLabel }: { open: boolea
   const showFolder = (folder: string) => !viewingMode || !['templates', 'scheduled', 'review', 'assigned', 'unassigned', 'waiting', 'snoozed', 'readlater', 'leads'].includes(folder);
   const extraFolders = sidebar.more.filter(showFolder);
   const folderItem = (folder: string, nested = false) => {
-    const Icon = FOLDER_ICON[folder] ?? FolderIcon;
+    const Icon = settings.theme === 'ansa' && folder === 'archive' ? ArchiveToolbarIcon : FOLDER_ICON[folder] ?? FolderIcon;
     const role = FOLDER_ROLE[folder];
     const mb = role ? unifiedByRole.get(role as any) : undefined;
     const title = FOLDER_TITLE[folder] ?? folder;
@@ -127,12 +142,14 @@ export default function Sidebar({ open, onNavigate, onAddLabel }: { open: boolea
     catch (e: any) { toast(e?.message ?? 'Could not move the label', 'error'); }
   };
 
-  const labelNode = (n: LabelNode, depth: number): React.ReactNode => {
+  const labelNode = (n: LabelNode, depth: number, displayName = n.label.name): React.ReactNode => {
     const l = n.label;
     const collapsed = collapsedLabels.has(l.id);
+    const active = isActive('label', String(l.id));
+    const count = active ? l.unread ?? 0 : l.total ?? 0;
     return (
       <div key={l.id}>
-        <div className={`side-item label-item ${isActive('label', String(l.id)) ? 'active' : ''} ${dragId === l.id ? 'dragging' : ''} ${overId === l.id ? 'drop-ok' : ''}`} style={{ paddingLeft: depth * 14 }}
+        <div className={`side-item label-item ${active ? 'active' : ''} ${dragId === l.id ? 'dragging' : ''} ${overId === l.id ? 'drop-ok' : ''}`} style={{ paddingLeft: depth * 14 }}
           draggable
           onDragStart={(e) => { setDragId(l.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(l.id)); }}
           onDragEnd={() => { setDragId(null); setOverId(null); }}
@@ -140,20 +157,41 @@ export default function Sidebar({ open, onNavigate, onAddLabel }: { open: boolea
           onDragLeave={() => { if (overId === l.id) setOverId(null); }}
           onDrop={(e) => { if (canDropOn(l) && dragId) { e.preventDefault(); const s2 = new Set(collapsedLabels); s2.delete(l.id); setCollapsedLabels(s2); void nestLabel(dragId, l.id); } }}>
           {n.children.length > 0 ? (
-            <button className="label-caret" aria-label={collapsed ? 'Expand' : 'Collapse'}
+            <button className="label-caret" aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${l.name}`} aria-expanded={!collapsed}
               onClick={() => { const s = new Set(collapsedLabels); if (collapsed) s.delete(l.id); else s.add(l.id); setCollapsedLabels(s); }}>
               {collapsed ? <CaretRightIcon size={11} /> : <CaretDownIcon size={11} />}
             </button>
           ) : <span className="label-caret" />}
           <LabelColorPicker label={l} dotSize={8.91} stop />
           <button className="label-name-btn" onClick={() => go('label', String(l.id))} title={l.name}>
-            <span className="name">{l.name}</span>
-            {(l.total ?? 0) > 0 && (
-              <span className="count muted" title={`${l.total} messages · ${l.unread ?? 0} unread`}>{l.total}</span>
+            <span className="name">{displayName}</span>
+            {count > 0 && (
+              <span className="count muted" title={`${l.total ?? 0} messages · ${l.unread ?? 0} unread`}>{count.toLocaleString()}</span>
             )}
           </button>
         </div>
         {!collapsed && n.children.map((c) => labelNode(c, depth + 1))}
+      </div>
+    );
+  };
+
+  const renderLabel = (node: LabelNode) => {
+    const prefix = node.label.name.split('/')[0];
+    const members = labelGroups.get(prefix);
+    if (!members || members.length < 2 || !members.includes(node)) return labelNode(node, 0);
+    if (members[0] !== node) return null;
+    const selectedInGroup = members.some((member) => isActive('label', String(member.label.id)));
+    const open = labelGroupChoices.get(prefix) ?? selectedInGroup;
+    return (
+      <div key={`path:${prefix}`}>
+        <button className={`side-item label-path-group${selectedInGroup ? ' active' : ''}`}
+          aria-expanded={open} title={`${prefix} · ${members.length} labels`}
+          onClick={() => setLabelGroupChoices((current) => new Map(current).set(prefix, !open))}>
+          {open ? <CaretDownIcon size={12} /> : <CaretRightIcon size={12} />}
+          <span className="name">{prefix}</span>
+          <span className="count muted">{members.length}</span>
+        </button>
+        {open && members.map((member) => labelNode(member, 1, member.label.name.slice(prefix.length + 1)))}
       </div>
     );
   };
@@ -166,7 +204,13 @@ export default function Sidebar({ open, onNavigate, onAddLabel }: { open: boolea
       .then((u) => { if (alive) setUsage(u); }).catch(() => {});
     return () => { alive = false; };
   }, [scope, overview]);   // overview refreshes after every sync/state change
-  const sizeLabel = usage ? formatBytes(usage.bytes).replace(' ', '') : '';
+  const [quota, setQuota] = useState<{ usedBytes: number; quotaBytes: number | null; percent: number | null } | null>(null);
+  useEffect(() => {
+    let current = true;
+    void api.get<typeof quota>('/api/usage/mine').then((value) => { if (current) setQuota(value); }).catch(() => {});
+    return () => { current = false; };
+  }, [overview]);
+  const sizeLabel = usage ? `${formatBytes(usage.bytes)} stored` : '';
   const sizeTitle = (() => {
     if (!usage) return '';
     const mb = scope.startsWith('account:') ? overview?.mailboxes.find((m) => `account:${m.id}` === scope) : null;
@@ -174,7 +218,7 @@ export default function Sidebar({ open, onNavigate, onAddLabel }: { open: boolea
   })();
 
   return (
-    <IconContext.Provider value={{ weight: settings.theme === 'simply' ? 'regular' : 'fill', size: 18 }}>
+    <IconContext.Provider value={{ weight: ['simply', 'ansa'].includes(settings.theme) ? 'regular' : 'fill', size: 18 }}>
     <nav className={`sidebar ${open ? 'open' : ''} ${settings.sidebarCollapsed ? 'collapsed' : ''}`} aria-label="Folders">
       <div className="side-brand mobile-only"><MailLogo size="1.4em" /><span className="app-name">{settings.appName || 'Seamless'}</span></div>
       {!viewingMode && <div className="compose-actions">
@@ -207,7 +251,7 @@ export default function Sidebar({ open, onNavigate, onAddLabel }: { open: boolea
           <span>Labels</span>
           <button className="icon-btn side-add" title="New label" aria-label="New label" onClick={onAddLabel}>+</button>
         </div>
-        {tree.map((n) => labelNode(n, 0))}
+        {tree.map(renderLabel)}
         {labels.length === 0 && <button className="side-item side-hint" onClick={onAddLabel}><span className="name">+ New label</span></button>}
       </div>
 
@@ -225,7 +269,12 @@ export default function Sidebar({ open, onNavigate, onAddLabel }: { open: boolea
       )}
 
       <div className="side-foot">
-        <span className="side-size" title={sizeTitle}>{sizeLabel}</span>
+        <div className="side-size" title={quota?.quotaBytes ? 'Storage for your own mailboxes' : sizeTitle}>
+          {quota?.quotaBytes ? <>
+            <progress className="side-storage-progress" aria-label="Mailbox storage used" max={quota.quotaBytes} value={Math.min(quota.usedBytes, quota.quotaBytes)} />
+            <span>{formatBytes(quota.usedBytes)} of {formatBytes(quota.quotaBytes)} used</span>
+          </> : sizeLabel}
+        </div>
         <button className="icon-btn desktop-only" title={settings.sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           aria-label={settings.sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           onClick={() => saveSettings({ sidebarCollapsed: !settings.sidebarCollapsed })}><SidebarCollapseIcon size={17} weight="regular" /></button>
