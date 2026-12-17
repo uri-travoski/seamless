@@ -135,4 +135,40 @@ describe('F-15 tracking', () => {
     expect(raw).toContain('X-Seamless-Track: 0');
     expect(raw).not.toContain('/t/');
   });
+  it('stores web autosaves immediately and replaces the previous revision on both account types', async () => {
+    const { saveDraft } = await import('../src/mail/send.ts');
+    const drafts = await makeMailbox(acct, 'Drafts', 'drafts');
+    const first = await saveDraft(TEST_USER, payload(acct, { html: '<p>A few letters</p>' }), 'a'.repeat(32));
+    expect(await saveDraft(TEST_USER, payload(acct), 'a'.repeat(32))).toBe(first);
+    const second = await saveDraft(TEST_USER, payload(acct, { draftId: first, html: '<p>Latest edit</p>' }), 'b'.repeat(32));
+    const rows = await q<{ id: number; snippet: string; origin_state: string }>('SELECT id, snippet, origin_state FROM messages WHERE mailbox_id = ?', [drafts]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ snippet: 'Latest edit', origin_state: 'pending_draft' });
+    expect(second).toBe(`m${rows[0].id}`);
+    const op = await one<{ payload: string }>("SELECT payload FROM op_queue WHERE op = 'append' ORDER BY id DESC LIMIT 1");
+    expect(JSON.parse(op!.payload).pendingDraftId).toBe(rows[0].id);
+
+    await run("UPDATE accounts SET inbound_kind = 'pop3' WHERE id = ?", [acct]);
+    const local = await saveDraft(TEST_USER, payload(acct, { draftId: second, html: '<p>Local edit</p>' }), 'c'.repeat(32));
+    const row = await one<{ id: number; snippet: string; uid: number }>('SELECT id, snippet, uid FROM messages WHERE mailbox_id = ?', [drafts]);
+    expect(local).toBe(`m${row!.id}`);
+    expect(row!.snippet).toBe('Local edit');
+    expect(Number(row!.uid)).toBeGreaterThan(0);
+  });
+
+  it('saves a reply in an owned archived mailbox without a sending identity', async () => {
+    const { saveDraft } = await import('../src/mail/send.ts');
+    await run("UPDATE accounts SET enabled = false, archived = true, inbound_kind = 'none' WHERE id = ?", [acct]);
+    const draftId = await saveDraft(TEST_USER, payload(acct, {
+      fromEmail: '', subject: 'Re: Archived mail', html: '<p>My reply</p>',
+      inReplyTo: '<original@example.test>',
+    }), 'd'.repeat(32));
+    const draft = (await getEmails(TEST_USER, [draftId!]))[0];
+    expect(draft.mailboxRole).toBe('drafts');
+    expect(draft.subject).toBe('Re: Archived mail');
+    const stored = await one<{ account_id: number; from_addr: string; in_reply_to: string }>(
+      'SELECT account_id, from_addr, in_reply_to FROM messages WHERE id = ?', [Number(draftId!.slice(1))]);
+    expect(stored).toEqual({ account_id: acct, from_addr: '', in_reply_to: '<original@example.test>' });
+  });
+
 });

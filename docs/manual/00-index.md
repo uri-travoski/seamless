@@ -43,7 +43,7 @@ Use the search box to find a topic or jump to the matching section. Press `/` to
 - [Backup and restore](11-backup-restore.md)
 - [Storage](17-storage.md)
 - [Health](15-health.md)
-- [Contacts](32-contacts.md) — auto-save and its switch, autocomplete, groups, merge duplicates, import/export (Google, Outlook, iPhone, Android)
+- [Contacts](32-contacts.md) — the top-right address book, mailbox filters and moves, autocomplete, groups, merging, and import/export
 - [Critical alerts](31-alerts.md) — be told by SMS, Telegram or email when a mailbox stops working; red pinned notifications
 - [Seamless for Android](33-android-app.md) — install and update the Android app, connect over Wi-Fi, use live Seamless or Viewer, search, send, and set up notifications
 - [Database maintenance](34-database-maintenance.md) — administrators: automatic cleanups and their schedule, previews, orphaned files, vacuum, the maintenance log

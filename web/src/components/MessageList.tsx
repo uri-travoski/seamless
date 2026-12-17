@@ -194,7 +194,7 @@ function Row({ email, selected, focused, onMenu }: { email: ApiEmail; selected: 
   return (
     <div className="swipe-wrap" style={{ height: '100%' }}>
       {swipe.dx !== 0 && <div className={`swipe-under ${swipe.dx < 0 ? 'left' : 'right'}`}>{swipe.dx < 0 ? <ArchiveIcon /> : <EnvelopeOpenIcon />}</div>}
-      <div className={`msg-row ${unread ? 'unread' : ''} ${selected ? 'selected' : ''} ${focused ? 'keyboard-focused' : ''} ${isChecked ? 'checked' : ''}`}
+      <div className={`msg-row ${unread ? 'unread' : 'read'} ${selected ? 'selected' : ''} ${focused ? 'keyboard-focused' : ''} ${isChecked ? 'checked' : ''}`}
         style={{ height: '100%', transform: swipe.dx ? `translateX(${swipe.dx}px)` : undefined }}
         onClick={() => void select(email.id, { preferUnread: true })} onContextMenu={(e) => onMenu(e, email)} {...swipe.handlers}>
         <span className="acct-bar" style={{ background: email.accountColor }} title={email.accountEmail} />
@@ -241,7 +241,7 @@ function TableRow({ email, selected, focused, onMenu }: { email: ApiEmail; selec
   const who = isSent ? `To: ${email.to.map((a) => a.name || a.email).join(', ') || '—'}` : (from?.name || from?.email || '(unknown)');
 
   return (
-    <div className={`msg-row table ${unread ? 'unread' : ''} ${selected ? 'selected' : ''} ${focused ? 'keyboard-focused' : ''} ${isChecked ? 'checked' : ''}`} style={{ height: '100%' }}
+    <div className={`msg-row table ${unread ? 'unread' : 'read'} ${selected ? 'selected' : ''} ${focused ? 'keyboard-focused' : ''} ${isChecked ? 'checked' : ''}`} style={{ height: '100%' }}
       onClick={() => void select(email.id, { preferUnread: true })} onContextMenu={(e) => onMenu(e, email)}>
       <span className="acct-bar" style={{ background: email.accountColor }} title={email.accountEmail} />
       <input type="checkbox" className="row-check" checked={isChecked} title="Select (x)" aria-label="Select"

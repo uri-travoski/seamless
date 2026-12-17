@@ -125,19 +125,19 @@ function OpenTracking({ email, focus }: { email: ApiEmail; focus: boolean }) {
   );
 }
 
-function RecipientContact({ person }: { person: ApiEmail['to'][number] }) {
+function RecipientContact({ person, accountId }: { person: ApiEmail['to'][number]; accountId: number }) {
   const [open, setOpen] = useState(false);
   return (
     <details className="recipient-contact" onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary className="icon-btn" aria-label={`Contact details for ${person.name || person.email}`}
         title="Contact details"><AccountIcon size={16} /></summary>
-      {open && <div className="recipient-contact-card"><SenderContact name={person.name} email={person.email} /></div>}
+      {open && <div className="recipient-contact-card"><SenderContact name={person.name} email={person.email} accountId={accountId} /></div>}
     </details>
   );
 }
 
-function ParticipantList({ label, people, primaryAction }: {
-  label: string; people: ApiEmail['to']; primaryAction?: ReactNode;
+function ParticipantList({ label, people, primaryAction, accountId }: {
+  label: string; people: ApiEmail['to']; primaryAction?: ReactNode; accountId: number;
 }) {
   if (!people.length) return null;
   return (
@@ -151,7 +151,7 @@ function ParticipantList({ label, people, primaryAction }: {
               {person.name && person.name !== person.email && <strong>{person.name}</strong>}
               {person.email && <a href={`mailto:${encodeURIComponent(person.email).replace(/%40/g, '@')}`}>{person.email}</a>}
             </span>
-            {label === 'From' && index === 0 ? (primaryAction || (person.email && <RecipientContact person={person} />)) : person.email && <>
+            {label === 'From' && index === 0 ? (primaryAction || (person.email && <RecipientContact person={person} accountId={accountId} />)) : person.email && <>
               <button className="icon-btn copy-recipient" type="button" title="Copy email address"
                 aria-label={`Copy ${person.email}`} onClick={async (event) => {
                   const button = event.currentTarget;
@@ -175,7 +175,7 @@ function ParticipantList({ label, people, primaryAction }: {
                   }
                   catch { toast('Could not copy address', 'error'); }
                 }}><CopyIcon size={15} /></button>
-              <RecipientContact person={person} />
+              <RecipientContact person={person} accountId={accountId} />
             </>}
           </li>
         ))}
@@ -201,7 +201,7 @@ export default function MessageDetails({ email, viewing, size, note, noteReady, 
   const metadata = useRef<HTMLDetailsElement>(null);
   const activity = useRef<HTMLDetailsElement>(null);
   const sender = email.from[0];
-  const senderContact = useMessageContact(sender?.name ?? '', sender?.email ?? '');
+  const senderContact = useMessageContact(sender?.name ?? '', sender?.email ?? '', email.accountId);
   const [editingNote, setEditingNote] = useState(false);
   const [metadataOpen, setMetadataOpen] = useState(false);
   const [activityOpen, setActivityOpen] = useState(false);
@@ -229,10 +229,10 @@ export default function MessageDetails({ email, viewing, size, note, noteReady, 
     <>
       <section className="message-detail-block message-recipients" aria-label="Message participants">
         <h3 className="participants-subject"><EnvelopeIcon size={17} /> {email.subject || '(no subject)'}</h3>
-        <ParticipantList label="From" people={email.from} primaryAction={senderContact.action &&
+        <ParticipantList accountId={email.accountId} label="From" people={email.from} primaryAction={senderContact.action &&
           <button className="btn small keep-sender" disabled={senderContact.saving} onClick={() => void senderContact.add()}>{senderContact.action}</button>} />
-        <ParticipantList label="To" people={email.to} />
-        <ParticipantList label="Cc" people={email.cc} />
+        <ParticipantList accountId={email.accountId} label="To" people={email.to} />
+        <ParticipantList accountId={email.accountId} label="Cc" people={email.cc} />
         {email.to.length === 0 && email.cc.length === 0 && <p className="dim">No recipients listed.</p>}
       </section>
       <section className="message-detail-block personal-note-card">

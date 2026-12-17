@@ -442,6 +442,37 @@ class AccountSyncer extends EventEmitter {
     return row?.path ?? null;
   }
 
+  private async appendPendingDraft(client: ImapFlow, id: number): Promise<void> {
+    const draft = await one<{ mailbox_id: number; path: string; message_id: string; s3_key: string }>(
+      `SELECT m.mailbox_id, b.path, m.message_id, m.s3_key FROM messages m JOIN mailboxes b ON b.id = m.mailbox_id
+       WHERE m.id = ? AND m.account_id = ? AND m.origin_state = 'pending_draft'`, [id, this.account.id]);
+    if (!draft) return; // The editor replaced, sent, or deleted this revision while it was queued.
+    const raw = await getBlob(draft.s3_key);
+    const lock = await client.getMailboxLock(draft.path);
+    try {
+      const findUid = async () => {
+        const ids = await client.search({ header: { 'message-id': draft.message_id } }, { uid: true });
+        return ids && ids[0];
+      };
+      let uid = await findUid();
+      if (!uid) {
+        const appended = await client.append(draft.path, raw, ['\\Draft', '\\Seen']);
+        uid = (appended && appended.uid) || await findUid();
+      }
+      if (!uid) throw new Error('Could not locate the saved IMAP draft');
+      const adopted = await run(`
+        UPDATE messages SET uid = ?, origin_state = 'present'
+        WHERE id = ? AND mailbox_id = ? AND origin_state = 'pending_draft'
+      `, [uid, id, draft.mailbox_id]);
+      if (!adopted) {
+        await client.messageDelete(String(uid), { uid: true });
+        if (await one("SELECT 1 FROM messages WHERE id = ? AND origin_state = 'pending_draft'", [id])) {
+          throw new Error('Draft moved while it was syncing');
+        }
+      }
+    } finally { lock.release(); }
+  }
+
   private async execOp(client: ImapFlow, op: string, p: any): Promise<void> {
     switch (op) {
       case 'setFlags': {
@@ -483,6 +514,7 @@ class AccountSyncer extends EventEmitter {
         break;
       }
       case 'append': {
+        if (p.pendingDraftId) return this.appendPendingDraft(client, p.pendingDraftId);
         // raw stored in S3 to keep the queue small
         const raw = await getBlob(p.s3Key);
         const path = p.mailboxPath ?? (p.targetRole ? await this.rolePath(p.targetRole) : null);

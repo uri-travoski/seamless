@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { ApiTemplateRender, ApiBusiness, ComposePayload, ApiAddress, ApiEmail, ApiEmailBody, ApiIdentity, ApiTemplate } from '@seamless/shared';
 import { fillTemplate } from './templates.ts';
-import { api, ApiError, sendMail, undoSendApi, matchIdentity, fetchIdentities, fetchIdentitySignature, fetchBody } from '../api/client.ts';
+import { api, ApiError, sendMail, undoSendApi, matchIdentity, fetchIdentities, fetchIdentitySignature, fetchBody, saveDraftApi } from '../api/client.ts';
 import { useSession } from './session.ts';
 import { toast, countdownToast } from '../toast.ts';
 
@@ -16,6 +16,8 @@ export interface Draft {
   inReplyTo?: string;
   replyToEmailId?: string;
   draftId?: string;
+  draftAccountId?: number;
+  savedSnapshot?: string;
   attachments: { id: string; filename: string; size: number }[];
   track: boolean;
   perRecipientTracking: boolean;
@@ -238,6 +240,7 @@ export const useCompose = create<ComposeState>((set, get) => ({
         initialHtml: html,
         inReplyTo: mode === 'forward' ? undefined : email.messageId ?? undefined,
         replyToEmailId: mode === 'forward' ? undefined : email.id,
+        draftAccountId: email.accountId,
         inlineThread,
         replyNotice: viaDisposable && identity ? `This reply will come from ${identity.email}, not the disposable one (${viaDisposable}). Pick another identity above if you prefer.` : undefined,
         attachments: [],
@@ -250,6 +253,8 @@ export const useCompose = create<ComposeState>((set, get) => ({
 
   openDraft: async (email, body) => {
     if (useSession.getState().mode === 'viewing') return;
+    const existing = get().windows.find((draft) => draft.draftId === email.id);
+    if (existing) { get().update(existing.key, { minimized: false }); return; }
     let identity: ApiIdentity | null = null;
     const fromAddr = email.from[0]?.email?.toLowerCase();
     identity = get().identities.find((i) => i.email.toLowerCase() === fromAddr) ?? get().identities[0] ?? null;
@@ -261,6 +266,8 @@ export const useCompose = create<ComposeState>((set, get) => ({
         subject: email.subject,
         initialHtml: body.html ?? `<p>${esc(body.text ?? '').replace(/\n/g, '<br>')}</p>`,
         draftId: email.id,
+        draftAccountId: email.accountId,
+        inReplyTo: body.headers.inReplyTo,
         attachments: [],
         // the draft remembers its tracking toggle (X-Seamless-Track)
         track: body.headers.seamlessTrack ?? useSession.getState().settings.trackByDefault,
@@ -275,6 +282,37 @@ export const useCompose = create<ComposeState>((set, get) => ({
   },
 
   close: (key) => {
+    draftSaves.delete(key);
     set({ windows: get().windows.filter((w) => w.key !== key) });
   },
 }));
+
+type DraftSave = { data: ComposePayload; snapshot: string; id: string; request?: Promise<void> };
+const draftSaves = new Map<string, DraftSave>();
+
+/** Retry an unconfirmed revision with the same ID before writing newer content. */
+export async function finishDraftSave(key: string): Promise<void> {
+  const save = draftSaves.get(key);
+  const draft = useCompose.getState().windows.find((entry) => entry.key === key);
+  if (!save || !draft) return;
+  if (!save.request) {
+    save.request = saveDraftApi({ ...save.data, draftId: draft.draftId }, save.id).then(({ draftId }) => {
+      if (!draftId) throw new Error('The server did not return a saved draft ID');
+      useCompose.getState().update(key, { draftId, savedSnapshot: save.snapshot });
+      draftSaves.delete(key);
+    }).catch((error) => {
+      save.request = undefined;
+      throw error;
+    });
+  }
+  await save.request;
+}
+
+export async function autosaveDraft(key: string, data: ComposePayload, snapshot: string): Promise<void> {
+  while (draftSaves.has(key)) await finishDraftSave(key);
+  const draft = useCompose.getState().windows.find((entry) => entry.key === key);
+  if (!draft || draft.savedSnapshot === snapshot) return;
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  draftSaves.set(key, { data, snapshot, id });
+  await finishDraftSave(key);
+}

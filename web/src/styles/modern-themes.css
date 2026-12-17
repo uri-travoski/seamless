@@ -130,8 +130,8 @@
   }
 }
 
+:root[data-theme="ansa"] { --md-font-ui: calc(13.125px * var(--md-scale)); }
 :root[data-theme="ansa"] body {
-  font-size: calc(13.125px * var(--md-scale));
   line-height: 1.5;
   font-feature-settings: 'cv11', 'ss03';
 }

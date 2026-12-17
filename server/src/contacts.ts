@@ -1,4 +1,5 @@
-import { q, one, run, insertId } from './db.ts';
+import type { PoolClient } from 'pg';
+import { q, one, run, insertId, clientQuery } from './db.ts';
 import { sha256 } from './crypto.ts';
 import { getUserSetting } from './classify/settings.ts';
 import { isViewing } from './mode.ts';
@@ -43,7 +44,7 @@ export interface UpsertResult { id: number; created: boolean }
  * `existing: 'touch'` (batch safety net) never bumps counts of a contact that already exists.
  */
 export async function upsertContact(userId: number, email: string, name: string, kind: 'sent' | 'received', when: number,
-  opts: { existing?: 'count' | 'touch'; own?: Set<string> } = {}): Promise<UpsertResult | null> {
+  opts: { existing?: 'count' | 'touch'; own?: Set<string>; accountId?: number } = {}): Promise<UpsertResult | null> {
   const lc = email.trim().toLowerCase();
   if (isMachineAddress(lc)) return null;
   if ((opts.own ?? await ownAddresses(userId)).has(lc)) return null;
@@ -51,22 +52,24 @@ export async function upsertContact(userId: number, email: string, name: string,
     SELECT c.id, c.display_name FROM contacts c JOIN contact_emails ce ON ce.contact_id = c.id
     WHERE c.user_id = ? AND ce.email = ?
   `, [userId, lc]);
+  const accountId = opts.accountId ?? null;
   if (existing) {
     const bump = opts.existing === 'touch' ? '' : `${kind === 'sent' ? 'sent_count = sent_count + 1' : 'received_count = received_count + 1'},`;
     await run(`
       UPDATE contacts SET ${bump}
         last_interaction_at = GREATEST(COALESCE(last_interaction_at, 0), ?),
         display_name = CASE WHEN display_name = '' THEN ? ELSE display_name END,
+        account_id = COALESCE(account_id, (SELECT id FROM accounts WHERE id = ? AND user_id = ?)),
         updated_at = ?
       WHERE id = ?
-    `, [when, name, Date.now(), existing.id]);
+    `, [when, name, accountId, userId, Date.now(), existing.id]);
     return { id: existing.id, created: false };
   }
   if (await one('SELECT 1 FROM contact_suppressed WHERE user_id = ? AND email = ?', [userId, lc])) return null;
   const id = await insertId(`
-    INSERT INTO contacts(user_id, display_name, sent_count, received_count, last_interaction_at, auto_created, created_at, updated_at)
-    VALUES (?,?,?,?,?,true,?,?)
-  `, [userId, name, kind === 'sent' ? 1 : 0, kind === 'received' ? 1 : 0, when, Date.now(), Date.now()]);
+    INSERT INTO contacts(user_id, display_name, sent_count, received_count, last_interaction_at, auto_created, created_at, updated_at, account_id)
+    VALUES (?,?,?,?,?,true,?,?,(SELECT id FROM accounts WHERE id = ? AND user_id = ?))
+  `, [userId, name, kind === 'sent' ? 1 : 0, kind === 'received' ? 1 : 0, when, Date.now(), Date.now(), accountId, userId]);
   await run('INSERT INTO contact_emails(contact_id, email, is_primary) VALUES (?,?,true) ON CONFLICT DO NOTHING', [id, lc]);
   return { id, created: true };
 }
@@ -78,7 +81,7 @@ export interface SavedContact { id: number; name: string; email: string }
  * message being replied to. Returns only the contacts this call created (for the "Saved to contacts · Undo" toast).
  */
 export async function autoSaveAfterSend(userId: number, recipients: { name?: string; email: string }[], when: number,
-  reply?: { fromEmail: string; fromName: string; listMail: boolean } | null): Promise<SavedContact[]> {
+  reply?: { fromEmail: string; fromName: string; listMail: boolean } | null, accountId?: number): Promise<SavedContact[]> {
   if (isViewing() || !(await autoSaveEnabled(userId))) return [];
   const repliers = await autoSaveRepliers(userId);
   const own = await ownAddresses(userId);
@@ -91,11 +94,11 @@ export async function autoSaveAfterSend(userId: number, recipients: { name?: str
     seen.add(lc);
     // replying to a mailing list or "also save senders I reply to" switched off: the original sender is not saved
     if (reply && lc === replyFrom && (!repliers || reply.listMail)) continue;
-    const res = await upsertContact(userId, lc, r.name ?? '', 'sent', when, { own });
+    const res = await upsertContact(userId, lc, r.name ?? '', 'sent', when, { own, accountId });
     if (res?.created) created.push({ id: res.id, name: r.name ?? '', email: lc });
   }
   if (reply && repliers && !reply.listMail && replyFrom && !seen.has(replyFrom)) {
-    const res = await upsertContact(userId, replyFrom, reply.fromName, 'received', when, { own });
+    const res = await upsertContact(userId, replyFrom, reply.fromName, 'received', when, { own, accountId });
     if (res?.created) created.push({ id: res.id, name: reply.fromName, email: replyFrom });
   }
   return created;
@@ -132,8 +135,8 @@ export async function harvestContacts(opts: { userId?: number; full?: boolean } 
     }
     return enabled.get(userId)!;
   };
-  const touch = async (userId: number, email: string, name: string, kind: 'sent' | 'received', date: number) => {
-    const r = await upsertContact(userId, email, name, kind, date, { existing: 'touch', own: owns.get(userId) });
+  const touch = async (userId: number, accountId: number, email: string, name: string, kind: 'sent' | 'received', date: number) => {
+    const r = await upsertContact(userId, email, name, kind, date, { existing: 'touch', own: owns.get(userId), accountId });
     if (!r) return;
     if (r.created) mine.add(r.id);
     else if (mine.has(r.id)) await run(`UPDATE contacts SET ${kind === 'sent' ? 'sent_count = sent_count + 1' : 'received_count = received_count + 1'} WHERE id = ?`, [r.id]);
@@ -141,20 +144,20 @@ export async function harvestContacts(opts: { userId?: number; full?: boolean } 
   };
 
   const sent = await q<any>(`
-    SELECT m.user_id, m.to_json, m.cc_json, m.date FROM messages m
+    SELECT m.user_id, m.account_id, m.to_json, m.cc_json, m.date FROM messages m
     JOIN mailboxes mb ON mb.id = m.mailbox_id
     WHERE mb.role = 'sent' AND m.created_at > ? ${opts.userId ? 'AND m.user_id = ?' : ''} ORDER BY m.date LIMIT 2000
   `, opts.userId ? [since, opts.userId] : [since]);
   for (const s of sent) {
     if (!(await ok(s.user_id))) continue;
     for (const a of [...JSON.parse(s.to_json), ...JSON.parse(s.cc_json)] as { name: string; email: string }[]) {
-      await touch(s.user_id, a.email, a.name ?? '', 'sent', s.date);
+      await touch(s.user_id, s.account_id, a.email, a.name ?? '', 'sent', s.date);
     }
   }
 
   // senders the user replied to (never mailing-list / bulk mail)
   const answered = await q<any>(`
-    SELECT m.user_id, m.from_addr, m.from_name, m.date FROM messages m
+    SELECT m.user_id, m.account_id, m.from_addr, m.from_name, m.date FROM messages m
     JOIN mailboxes mb ON mb.id = m.mailbox_id
     WHERE m.answered = true AND (mb.role IS NULL OR mb.role NOT IN ('sent','drafts','junk','trash'))
       AND m.is_newsletter = false AND m.list_unsubscribe IS NULL
@@ -162,7 +165,7 @@ export async function harvestContacts(opts: { userId?: number; full?: boolean } 
   `, opts.userId ? [since, opts.userId] : [since]);
   for (const a of answered) {
     if (!(await ok(a.user_id)) || !(await autoSaveRepliers(a.user_id))) continue;
-    await touch(a.user_id, a.from_addr, a.from_name ?? '', 'received', a.date);
+    await touch(a.user_id, a.account_id, a.from_addr, a.from_name ?? '', 'received', a.date);
   }
 
   if (!opts.full) await run(`INSERT INTO settings(key, value) VALUES('contacts_harvested_to', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, [String(now)]);
@@ -177,7 +180,7 @@ export function startContactHarvest(): void {
 // ---------- list + vCard ----------
 
 export interface ContactRow {
-  id: number; display_name: string; org: string; notes: string;
+  id: number; account_id: number | null; display_name: string; org: string; notes: string;
   sent_count: number; received_count: number; last_interaction_at: number | null;
   auto_created: boolean; hidden: boolean; updated_at: number; no_business_guard: boolean;
   phones_json?: string;
@@ -188,23 +191,26 @@ export interface ContactRow {
   groups?: string[];
 }
 
-export async function listContacts(userId: number, includeHidden = false): Promise<ContactRow[]> {
-  const rows = await q<ContactRow>(`
-    SELECT * FROM contacts WHERE user_id = ? ${includeHidden ? '' : 'AND hidden = false'}
+export async function listContacts(userId: number, includeHidden = false, scope?: { ids: number[]; client?: PoolClient }): Promise<ContactRow[]> {
+  const query = <T>(sql: string, args: unknown[]) => scope?.client ? clientQuery<T>(scope.client, sql, args) : q<T>(sql, args);
+  const rows = await query<ContactRow>(`
+    SELECT * FROM contacts WHERE user_id = ? ${includeHidden ? '' : 'AND hidden = false'} ${scope ? 'AND id = ANY(?)' : ''}
     ORDER BY GREATEST(sent_count, received_count) DESC, display_name
-  `, [userId]);
-  const emails = await q<{ contact_id: number; email: string; label: string; is_primary: boolean }>(`
+  `, scope ? [userId, scope.ids] : [userId]);
+  if (!rows.length) return [];
+  const ids = rows.map((row) => row.id);
+  const emails = await query<{ contact_id: number; email: string; label: string; is_primary: boolean }>(`
     SELECT ce.contact_id, ce.email, ce.label, ce.is_primary FROM contact_emails ce
-    JOIN contacts c ON c.id = ce.contact_id WHERE c.user_id = ? ORDER BY ce.is_primary DESC, ce.email
-  `, [userId]);
+    WHERE ce.contact_id = ANY(?) ORDER BY ce.is_primary DESC, ce.email
+  `, [ids]);
   const byId = new Map<number, { email: string; label: string; primary: boolean }[]>();
   for (const e of emails) {
     if (!byId.has(e.contact_id)) byId.set(e.contact_id, []);
     byId.get(e.contact_id)!.push({ email: e.email, label: e.label, primary: e.is_primary });
   }
-  const gm = await q<{ contact_id: number; group_id: number; name: string }>(`
-    SELECT m.contact_id, g.id AS group_id, g.name FROM contact_group_members m JOIN contact_groups g ON g.id = m.group_id WHERE g.user_id = ? ORDER BY g.name
-  `, [userId]);
+  const gm = await query<{ contact_id: number; group_id: number; name: string }>(`
+    SELECT m.contact_id, g.id AS group_id, g.name FROM contact_group_members m JOIN contact_groups g ON g.id = m.group_id WHERE g.user_id = ? AND m.contact_id = ANY(?) ORDER BY g.name
+  `, [userId, ids]);
   const gById = new Map<number, { id: number; name: string }[]>();
   for (const g of gm) { if (!gById.has(g.contact_id)) gById.set(g.contact_id, []); gById.get(g.contact_id)!.push({ id: g.group_id, name: g.name }); }
   return rows.map((r) => {

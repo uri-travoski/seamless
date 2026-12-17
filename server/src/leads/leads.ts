@@ -173,10 +173,10 @@ export async function captureLead(userId: number, rowId: number, parsed: ParsedM
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?::jsonb,'new',?,?)`,
       [userId, source.business_id, rowId, source.id, source.name, fields.name, fields.email, phone, fields.suburb, fields.service, fields.message, JSON.stringify(payloadFields), now, now]);
   }
-  // the contact is the lead's own address, never the form robot
-  if (fields.email) await upsertContact(userId, fields.email, fields.name ?? '', 'received', now).catch(() => {});
-  const lead = (await getLead(userId, id))!;
   const msg = await one<{ account_id: number }>('SELECT account_id FROM messages WHERE id = ?', [rowId]);
+  // the contact is the lead's own address, never the form robot
+  if (fields.email) await upsertContact(userId, fields.email, fields.name ?? '', 'received', now, { accountId: msg?.account_id }).catch(() => {});
+  const lead = (await getLead(userId, id))!;
   await emitEvent(userId, 'lead.captured', { type: 'lead', id }, {
     leadId: id, messageId: rowId, accountId: msg?.account_id, name: lead.name, email: lead.email, phone: lead.phone, suburb: lead.suburb, service: lead.service,
     details: lead.details, source: lead.source, businessId: lead.businessId, businessName: lead.businessName, repeat: !!dup, repeatCount: lead.repeatCount,

@@ -49,8 +49,10 @@ export interface ApiContact {
   id: number; displayName: string; org: string; notes: string;
   emails: string[]; emailsDetail: ApiContactEmail[]; phones: ApiContactPhone[]; groupIds: number[];
   sentCount: number; receivedCount: number; lastInteractionAt: string | null;
+  accountId: number | null;
   autoCreated: boolean; hidden: boolean; noBusinessGuard: boolean;
 }
+export interface ApiContactMailbox { id: number; name: string; email: string; enabled: boolean }
 export interface ApiContactGroup { id: number; name: string; memberCount: number }
 export interface ApiContactSuggestion {
   type: 'contact' | 'group'; name: string; email: string; org?: string; other?: boolean;

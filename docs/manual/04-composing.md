@@ -81,4 +81,5 @@ When replying, **AI draft** writes a first draft of the reply for you (requires 
 
 ## Drafts
 
-Closing a compose window with content saves a **draft** automatically; find it under **Drafts** and pick up where you left off.
+New emails, replies, and forwards save to **Drafts** shortly after you pause typing. Closing the composer or inline reply saves your latest edits so you can pick up where you left off. You can save a draft before choosing a sending mailbox.
+Use **Discard** in the saved draft or its compose window to move the draft to **Bin**.

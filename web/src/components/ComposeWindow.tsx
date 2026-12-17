@@ -14,12 +14,13 @@ import Placeholder from '@tiptap/extension-placeholder';
 import { renderTemplate, hasRecipientTokens, type ApiIdentity, type ComposePayload, type ApiTemplate } from '@seamless/shared';
 import { useTemplates, fillTemplate } from '../state/templates.ts';
 import { NO_AUTOFILL } from '../state/ui.ts';
-import { showSendCountdown, useCompose, type Draft } from '../state/compose.ts';
+import { autosaveDraft, finishDraftSave, showSendCountdown, useCompose, type Draft } from '../state/compose.ts';
 import { FollowupChoices } from './FollowupMenu.tsx';
 import AddressField from './AddressField.tsx';
 import { useMail } from '../state/mail.ts';
+import { actions } from '../state/actions.ts';
 import { Node as TipNode } from '@tiptap/core';
-import { checkCompose, fetchIdentitySignature, sendMail, saveDraftApi, scheduleMail, uploadFile, api } from '../api/client.ts';
+import { checkCompose, fetchIdentitySignature, sendMail, scheduleMail, uploadFile, api } from '../api/client.ts';
 import { toast } from '../toast.ts';
 import {
   MinimizeIcon, MaximizeIcon, RestoreIcon, CloseIcon, UndoIcon, RedoIcon, BoldIcon, ItalicIcon,
@@ -92,6 +93,9 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
   const formattingId = useId();
   const viewingMode = useSession((s) => s.mode === 'viewing');
   const [sending, setSending] = useState(false);
+  const [discarding, setDiscarding] = useState(false);
+  const [savingDraft, setSavingDraft] = useState(false);
+  const draftBusy = sending || discarding || savingDraft;
   const [uploading, setUploading] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(initialAction?.kind === 'emoji');
   const [aiBusy, setAiBusy] = useState(false);
@@ -155,7 +159,8 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
     content: draft.initialHtml,
     autofocus: inline ? 'start' : false,
     onUpdate: ({ editor: activeEditor }) => {
-      if (draftRef.current.inlineThread) update(draftRef.current.key, { initialHtml: activeEditor.getHTML(), inlineEdited: true });
+      const current = draftRef.current;
+      update(current.key, { initialHtml: activeEditor.getHTML(), ...(current.inlineThread ? { inlineEdited: true } : {}) });
     },
   });
   editorRef.current = editor;
@@ -223,7 +228,7 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
       subject = renderTemplate(subject, ctx);
     }
     return {
-    accountId: draft.identity?.accountId ?? 0,
+    accountId: draft.identity?.accountId ?? draft.draftAccountId ?? 0,
     fromEmail: draft.identity?.email ?? '',
     identityId: draft.identity?.id,
     to: draft.to, cc: draft.cc, bcc: draft.bcc,
@@ -240,9 +245,34 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
     ...(draft.pgpEncrypt ? { pgpEncrypt: true } : {}),
     ...(draft.smimeSign ? { smimeSign: true } : {}),
     ...(draft.smimeEncrypt ? { smimeEncrypt: true } : {}),
-    draftId: draft.draftId,
+    draftId: useCompose.getState().windows.find((entry) => entry.key === draft.key)?.draftId,
   };
   }, [draft, editor]);
+
+  const { draftId: _draftId, ...content } = payload();
+  const snapshot = JSON.stringify(content);
+  const dirty = draft.savedSnapshot !== undefined && draft.savedSnapshot !== snapshot;
+
+  useLayoutEffect(() => {
+    if (editor && draft.savedSnapshot === undefined) update(draft.key, { savedSnapshot: snapshot });
+  }, [editor, draft.key, draft.savedSnapshot, snapshot, update]);
+
+  useEffect(() => {
+    if (!editor || viewingMode || !dirty || draftBusy || uploading) return;
+    let stopped = false;
+    let delay = 900;
+    let timer: number;
+    const save = () => {
+      void autosaveDraft(draft.key, payload(), snapshot).catch(() => {
+        if (!stopped) {
+          delay = Math.min(delay * 3, 15_000);
+          timer = window.setTimeout(save, delay);
+        }
+      });
+    };
+    timer = window.setTimeout(save, delay);
+    return () => { stopped = true; window.clearTimeout(timer); };
+  }, [editor, draft.key, viewingMode, dirty, draftBusy, uploading, snapshot, payload]);
 
   /** Swap the From identity and its signature block. */
   const changeIdentity = async (identity: ApiIdentity | null) => {
@@ -273,6 +303,7 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
           if (!window.confirm(`${w.message}\n\nSend anyway?`)) { setSending(false); return; }
         }
       }
+      await finishDraftSave(draft.key);
       const sendPayload = payload(true);
       if ((draft.pgpSign || draft.pgpEncrypt) && pgpInfo?.needsPassphrase) {
         const pp = window.prompt('Passphrase for your OpenPGP key (used once, not stored):');
@@ -296,6 +327,7 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
     setScheduleOpen(false);
     setSending(true);
     try {
+      await finishDraftSave(draft.key);
       await scheduleMail(payload(true), at);
       toast(`Scheduled for ${new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`);
       close(draft.key);
@@ -307,17 +339,35 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
   };
 
   const doSaveDraft = async () => {
-    if (!draft.identity) { close(draft.key); return; }
-    const html = editor?.getHTML() ?? '';
-    const isEmpty = draft.to.length === 0 && !draft.subject && html.replace(/<[^>]+>/g, '').trim() === '';
-    if (isEmpty) { close(draft.key); return; }
+    if (viewingMode) { close(draft.key); return; }
+    setSavingDraft(true);
     try {
-      await saveDraftApi(payload());
-      toast('Draft saved');
-    } catch {
-      toast('Draft could not be saved', 'error');
+      if (dirty) {
+        await autosaveDraft(draft.key, payload(), snapshot);
+        toast('Draft saved');
+      } else {
+        await finishDraftSave(draft.key);
+      }
+      close(draft.key);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : 'Unknown error';
+      toast(`Draft could not be saved. ${reason} Your edits are still open.`, 'error');
+      setSavingDraft(false);
     }
-    close(draft.key);
+  };
+
+  const doDiscard = async () => {
+    setDiscarding(true);
+    try {
+      await finishDraftSave(draft.key);
+      const savedId = useCompose.getState().windows.find((entry) => entry.key === draft.key)?.draftId;
+      if (savedId) await actions.discardDraft(savedId);
+      else close(draft.key);
+    } catch {
+      toast('Could not discard draft. Try again when connected.', 'error');
+    } finally {
+      setDiscarding(false);
+    }
   };
 
   const attach = async (files: ArrayLike<File> | null) => {
@@ -436,7 +486,9 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
       <div className="inline-compose" aria-label="Quick reply">
         <div className="inline-compose-recipient">
           <span>To <strong>{draft.to.map((person) => person.name || person.email).join(', ') || '—'}</strong></span>
-          <button className="btn ghost small" onClick={() => update(draft.key, { inlineThread: undefined })}>Open in composer</button>
+          <button className="btn ghost small" disabled={draftBusy} onClick={() => update(draft.key, { inlineThread: undefined })}>Open in composer</button>
+          <button className="icon-btn" aria-label="Close reply (saves draft)" title="Close reply (saves draft)"
+            disabled={draftBusy} onClick={() => void doSaveDraft()}><CloseIcon /></button>
         </div>
         {draft.replyNotice && <p className="dim">{draft.replyNotice}</p>}
         {draft.attachments.length > 0 && <div className="compose-atts">{draft.attachments.map((file) => (
@@ -465,8 +517,8 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
               <button type="button" key={emoji} onClick={() => { editor?.chain().focus().insertContent(emoji).run(); setEmojiOpen(false); }}>{emoji}</button>
             ))}</div>}
             {!formattingOpen && <button className="icon-btn" aria-label="Insert image" title="Insert image" onClick={insertImage}><ImageIcon /></button>}
-            <button className="btn primary" disabled={sending || uploading || !(draft.inlineEdited || draft.attachments.length)} onClick={() => void doSend()}>{sending ? 'Sending…' : 'Send'}</button>
-            <button className="btn" disabled={sending} onClick={() => close(draft.key)}>Discard</button>
+            <button className="btn primary" disabled={draftBusy || uploading || !(draft.inlineEdited || draft.attachments.length)} onClick={() => void doSend()}>{sending ? 'Sending…' : 'Send'}</button>
+            <button className="btn" disabled={draftBusy} onClick={() => void doDiscard()}>Discard</button>
           </div>
         </div>
       </div>
@@ -479,7 +531,7 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
       <div className="compose-win minimized">
         <div className="compose-head" onClick={() => update(draft.key, { minimized: false })}>
           <span className="t">{draft.subject || 'New message'}</span>
-          <button className="icon-btn" onClick={(e) => { e.stopPropagation(); void doSaveDraft(); }} title="Close (saves draft)"><CloseIcon /></button>
+          <button className="icon-btn" onClick={(e) => { e.stopPropagation(); void doSaveDraft(); }} title="Close (saves draft)" disabled={draftBusy}><CloseIcon /></button>
         </div>
       </div>
       </IconContext.Provider>
@@ -499,7 +551,7 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
         <span className="t">{draft.subject || 'New message'}</span>
         <button className="icon-btn" title="Minimize" onClick={(e) => { e.stopPropagation(); update(draft.key, { minimized: true }); }}><MinimizeIcon /></button>
         <button className="icon-btn" title={draft.maximized ? 'Restore' : 'Maximize'} onClick={(e) => { e.stopPropagation(); update(draft.key, { maximized: !draft.maximized }); }}>{draft.maximized ? <RestoreIcon /> : <MaximizeIcon />}</button>
-        <button className="icon-btn" title="Close (saves draft)" onClick={(e) => { e.stopPropagation(); void doSaveDraft(); }}><CloseIcon /></button>
+        <button className="icon-btn" title="Close (saves draft)" disabled={draftBusy} onClick={(e) => { e.stopPropagation(); void doSaveDraft(); }}><CloseIcon /></button>
       </div>
       <div className="compose-body">
         <div className="compose-row">
@@ -587,19 +639,19 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
         {viewingMode && <div className="viewing-compose-note">Viewing mode — this copy cannot send mail. You can still save a draft.</div>}
         <div className="compose-foot">
           <div className="send-split">
-            <button className="btn primary" disabled={sending || viewingMode} title={viewingMode ? 'Viewing mode: mail cannot be sent' : undefined} onClick={doSend}>{sending ? 'Sending…' : 'Send'}</button>
-            <button className="btn primary split-caret" disabled={sending || viewingMode} title="Send later" onClick={() => setScheduleOpen((v) => !v)}><CaretDownIcon /></button>
+            <button className="btn primary" disabled={draftBusy || viewingMode} title={viewingMode ? 'Viewing mode: mail cannot be sent' : undefined} onClick={doSend}>{sending ? 'Sending…' : 'Send'}</button>
+            <button className="btn primary split-caret" disabled={draftBusy || viewingMode} title="Send later" onClick={() => setScheduleOpen((v) => !v)}><CaretDownIcon /></button>
             {scheduleOpen && (
               <div className="schedule-menu">
                 <div className="schedule-head"><ScheduledIcon /> Send later</div>
                 {quickScheduleTimes().map((q) => (
-                  <button key={q.label} className="side-item" onClick={() => void doSchedule(q.at)}>
+                  <button key={q.label} className="side-item" disabled={draftBusy} onClick={() => void doSchedule(q.at)}>
                     <span className="name">{q.label}</span>
                   </button>
                 ))}
                 <div className="schedule-custom">
                   <input type="datetime-local" className="text-input" value={customDt} onChange={(e) => setCustomDt(e.target.value)} />
-                  <button className="btn" disabled={!customDt} onClick={() => void doSchedule(new Date(customDt).getTime())}>Schedule</button>
+                  <button className="btn" disabled={draftBusy || !customDt} onClick={() => void doSchedule(new Date(customDt).getTime())}>Schedule</button>
                 </div>
               </div>
             )}
@@ -665,7 +717,8 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
               </div>
             )}
           </div>
-          <button className="icon-btn" title="Discard" onClick={() => close(draft.key)}><TrashIcon /></button>
+          <button className={draft.draftId ? 'btn' : 'icon-btn'} title="Discard draft" aria-label="Discard draft"
+            disabled={draftBusy} onClick={() => void doDiscard()}><TrashIcon />{draft.draftId && ' Discard'}</button>
         </div>
       </div>
     </div>

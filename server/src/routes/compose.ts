@@ -63,9 +63,11 @@ export function register(app: FastifyInstance): void {
 
   app.post('/api/draft', async (req, reply) => {
     try {
-      await saveDraft(uid(req), req.body as ComposePayload);
+      const { saveId } = req.query as { saveId?: string };
+      if (saveId !== undefined && !/^[a-f0-9]{32}$/.test(saveId)) return reply.code(400).send({ error: 'Invalid draft save ID' });
+      const draftId = await saveDraft(uid(req), req.body as ComposePayload, saveId);
       broadcast({ type: 'stateChange' }, uid(req));
-      return { ok: true };
+      return { ok: true, draftId };
     } catch (err: any) {
       if (err?.statusCode === 403) return reply.code(403).send({ error: err.message });
       return reply.code(502).send({ error: err?.message ?? 'draft save failed' });

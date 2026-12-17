@@ -45,7 +45,7 @@ describe('instant auto-save', () => {
     await sendEmail(TEST_USER, payload());
     let cs = await contacts();
     expect(cs).toHaveLength(1);
-    expect(cs[0]).toMatchObject({ display_name: 'Bob Builder', emails: 'bob@client.test', sent_count: 1, auto_created: true });
+    expect(cs[0]).toMatchObject({ display_name: 'Bob Builder', emails: 'bob@client.test', sent_count: 1, auto_created: true, account_id: acct });
     await sendEmail(TEST_USER, payload());
     cs = await contacts();
     expect(cs).toHaveLength(1);
@@ -95,7 +95,7 @@ describe('instant auto-save', () => {
   it('mail sent from another client is picked up by the batch safety net', async () => {
     await ingest(acct, sentBox, rawEmail({ from: 'alice@demo.test', to: '"Phone Person" <ph@x.test>', subject: 'From phone', messageId: '<p@d>' }));
     await harvestContacts();
-    expect((await contacts())[0]).toMatchObject({ emails: 'ph@x.test', display_name: 'Phone Person' });
+    expect((await contacts())[0]).toMatchObject({ emails: 'ph@x.test', display_name: 'Phone Person', account_id: acct });
   });
 
   it('Viewing mode never saves', async () => {
@@ -182,8 +182,9 @@ describe('manage', () => {
 
   it('merge keeps all emails, phones, groups and adds the counts', async () => {
     const g = (await api('POST', '/api/contact-groups', { name: 'Clients' })).json().id;
-    const a = (await api('POST', '/api/contacts', { displayName: 'Sam Roe', emails: ['sam@a.test'], phones: [{ label: 'work', value: '111' }] })).json().id;
-    const b = (await api('POST', '/api/contacts', { displayName: 'Sam Roe', emails: ['sam@b.test'], phones: [{ label: 'home', value: '222' }], groupIds: [g], notes: 'vip' })).json().id;
+    const work = await makeAccount('work@demo.test');
+    const a = (await api('POST', '/api/contacts', { displayName: 'Sam Roe', accountId: acct, emails: ['sam@a.test'], phones: [{ label: 'work', value: '111' }] })).json().id;
+    const b = (await api('POST', '/api/contacts', { displayName: 'Sam Roe', accountId: work, emails: ['sam@b.test'], phones: [{ label: 'home', value: '222' }], groupIds: [g], notes: 'vip' })).json().id;
     await run('UPDATE contacts SET sent_count = 3 WHERE id = ?', [a]);
     await run('UPDATE contacts SET sent_count = 4, received_count = 1 WHERE id = ?', [b]);
     const dups = (await api('GET', '/api/contacts/duplicates')).json();
@@ -192,8 +193,57 @@ describe('manage', () => {
     expect((await api('POST', '/api/contacts/merge', { keepId: a, mergeId: b })).statusCode).toBe(200);
     const list = (await api('GET', '/api/contacts')).json();
     expect(list).toHaveLength(1);
-    expect(list[0]).toMatchObject({ emails: ['sam@a.test', 'sam@b.test'], sentCount: 7, receivedCount: 1, groupIds: [g], notes: 'vip' });
+    expect(list[0]).toMatchObject({ emails: ['sam@a.test', 'sam@b.test'], sentCount: 7, receivedCount: 1, groupIds: [g], notes: 'vip', accountId: acct });
     expect(list[0].phones.map((p: any) => p.value).sort()).toEqual(['111', '222']);
+  });
+
+  it('assigns contacts, combines mailbox and status filters, and moves without changing identity', async () => {
+    const work = await makeAccount('work@demo.test');
+    const personal = await api('POST', '/api/contacts', {
+      displayName: 'Moved Person', emails: ['move@client.test'], phones: [{ label: 'work', value: '04123456' }], accountId: acct,
+    });
+    expect(personal.statusCode).toBe(200);
+    const id = personal.json().id;
+    await sendEmail(TEST_USER, payload({ to: [{ email: 'move@client.test' }] }));
+    expect((await api('POST', '/api/contacts/bulk', { ids: [id], action: 'move', accountId: work })).json()).toEqual({ changed: 1 });
+    await sendEmail(TEST_USER, payload({ to: [{ email: 'move@client.test' }] }));
+    await api('POST', '/api/contacts/bulk', { ids: [id], action: 'hide' });
+    expect((await api('GET', `/api/contacts?mailbox=${acct}&filter=all`)).json()).toEqual([]);
+    expect((await api('GET', `/api/contacts?mailbox=${work}&status=active`)).json()).toEqual([]);
+    expect((await api('GET', `/api/contacts?mailbox=${work}&status=inactive&filter=mine&q=04123456`)).json()).toEqual([
+      expect.objectContaining({ id, accountId: work, hidden: true, sentCount: 2, emails: ['move@client.test'] }),
+    ]);
+    expect((await api('GET', `/api/contacts/export?format=csv&mailbox=${work}&status=inactive&q=moved`)).body).toContain('move@client.test');
+    expect((await api('GET', `/api/contacts/export?format=csv&mailbox=${work}&status=inactive&q=absent`)).body).not.toContain('move@client.test');
+
+    const bob = await makeUser('foreign@local');
+    const foreign = await makeAccount('foreign@demo.test', { userId: bob });
+    expect((await api('GET', '/api/contacts/mailboxes')).json().map((a: any) => a.id)).toEqual([acct, work]);
+    expect((await api('POST', '/api/contacts/bulk', { ids: [id], action: 'move', accountId: foreign })).statusCode).toBe(404);
+    expect((await api('POST', '/api/contacts', { displayName: 'Invalid mailbox', accountId: foreign })).statusCode).toBe(404);
+    expect((await api('GET', `/api/contacts/${id}/detail`)).json().contact.accountId).toBe(work);
+    await run("INSERT INTO mailbox_shares(account_id, user_id, role) VALUES (?, ?, 'viewer')", [foreign, TEST_USER]);
+    const shared = await api('POST', '/api/contacts/add-sender', { email: 'shared@client.test', accountId: foreign });
+    expect(shared.statusCode).toBe(200);
+    expect((await api('GET', `/api/contacts/${shared.json().id}/detail`)).json().contact.accountId).toBeNull();
+
+    await run('DELETE FROM accounts WHERE id = ?', [work]);
+    expect((await api('GET', '/api/contacts?mailbox=unassigned&filter=all&q=moved')).json()).toEqual([expect.objectContaining({ id, accountId: null })]);
+  });
+
+  it('saves and imports into the selected mailbox while respecting existing assignment', async () => {
+    const work = await makeAccount('work@demo.test');
+    const add = await api('POST', '/api/contacts/add-sender', { email: 'saved@client.test', name: 'Saved', accountId: acct });
+    expect(add.statusCode).toBe(200);
+    const csv = Buffer.from('Name,Email,Phone\nSaved,saved@client.test,0401\nImported,imported@client.test,\nPhone only,,0402\n');
+    const endpoint = `/api/contacts/import?mailbox=${work}`;
+    expect((await upload(`${endpoint}&preview=1`, csv)).json()).toMatchObject({ created: 2, duplicates: 1 });
+    expect((await upload(endpoint, csv)).json()).toMatchObject({ created: 2, merged: 1 });
+    expect((await api('GET', `/api/contacts?mailbox=${work}&sort=name`)).json()).toEqual([
+      expect.objectContaining({ displayName: 'Imported', accountId: work }),
+      expect.objectContaining({ displayName: 'Phone only', accountId: work }),
+    ]);
+    expect((await api('GET', `/api/contacts/${add.json().id}/detail`)).json().contact.accountId).toBe(acct);
   });
 
   it('filters, sort, bulk actions, promote and delete all auto-saved', async () => {

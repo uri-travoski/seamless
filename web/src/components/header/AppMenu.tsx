@@ -4,7 +4,7 @@ import { api } from '../../api/client.ts';
 import { toast } from '../../toast.ts';
 import { navigate } from '../../router.ts';
 import { useSession } from '../../state/session.ts';
-import { UsersIcon, CaretRightIcon, MenuIcon, RedoIcon, SettingsIcon, LogoutIcon, KeyboardIcon, HelpIcon, SunIcon, MoonIcon, SystemIcon } from '../../icons.tsx';
+import { ContactsIcon, UsersIcon, CaretRightIcon, MenuIcon, RedoIcon, SettingsIcon, LogoutIcon, KeyboardIcon, HelpIcon, SunIcon, MoonIcon, SystemIcon } from '../../icons.tsx';
 import { useUi } from '../../state/ui.ts';
 import { useMail, scopeToSlug } from '../../state/mail.ts';
 import { useShared } from '../../state/shared.ts';
@@ -75,6 +75,9 @@ export default function AppMenu() {
             </>
           )}
           <div className="menu-sep" />
+          <button className="side-item" role="menuitem" onClick={go(() => navigate({ page: 'contacts' }))}>
+            <ContactsIcon size={17} /><span className="name">Contacts</span>
+          </button>
           <button className="side-item" role="menuitem" onClick={go(() => navigate({ page: 'settings', tab: 'general' }))}>
             <SettingsIcon size={17} /><span className="name">Settings</span>
           </button>

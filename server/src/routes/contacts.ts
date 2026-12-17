@@ -6,11 +6,22 @@ import { setUserSetting } from '../classify/settings.ts';
 import { broadcast } from '../ws.ts';
 import { uid } from './util.ts';
 import {
-  ContactError, toApi, queryContacts, createContact, updateContact, promoteContact, bulkAction, deleteAutoSaved, listGroups, createGroup, renameGroup,
+  ContactError, toApi, queryContacts, contactMailboxes, createContact, updateContact, promoteContact, bulkAction, deleteAutoSaved, listGroups, createGroup, renameGroup,
   deleteGroup, findDuplicates, mergeContacts, recentConversations, lookupByEmail, addSenderToContacts, suggest, checkAddress, importFile, exportContacts,
-  type ContactFilter, type ImportMode,
+  type ContactFilter, type ContactQuery, type ImportMode,
 } from '../addressbook/manage.ts';
 import type { ExportFormat } from '../addressbook/formats.ts';
+
+const mailboxId = (value: string | undefined) => value === undefined ? undefined : value === 'unassigned' ? null : Number(value);
+
+function contactQuery(qs: Record<string, string>): ContactQuery {
+  return {
+    filter: ['all', 'mine', 'auto', 'hidden', 'business'].includes(qs.filter) ? qs.filter as ContactFilter : '',
+    sort: qs.sort, q: typeof qs.q === 'string' ? qs.q : undefined, groupId: qs.group ? Number(qs.group) : undefined,
+    hiddenToo: qs.hidden === '1', accountId: mailboxId(qs.mailbox),
+    status: qs.status === 'active' || qs.status === 'inactive' ? qs.status : undefined,
+  };
+}
 
 const EXPORTS: ExportFormat[] = ['vcf', 'google', 'outlook', 'csv', 'json'];
 
@@ -34,14 +45,9 @@ export function register(app: FastifyInstance): void {
   });
 
   // ---- list / create / edit ----
-  app.get('/api/contacts', async (req) => {
-    const qs = req.query as any;
-    const rows = await queryContacts(uid(req), {
-      filter: ['all', 'mine', 'auto', 'hidden', 'business'].includes(qs.filter) ? qs.filter as ContactFilter : '',
-      sort: qs.sort, q: qs.q, groupId: qs.group ? Number(qs.group) : undefined, hiddenToo: qs.hidden === '1',
-    });
-    return rows.map(toApi);
-  });
+  app.get('/api/contacts/mailboxes', async (req) => contactMailboxes(uid(req)));
+  app.get('/api/contacts', async (req) =>
+    (await queryContacts(uid(req), contactQuery(req.query as Record<string, string>))).map(toApi));
 
   app.post('/api/contacts', async (req, reply) => guard(reply, async () => {
     const id = await createContact(uid(req), (req.body ?? {}) as any);
@@ -77,8 +83,8 @@ export function register(app: FastifyInstance): void {
   app.get('/api/contacts/:id/detail', async (req, reply) => guard(reply, () => recentConversations(uid(req), idOf(req))));
 
   app.post('/api/contacts/bulk', async (req, reply) => guard(reply, async () => {
-    const b = (req.body ?? {}) as { ids?: number[]; action?: string; groupId?: number };
-    const n = await bulkAction(uid(req), (b.ids ?? []).map(Number), String(b.action ?? ''), b.groupId);
+    const b = (req.body ?? {}) as { ids?: number[]; action?: string; groupId?: number; accountId?: number | null };
+    const n = await bulkAction(uid(req), Array.isArray(b.ids) ? b.ids.map(Number).filter((id) => Number.isSafeInteger(id) && id > 0 && id <= 2147483647) : [], String(b.action ?? ''), b.groupId, b.accountId);
     await changed(uid(req));
     return { changed: n };
   }));
@@ -129,8 +135,8 @@ export function register(app: FastifyInstance): void {
     return { contact: await lookupByEmail(uid(req), email), own: (await ownAddresses(uid(req))).has(email.trim().toLowerCase()) };
   });
   app.post('/api/contacts/add-sender', async (req, reply) => guard(reply, async () => {
-    const b = (req.body ?? {}) as { email?: string; name?: string };
-    const id = await addSenderToContacts(uid(req), String(b.email ?? ''), String(b.name ?? ''));
+    const b = (req.body ?? {}) as { email?: string; name?: string; accountId?: number | null };
+    const id = await addSenderToContacts(uid(req), String(b.email ?? ''), String(b.name ?? ''), b.accountId);
     await changed(uid(req));
     return { id };
   }));
@@ -140,7 +146,7 @@ export function register(app: FastifyInstance): void {
     const qs = req.query as any;
     const out = await exportContacts(uid(req), {
       format, ids: qs.ids ? String(qs.ids).split(',').map(Number).filter(Number.isFinite) : undefined,
-      groupId: qs.group ? Number(qs.group) : undefined, filter: qs.filter,
+      ...contactQuery(qs),
     });
     const name = format === 'vcf' ? 'seamless-contacts' : `seamless-contacts-${format}`;
     reply.header('Content-Type', out.mime);
@@ -155,17 +161,17 @@ export function register(app: FastifyInstance): void {
   });
 
   // ---- import: ?preview=1 only reports; ?mode=skip|merge|fill; ?mapping={"email":["Col"],…} for CSV ----
-  app.post('/api/contacts/import', async (req, reply) => {
+  app.post('/api/contacts/import', async (req, reply) => guard(reply, async () => {
     const part = await (req as any).file();
     if (!part) return reply.code(400).send({ error: 'no file' });
     const qs = req.query as any;
     const mode: ImportMode = ['skip', 'merge', 'fill'].includes(qs.mode) ? qs.mode : 'merge';
     let mapping;
     if (qs.mapping) { try { mapping = JSON.parse(qs.mapping); } catch { return reply.code(400).send({ error: 'mapping is not valid JSON' }); } }
-    const report = await importFile(uid(req), await part.toBuffer(), { mode, dryRun: qs.preview === '1', mapping });
+    const report = await importFile(uid(req), await part.toBuffer(), { mode, dryRun: qs.preview === '1', mapping, accountId: mailboxId(qs.mailbox) });
     if (!report.preview) await changed(uid(req));
-    return { ...report, created: report.created };
-  });
+    return report;
+  }));
 
   // manual "Rebuild from mail": this user only, whole history
   app.post('/api/contacts/harvest', async (req) => {

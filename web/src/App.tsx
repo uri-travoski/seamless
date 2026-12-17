@@ -25,6 +25,7 @@ import { NoChannelBanner } from './components/AlertItems.tsx';
 import { AlertsSetup } from './components/settings/AlertsSettings.tsx';
 import { ComposeIcon } from './icons.tsx';
 
+const Contacts = lazy(() => import('./components/settings/ContactsSettings.tsx'));
 const Settings = lazy(() => import('./components/settings/Settings.tsx'));
 const HelpManual = lazy(() => import('./components/HelpManual.tsx'));
 const NotificationsPage = lazy(() => import('./components/NotificationsPage.tsx'));
@@ -241,12 +242,13 @@ export default function App() {
           {route.page === 'notifications' && <NotificationsPage params={route.params} />}
           {!viewingMode && route.page === 'leads' && <LeadsPage params={route.params} />}
           {!viewingMode && route.page === 'opens' && <OpenReport emailId={route.emailId} />}
+          {route.page === 'contacts' && <Contacts standalone />}
           {route.page === 'settings' && <Settings tab={route.tab} />}
         </Suspense>
       </div>
       {!viewingMode && isMail && !selectedId && <button className="mobile-compose-fab" aria-label="Compose" onClick={(e) => void useCompose.getState().openBlank(e.detail > 0)}><ComposeIcon size={24} /></button>}
       {!viewingMode && <ComposeDock />}
-      {!viewingMode && route.page !== 'settings' && <GettingStarted openSettings={(tab) => navigate({ page: 'settings', tab: tab === 'accounts' ? 'mailboxes' : tab })} />}
+      {!viewingMode && route.page !== 'settings' && route.page !== 'contacts' && <GettingStarted openSettings={(tab) => navigate({ page: 'settings', tab: tab === 'accounts' ? 'mailboxes' : tab })} />}
       {!viewingMode && <SnoozePopup />}
       {shortcutsOpen && <ShortcutsHelp onClose={() => setShortcutsOpen(false)} />}
       <div className="toast-wrap" role="status" aria-live="polite">

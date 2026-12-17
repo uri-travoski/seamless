@@ -1,7 +1,7 @@
 /** Contact management (T8.11): create/edit, groups, merge, bulk actions, suggestions, import and export. All queries are per-user. */
-import type { ApiContact, ApiContactGroup, ApiContactSuggestion } from '@seamless/shared';
+import type { ApiContact, ApiContactGroup, ApiContactMailbox, ApiContactSuggestion } from '@seamless/shared';
 import { editDistance, isEmail } from '@seamless/shared';
-import { q, one, run, insertId } from '../db.ts';
+import { q, one, run, insertId, withTransaction, clientQuery } from '../db.ts';
 import { autoSaveEnabled, listContacts, rowToExport, type ContactRow } from '../contacts.ts';
 import {
   parseContactFile, parseVcards, serializeContacts, validEmails, type EmailEntry, type ExportFormat, type Mapping, type ParsedContact, type PhoneEntry,
@@ -17,7 +17,7 @@ export function toApi(c: ContactRow): ApiContact {
     emailsDetail: c.emailsDetail ?? [], phones: c.phones ?? [], groupIds: c.groupIds ?? [],
     sentCount: c.sent_count, receivedCount: c.received_count,
     lastInteractionAt: c.last_interaction_at ? new Date(Number(c.last_interaction_at)).toISOString() : null,
-    autoCreated: c.auto_created, hidden: c.hidden, noBusinessGuard: c.no_business_guard,
+    accountId: c.account_id, autoCreated: c.auto_created, hidden: c.hidden, noBusinessGuard: c.no_business_guard,
   };
 }
 
@@ -67,18 +67,33 @@ async function writeGroups(userId: number, contactId: number, groupIds: unknown)
 
 export interface ContactInput {
   displayName?: string; org?: string; notes?: string; hidden?: boolean; noBusinessGuard?: boolean;
-  emails?: unknown; phones?: unknown; groupIds?: unknown;
+  emails?: unknown; phones?: unknown; groupIds?: unknown; accountId?: number | null;
+}
+
+export async function contactMailboxes(userId: number): Promise<ApiContactMailbox[]> {
+  return q<ApiContactMailbox>('SELECT id, name, email, enabled FROM accounts WHERE user_id = ? ORDER BY lower(name), lower(email), id', [userId]);
+}
+
+async function validateMailbox(userId: number, accountId?: number | null, allowSharedSource = false): Promise<number | null> {
+  if (accountId == null) return null;
+  if (!Number.isSafeInteger(accountId) || accountId < 1 || accountId > 2147483647) throw new ContactError(400, 'Choose a valid mailbox');
+  if (await one('SELECT 1 FROM accounts WHERE id = ? AND user_id = ?', [accountId, userId])) return accountId;
+  // A contact from a shared message belongs to the reader's personal address book.
+  if (allowSharedSource && await one('SELECT 1 FROM mailbox_shares WHERE account_id = ? AND user_id = ?', [accountId, userId])) return null;
+  throw new ContactError(404, 'Mailbox not found');
 }
 
 export async function createContact(userId: number, b: ContactInput): Promise<number> {
+  const accountId = await validateMailbox(userId, b.accountId);
   const emails = cleanEmails(b.emails);
   const name = String(b.displayName ?? '').trim();
-  if (!emails.length && !name) throw new ContactError(400, 'Add a name or an email address');
+  const phones = cleanPhones(b.phones);
+  if (!emails.length && !name && !phones.length) throw new ContactError(400, 'Add a name, email address or phone number');
   const dup = await owner(userId, emails.map((e) => e.email));
   if (dup) throw new ContactError(409, `${dup.email} already belongs to ${dup.name || 'another contact'}`, { existingId: dup.id });
   const now = Date.now();
-  const id = await insertId(`INSERT INTO contacts(user_id, display_name, org, notes, phones_json, hidden, auto_created, created_at, updated_at) VALUES (?,?,?,?,?,?,false,?,?)`,
-    [userId, name, String(b.org ?? ''), String(b.notes ?? ''), JSON.stringify(cleanPhones(b.phones)), !!b.hidden, now, now]);
+  const id = await insertId(`INSERT INTO contacts(user_id, display_name, org, notes, phones_json, hidden, auto_created, created_at, updated_at, account_id) VALUES (?,?,?,?,?,?,false,?,?,?)`,
+    [userId, name, String(b.org ?? ''), String(b.notes ?? ''), JSON.stringify(phones), !!b.hidden, now, now, accountId]);
   await writeEmails(id, emails);
   await writeGroups(userId, id, b.groupIds);
   // adding by hand lifts a "removed by Undo" memory for these addresses
@@ -97,6 +112,7 @@ export async function updateContact(userId: number, id: number, b: ContactInput)
   if (b.org !== undefined) set('org', String(b.org));
   if (b.notes !== undefined) set('notes', String(b.notes));
   if (b.hidden !== undefined) set('hidden', !!b.hidden);
+  if (b.accountId !== undefined) set('account_id', await validateMailbox(userId, b.accountId));
   if (b.noBusinessGuard !== undefined) set('no_business_guard', !!b.noBusinessGuard);
   if (b.phones !== undefined) set('phones_json', JSON.stringify(cleanPhones(b.phones)));
   if (b.emails !== undefined) {
@@ -116,18 +132,30 @@ export async function promoteContact(userId: number, id: number): Promise<boolea
 // ---------- listing ----------
 
 export type ContactFilter = 'all' | 'mine' | 'auto' | 'hidden' | 'business';
-export async function queryContacts(userId: number, o: { filter?: ContactFilter | ''; sort?: string; q?: string; groupId?: number; hiddenToo?: boolean } = {}): Promise<ContactRow[]> {
-  let rows = await listContacts(userId, o.filter ? true : !!o.hiddenToo);
+export interface ContactQuery {
+  filter?: ContactFilter | '';
+  sort?: string;
+  q?: string;
+  groupId?: number;
+  hiddenToo?: boolean;
+  accountId?: number | null;
+  status?: 'active' | 'inactive';
+}
+
+export async function queryContacts(userId: number, o: ContactQuery = {}): Promise<ContactRow[]> {
+  let rows = await listContacts(userId, Boolean(o.filter || o.hiddenToo || o.status === 'inactive'));
   const f = o.filter;
-  if (f === 'mine') rows = rows.filter((c) => !c.auto_created && !c.hidden);
-  else if (f === 'auto') rows = rows.filter((c) => c.auto_created && !c.hidden);
+  if (f === 'mine') rows = rows.filter((c) => !c.auto_created && (!c.hidden || o.status === 'inactive'));
+  else if (f === 'auto') rows = rows.filter((c) => c.auto_created && (!c.hidden || o.status === 'inactive'));
   else if (f === 'hidden') rows = rows.filter((c) => c.hidden);
   else if (f === 'business') rows = rows.filter((c) => c.org !== '');
+  if (o.accountId !== undefined) rows = rows.filter((c) => c.account_id === o.accountId);
+  if (o.status) rows = rows.filter((c) => c.hidden === (o.status === 'inactive'));
   if (o.groupId) rows = rows.filter((c) => c.groupIds?.includes(o.groupId!));
   const term = (o.q ?? '').trim().toLowerCase();
   if (term) {
     const words = term.split(/\s+/);
-    rows = rows.filter((c) => { const hay = `${c.display_name} ${c.org} ${(c.emails ?? []).join(' ')}`.toLowerCase(); return words.every((w) => hay.includes(w)); });
+    rows = rows.filter((c) => { const hay = `${c.display_name} ${c.org} ${(c.emails ?? []).join(' ')} ${(c.phones ?? []).map((p) => p.value).join(' ')} ${(c.groups ?? []).join(' ')}`.toLowerCase(); return words.every((w) => hay.includes(w)); });
   }
   const used = (c: ContactRow) => c.sent_count + c.received_count;
   if (o.sort === 'name') rows.sort((a, b) => (a.display_name || a.emails?.[0] || '~').localeCompare(b.display_name || b.emails?.[0] || '~', undefined, { sensitivity: 'base' }));
@@ -199,34 +227,50 @@ export async function findDuplicates(userId: number): Promise<DuplicatePair[]> {
 
 /** Fold `mergeId` into `keepId`: every email, phone and group is kept, counts add up. */
 export async function mergeContacts(userId: number, keepId: number, mergeId: number): Promise<void> {
+  if ([keepId, mergeId].some((id) => !Number.isSafeInteger(id) || id < 1 || id > 2147483647)) throw new ContactError(400, 'Choose two valid contacts');
   if (keepId === mergeId) throw new ContactError(400, 'Pick two different contacts');
-  const rows = (await listContacts(userId, true)).filter((c) => c.id === keepId || c.id === mergeId);
-  const keep = rows.find((c) => c.id === keepId); const gone = rows.find((c) => c.id === mergeId);
-  if (!keep || !gone) throw new ContactError(404, 'Contact not found');
-  const emails = [...(keep.emailsDetail ?? [])];
-  for (const e of gone.emailsDetail ?? []) if (!emails.some((x) => x.email === e.email)) emails.push({ ...e, primary: false });
-  const digits = (s: string) => s.replace(/\D/g, '');
-  const phones = [...(keep.phones ?? [])];
-  for (const p of gone.phones ?? []) if (!phones.some((x) => digits(x.value) === digits(p.value))) phones.push(p);
-  const notes = keep.notes && gone.notes && keep.notes !== gone.notes ? `${keep.notes}\n${gone.notes}` : keep.notes || gone.notes;
-  await writeEmails(keepId, emails.map((e) => ({ email: e.email, label: e.label })));
-  for (const g of gone.groupIds ?? []) await run('INSERT INTO contact_group_members(group_id, contact_id) VALUES (?,?) ON CONFLICT DO NOTHING', [g, keepId]);
-  await run(`UPDATE contacts SET display_name = ?, org = ?, notes = ?, phones_json = ?, sent_count = ?, received_count = ?,
-      last_interaction_at = ?, auto_created = ?, hidden = ?, updated_at = ? WHERE id = ? AND user_id = ?`,
-    [keep.display_name || gone.display_name, keep.org || gone.org, notes, JSON.stringify(phones),
-      keep.sent_count + gone.sent_count, keep.received_count + gone.received_count,
-      Math.max(Number(keep.last_interaction_at ?? 0), Number(gone.last_interaction_at ?? 0)) || null,
-      keep.auto_created && gone.auto_created, keep.hidden && gone.hidden, Date.now(), keepId, userId]);
-  await run('DELETE FROM contacts WHERE id = ? AND user_id = ?', [mergeId, userId]);
+  await withTransaction(async (client) => {
+    const locked = await clientQuery(client, 'SELECT id FROM contacts WHERE user_id = ? AND id = ANY(?) ORDER BY id FOR UPDATE', [userId, [keepId, mergeId]]);
+    if (locked.length !== 2) throw new ContactError(404, 'Contact not found');
+    const rows = await listContacts(userId, true, { client, ids: [keepId, mergeId] });
+    const keep = rows.find((c) => c.id === keepId)!;
+    const gone = rows.find((c) => c.id === mergeId)!;
+    const digits = (s: string) => s.replace(/\D/g, '');
+    const phones = [...(keep.phones ?? [])];
+    for (const p of gone.phones ?? []) if (!phones.some((x) => digits(x.value) === digits(p.value))) phones.push(p);
+    const notes = keep.notes && gone.notes && keep.notes !== gone.notes ? `${keep.notes}\n${gone.notes}` : keep.notes || gone.notes;
+    await clientQuery(client, `
+      INSERT INTO contact_emails (contact_id, email, is_primary, label)
+      SELECT ?, email, is_primary AND NOT EXISTS (SELECT 1 FROM contact_emails WHERE contact_id = ? AND is_primary), label
+      FROM contact_emails WHERE contact_id = ? ON CONFLICT DO NOTHING
+    `, [keepId, keepId, mergeId]);
+    await clientQuery(client, `
+      INSERT INTO contact_group_members(group_id, contact_id)
+      SELECT group_id, ? FROM contact_group_members WHERE contact_id = ? ON CONFLICT DO NOTHING
+    `, [keepId, mergeId]);
+    await clientQuery(client, `UPDATE contacts SET display_name = ?, org = ?, notes = ?, phones_json = ?, sent_count = ?, received_count = ?,
+        last_interaction_at = ?, auto_created = ?, hidden = ?, no_business_guard = ?, account_id = COALESCE(account_id, ?),
+        updated_at = ? WHERE id = ? AND user_id = ?`,
+      [keep.display_name || gone.display_name, keep.org || gone.org, notes, JSON.stringify(phones),
+        keep.sent_count + gone.sent_count, keep.received_count + gone.received_count,
+        Math.max(Number(keep.last_interaction_at ?? 0), Number(gone.last_interaction_at ?? 0)) || null,
+        keep.auto_created && gone.auto_created, keep.hidden && gone.hidden, keep.no_business_guard || gone.no_business_guard,
+        gone.account_id, Date.now(), keepId, userId]);
+    await clientQuery(client, 'DELETE FROM contacts WHERE id = ? AND user_id = ?', [mergeId, userId]);
+  });
 }
 
 // ---------- bulk ----------
 
-export async function bulkAction(userId: number, ids: number[], action: string, groupId?: number): Promise<number> {
+export async function bulkAction(userId: number, ids: number[], action: string, groupId?: number, accountId?: number | null): Promise<number> {
   const mine = (await q<{ id: number }>('SELECT id FROM contacts WHERE user_id = ? AND id = ANY(?)', [userId, ids])).map((r) => r.id);
   if (!mine.length) return 0;
   const now = Date.now();
   switch (action) {
+    case 'move':
+      if (accountId === undefined) throw new ContactError(400, 'Choose a destination mailbox');
+      return run('UPDATE contacts SET account_id = ?, updated_at = ? WHERE user_id = ? AND id = ANY(?)',
+        [await validateMailbox(userId, accountId), now, userId, mine]);
     case 'delete': await run('DELETE FROM contacts WHERE user_id = ? AND id = ANY(?)', [userId, mine]); break;
     case 'hide': await run('UPDATE contacts SET hidden = true, updated_at = ? WHERE user_id = ? AND id = ANY(?)', [now, userId, mine]); break;
     case 'unhide': await run('UPDATE contacts SET hidden = false, updated_at = ? WHERE user_id = ? AND id = ANY(?)', [now, userId, mine]); break;
@@ -253,7 +297,7 @@ export async function deleteAutoSaved(userId: number): Promise<number> {
 // ---------- detail / lookup ----------
 
 export async function recentConversations(userId: number, id: number) {
-  const c = (await listContacts(userId, true)).find((x) => x.id === id);
+  const [c] = await listContacts(userId, true, { ids: [id] });
   if (!c) throw new ContactError(404, 'Contact not found');
   const emails = c.emails ?? [];
   const rows = await q<any>(`
@@ -268,17 +312,22 @@ export async function lookupByEmail(userId: number, email: string): Promise<ApiC
   const lc = email.trim().toLowerCase();
   const hit = await one<{ id: number }>('SELECT c.id FROM contacts c JOIN contact_emails ce ON ce.contact_id = c.id WHERE c.user_id = ? AND ce.email = ?', [userId, lc]);
   if (!hit) return null;
-  const c = (await listContacts(userId, true)).find((x) => x.id === hit.id);
+  const [c] = await listContacts(userId, true, { ids: [hit.id] });
   return c ? toApi(c) : null;
 }
 
 /** "Add to contacts" in the reading pane: a saved (not auto-saved) contact in one click. */
-export async function addSenderToContacts(userId: number, email: string, name: string): Promise<number> {
+export async function addSenderToContacts(userId: number, email: string, name: string, accountId?: number | null): Promise<number> {
   const lc = email.trim().toLowerCase();
   if (!isEmail(lc)) throw new ContactError(400, 'Not an email address');
   const have = await one<{ id: number }>('SELECT c.id FROM contacts c JOIN contact_emails ce ON ce.contact_id = c.id WHERE c.user_id = ? AND ce.email = ?', [userId, lc]);
-  if (have) { await promoteContact(userId, have.id); return have.id; }
-  return createContact(userId, { displayName: name, emails: [{ email: lc }] });
+  const mailbox = await validateMailbox(userId, accountId, true);
+  if (have) {
+    await run('UPDATE contacts SET auto_created = false, account_id = COALESCE(account_id, ?), updated_at = ? WHERE id = ? AND user_id = ?',
+      [mailbox, Date.now(), have.id, userId]);
+    return have.id;
+  }
+  return createContact(userId, { displayName: name, emails: [{ email: lc }], accountId: mailbox });
 }
 
 // ---------- autocomplete ----------
@@ -358,10 +407,11 @@ export interface ImportReport {
 
 async function findByEmails(userId: number, emails: string[]): Promise<ContactRow | null> {
   const hit = await owner(userId, emails);
-  return hit ? ((await listContacts(userId, true)).find((c) => c.id === hit.id) ?? null) : null;
+  return hit ? ((await listContacts(userId, true, { ids: [hit.id] }))[0] ?? null) : null;
 }
 
-export async function importContacts(userId: number, contacts: (ParsedContact | null)[], o: { mode: ImportMode; dryRun?: boolean; kind?: string }): Promise<ImportReport> {
+export async function importContacts(userId: number, contacts: (ParsedContact | null)[], o: { mode: ImportMode; dryRun?: boolean; kind?: string; accountId?: number | null }): Promise<ImportReport> {
+  const accountId = await validateMailbox(userId, o.accountId);
   const rep: ImportReport = { preview: !!o.dryRun, kind: o.kind ?? 'vcf', total: 0, created: 0, merged: 0, duplicates: 0, invalid: 0, skipped: 0, groupsCreated: [], skippedRows: [], sample: [] };
   const seenInFile = new Set<string>();
   const newGroups = new Set<string>();
@@ -376,7 +426,7 @@ export async function importContacts(userId: number, contacts: (ParsedContact | 
     rep.total++;
     const emails = validEmails(c);
     const rowNo = idx + (o.kind === 'csv' ? 1 : 0);
-    if (!emails.length) {
+    if (!emails.length && (c.emails.length || !c.phones.some((phone) => phone.value.trim()))) {
       rep.invalid++; rep.skipped++;
       rep.skippedRows.push({ row: rowNo, reason: c.emails.length ? 'invalid email address' : 'no email address', name: c.displayName, email: c.emails[0]?.email ?? '' });
       sample(c, 'invalid');
@@ -386,6 +436,12 @@ export async function importContacts(userId: number, contacts: (ParsedContact | 
     const inFile = known.some((e) => seenInFile.has(e));
     known.forEach((e) => seenInFile.add(e));
     const existing = await findByEmails(userId, known);
+    if (existing && o.mode === 'merge' && await owner(userId, known, existing.id)) {
+      rep.duplicates++; rep.skipped++;
+      rep.skippedRows.push({ row: rowNo, reason: 'email addresses belong to different contacts', name: c.displayName, email: emails[0].email });
+      sample(c, 'duplicate');
+      continue;
+    }
     for (const g of c.groups) if (!existingGroups.has(g.toLowerCase())) newGroups.add(g);
 
     if (existing || inFile) {
@@ -426,16 +482,16 @@ export async function importContacts(userId: number, contacts: (ParsedContact | 
     if (o.dryRun) continue;
     const gids: number[] = [];
     for (const g of c.groups) gids.push((await groupByName(userId, g, true))!);
-    await createContact(userId, { displayName: c.displayName, org: c.org, notes: c.notes, emails, phones: c.phones, groupIds: gids });
+    await createContact(userId, { displayName: c.displayName, org: c.org, notes: c.notes, emails, phones: c.phones, groupIds: gids, accountId });
   }
   rep.groupsCreated = [...newGroups];
   return rep;
 }
 
 /** Parse an uploaded file and import (or preview) it. */
-export async function importFile(userId: number, buf: Buffer, o: { mode: ImportMode; dryRun?: boolean; mapping?: Mapping }): Promise<ImportReport> {
+export async function importFile(userId: number, buf: Buffer, o: { mode: ImportMode; dryRun?: boolean; mapping?: Mapping; accountId?: number | null }): Promise<ImportReport> {
   const parsed = parseContactFile(buf, o.mapping);
-  const rep = await importContacts(userId, parsed.contacts, { mode: o.mode, dryRun: o.dryRun, kind: parsed.kind });
+  const rep = await importContacts(userId, parsed.contacts, { mode: o.mode, dryRun: o.dryRun, kind: parsed.kind, accountId: o.accountId });
   rep.flavor = parsed.flavor; rep.headers = parsed.headers; rep.mapping = parsed.mapping;
   return rep;
 }
@@ -448,8 +504,8 @@ export async function importVcf(userId: number, text: string): Promise<number> {
 
 // ---------- export ----------
 
-export async function exportContacts(userId: number, o: { format: ExportFormat; ids?: number[]; groupId?: number; filter?: ContactFilter | '' }) {
-  let rows = await queryContacts(userId, { filter: o.filter || 'all', groupId: o.groupId, sort: 'name' });
+export async function exportContacts(userId: number, o: ContactQuery & { format: ExportFormat; ids?: number[] }) {
+  let rows = await queryContacts(userId, { ...o, filter: o.filter || 'all', sort: 'name' });
   if (o.ids?.length) rows = rows.filter((c) => o.ids!.includes(c.id));
   return serializeContacts(rows.map(rowToExport), o.format);
 }

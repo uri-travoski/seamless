@@ -1989,6 +1989,13 @@ CREATE TABLE mobile_notification_accounts (
     id: 67,
     sql: `ALTER TABLE accounts ADD COLUMN show_notifications BOOLEAN NOT NULL DEFAULT true;`,
   },
+  {
+    id: 68,
+    sql: `
+ALTER TABLE contacts ADD COLUMN account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL;
+CREATE INDEX contacts_account ON contacts(account_id) WHERE account_id IS NOT NULL;
+`,
+  },
 ];
 
 /** Run `fn` in one transaction. Events emitted through the client are only turned into

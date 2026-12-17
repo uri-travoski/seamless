@@ -53,11 +53,11 @@ export function WhyLine({ email }: { email: ApiEmail }) {
 
   return (
     <div className="why-line" onClick={(e) => e.stopPropagation()}>
-      <button className="details-toggle" style={{ fontSize: 11.5 }} onClick={() => setOpen((v) => !v)}>
+      <button className="details-toggle" style={{ fontSize: 'calc(11.5px - var(--detail-font-reduction, 0px))' }} onClick={() => setOpen((v) => !v)}>
         {why.corrected ? 'Fixed by you' : WHO[why.filedBy ?? 'ai']}{pct} · why?
       </button>
       {open && (
-        <div className="why-box" style={{ fontSize: 12, color: 'var(--md-text-faint)', marginTop: 4 }}>
+        <div className="why-box" style={{ fontSize: 'calc(12px - var(--detail-font-reduction, 0px))', color: 'var(--md-text-faint)', marginTop: 4 }}>
           {why.rule && <div>Rule: <b>{why.rule.field.replace(/_/g, ' ')}</b> “{why.rule.value}”</div>}
           {why.similar && <div>Similar {why.similar.corrected ? 'message you corrected' : 'example'}: “{why.similar.subject}” from {why.similar.from}</div>}
           {why.reason && <div>Reason: {why.reason}</div>}

@@ -6,7 +6,7 @@ import { toast } from '../toast.ts';
 interface Lookup { contact: ApiContact | null; own: boolean }
 const cache = new Map<string, Lookup>();
 
-export function useMessageContact(name: string, email: string) {
+export function useMessageContact(name: string, email: string, accountId?: number) {
   const key = email.toLowerCase();
   const [lookup, setLookup] = useState<{ key: string; result: Lookup }>();
   const [saving, setSaving] = useState(false);
@@ -26,7 +26,7 @@ export function useMessageContact(name: string, email: string) {
   const add = async () => {
     setSaving(true);
     try {
-      await api.post('/api/contacts/add-sender', { email, name });
+      await api.post('/api/contacts/add-sender', { email, name, accountId });
       cache.delete(key);
       const result = await api.get<Lookup>(`/api/contacts/lookup?email=${encodeURIComponent(email)}`);
       cache.set(key, result);
@@ -46,8 +46,8 @@ export function useMessageContact(name: string, email: string) {
 }
 
 /** Contact details shown when a participant's profile is opened. */
-export default function SenderContact({ name, email }: { name: string; email: string }) {
-  const { contact: c, action, add, saving } = useMessageContact(name, email);
+export default function SenderContact({ name, email, accountId }: { name: string; email: string; accountId?: number }) {
+  const { contact: c, action, add, saving } = useMessageContact(name, email, accountId);
   return (
     <div className="sender-contact">
       {name && name !== email && <strong>{c?.displayName || name}</strong>}

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { ApiContactMailbox } from '@seamless/shared';
 import { toast } from '../../toast.ts';
 
 interface Report {
@@ -18,7 +19,10 @@ const SLOTS: { role: string; label: string; n: number }[] = [
 const csvEscape = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
 
 /** Import wizard: choose a file → preview (counts + column mapping for CSV) → choose duplicate handling → result. */
-export default function ContactImport({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+export default function ContactImport({ mailboxes, initialMailbox, onClose, onDone }: {
+  mailboxes: ApiContactMailbox[]; initialMailbox: number | null; onClose: () => void; onDone: () => void;
+}) {
+  const [mailbox, setMailbox] = useState(initialMailbox);
   const [file, setFile] = useState<File | null>(null);
   const [mode, setMode] = useState<Mode>('merge');
   const [mapping, setMapping] = useState<Record<string, string[]> | null>(null);
@@ -29,11 +33,17 @@ export default function ContactImport({ onClose, onDone }: { onClose: () => void
     const fd = new FormData();
     fd.append('file', f);
     const qs = new URLSearchParams({ mode: m });
+    if (mailbox !== null) qs.set('mailbox', String(mailbox));
     if (preview) qs.set('preview', '1');
     if (map) qs.set('mapping', JSON.stringify(map));
-    const res = await fetch(`/api/contacts/import?${qs}`, { method: 'POST', body: fd, credentials: 'same-origin' });
-    if (!res.ok) { toast('Could not read that file', 'error'); return null; }
-    return res.json();
+    try {
+      const res = await fetch(`/api/contacts/import?${qs}`, { method: 'POST', body: fd, credentials: 'same-origin' });
+      if (!res.ok) throw new Error((await res.json()).error || 'Could not import contacts');
+      return await res.json();
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Could not import contacts', 'error');
+      return null;
+    }
   };
 
   const choose = async (f: File) => {
@@ -41,6 +51,7 @@ export default function ContactImport({ onClose, onDone }: { onClose: () => void
     const r = await call(f, true, mode, null);
     setBusy(false);
     if (r) { setReport(r); setMapping(r.mapping ?? null); }
+    else setFile(null);
   };
   const repreview = async (map: Record<string, string[]>, m: Mode = mode) => {
     if (!file) return;
@@ -74,10 +85,16 @@ export default function ContactImport({ onClose, onDone }: { onClose: () => void
   return (
     <div className="contact-drawer" role="dialog" aria-label="Import contacts">
       <h3 style={{ marginTop: 0 }}>Import contacts</h3>
+      <label className="field">Import into mailbox
+        <select className="text-input" disabled={busy || Boolean(file)} value={mailbox ?? ''} onChange={(e) => setMailbox(Number(e.target.value) || null)}>
+          <option value="">Unassigned</option>
+          {mailboxes.map((account) => <option key={account.id} value={account.id}>{account.email}</option>)}
+        </select>
+      </label>
       {!file && (
         <>
-          <p className="settings-desc">Choose a <b>.vcf</b> (Apple, Android, Outlook, Thunderbird) or a <b>.csv</b> (Google Contacts, Outlook, Apple/Thunderbird, or any spreadsheet). UTF-8 and UTF-16, comma or semicolon.</p>
-          <input type="file" accept=".vcf,.csv,.json,text/vcard,text/csv,application/json" onChange={(e) => { const f = e.target.files?.[0]; if (f) void choose(f); }} />
+          <p className="settings-desc">Choose a <b>.vcf</b> (Apple, Android, Outlook, Thunderbird) or a <b>.csv</b> (Google Contacts, Outlook, Apple/Thunderbird, or any spreadsheet), or a Seamless JSON export. UTF-8 and UTF-16, comma or semicolon.</p>
+          <input type="file" aria-label="Contact file" disabled={busy} accept=".vcf,.csv,.json,text/vcard,text/csv,application/json" onChange={(e) => { const f = e.target.files?.[0]; if (f) void choose(f); }} />
         </>
       )}
       {file && report && (

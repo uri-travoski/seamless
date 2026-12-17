@@ -64,6 +64,7 @@ export interface IngestArgs {
   internalDate: Date | null;
   deliveredTo?: string | null; // envelope recipient when the transport knows it (push inbound)
   gmailTakeout?: { key: string; labels: string[]; roles: string[] };
+  onStored?: (client: PoolClient, rowId: number) => Promise<void>;
   isLive: boolean; // true for freshly arrived mail (filters + AI apply), false for backfill
 }
 
@@ -190,6 +191,7 @@ export async function ingestMessage(args: IngestArgs): Promise<IngestResult | nu
     const [row] = await clientQuery<{ id: number }>(client, insertMessage + ' RETURNING id', messageParams);
     if (!row) return 0;
     await clientQuery(client, insertFts, [row.id, ...ftsParams]);
+    await args.onStored?.(client, row.id);
     return row.id;
   });
   if (!rowId) return null; // concurrent sync already inserted this uid

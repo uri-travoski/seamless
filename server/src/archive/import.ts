@@ -220,7 +220,7 @@ async function importTemplates(imp: ImportRow, cfg: any): Promise<Counts> {
   return res;
 }
 
-async function importContacts(imp: ImportRow, cfg: any): Promise<Counts> {
+async function importContacts(imp: ImportRow, cfg: any, accountMap: Map<string, number>): Promise<Counts> {
   const res = C(); const now = Date.now();
   for (const c of cfg.contacts ?? []) {
     const emails: { email: string; primary: boolean; label: string }[] = (c.emails ?? []).map((e: any) => ({ email: String(e.email).toLowerCase(), primary: !!e.primary, label: String(e.label ?? '') }));
@@ -228,9 +228,9 @@ async function importContacts(imp: ImportRow, cfg: any): Promise<Counts> {
     const have = await one('SELECT 1 FROM contact_emails ce JOIN contacts c ON c.id = ce.contact_id WHERE c.user_id = ? AND lower(ce.email) = ANY(?)', [imp.user_id, emails.map((e) => e.email)]);
     if (have) { res.skipped++; continue; }
     const id = await insertId(
-      `INSERT INTO contacts(user_id, display_name, org, notes, auto_created, hidden, phones_json, sent_count, received_count, last_interaction_at, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+      `INSERT INTO contacts(user_id, display_name, org, notes, auto_created, hidden, phones_json, sent_count, received_count, last_interaction_at, created_at, updated_at, account_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       [imp.user_id, c.displayName ?? '', c.org ?? '', c.notes ?? '', c.autoCreated !== false, !!c.hidden, JSON.stringify(Array.isArray(c.phones) ? c.phones : []),
-        Number(c.sentCount) || 0, Number(c.receivedCount) || 0, c.lastInteractionAt ?? null, now, now]);
+        Number(c.sentCount) || 0, Number(c.receivedCount) || 0, c.lastInteractionAt ?? null, now, now, accountMap.get(c.accountKey) ?? null]);
     for (const e of emails) await run('INSERT INTO contact_emails(contact_id, email, is_primary, label) VALUES (?,?,?,?) ON CONFLICT DO NOTHING', [id, e.email, e.primary, e.label]);
     for (const g of Array.isArray(c.groups) ? c.groups : []) {
       const gid = await groupByName(imp.user_id, String(g), true);
@@ -345,7 +345,7 @@ export async function runImportSlice(importId: number, opts: { budgetMs?: number
       if (cats.filters) result.filters = await importFilters(imp, cfg, maps);
       if (cats.views) result.views = await importViews(imp, cfg);
       if (cats.templates) result.templates = await importTemplates(imp, cfg);
-      if (cats.contacts) result.contacts = await importContacts(imp, cfg);
+      if (cats.contacts) result.contacts = await importContacts(imp, cfg, accountMap);
       if (cats.businesses) result.businesses = await importBusinesses(imp, cfg, maps, accountMap);
       if (cats.senders) result.senders = await importSenders(imp, cfg);
       if (cats.appearance) result.appearance = await importAppearance(imp, cfg);

@@ -4,8 +4,8 @@
  */
 import type { ApiEmail } from '@seamless/shared';
 import { useMail, viewFilter, BULK_MAX } from './mail.ts';
-import { useCompose } from './compose.ts';
-import { api, emailSet, fetchBody } from '../api/client.ts';
+import { finishDraftSave, useCompose } from './compose.ts';
+import { api, emailSet, fetchBody, jmap } from '../api/client.ts';
 import { toast, undoToast } from '../toast.ts';
 import { navigate } from '../router.ts';
 import { fmtSnoozeLong } from '../snoozeTimes.ts';
@@ -72,6 +72,23 @@ export const actions = {
     undoToast('Moved to Bin', () => {
       void emailSet({ [id]: { mailboxIds: { [from]: true } } }).then(() => mail().refreshCurrent());
     });
+  },
+
+  /** Move the saved draft to Bin, even if the discard request is retried. */
+  discardDraft: async (id: string) => {
+    try {
+      const editor = useCompose.getState().windows.find((draft) => draft.draftId === id);
+      if (editor) await finishDraftSave(editor.key);
+      const savedId = useCompose.getState().windows.find((draft) => draft.key === editor?.key)?.draftId ?? id;
+      const { discarded } = await jmap([['Email/set', { update: { [savedId]: { mailboxIds: { 'u:trash': true } } } }, 'discarded']]);
+      if (!Object.hasOwn(discarded?.updated ?? {}, savedId)) throw new Error('Draft move failed');
+      if (editor) useCompose.getState().close(editor.key);
+      if (mail().selectedId === id || mail().selectedId === savedId) await mail().select(null);
+      await mail().refreshCurrent();
+      toast('Draft moved to Bin');
+    } catch {
+      toast('Could not discard draft', 'error');
+    }
   },
 
   markRead: (id: string, read: boolean) => mail().markRead(id, read),

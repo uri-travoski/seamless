@@ -328,6 +328,7 @@ function MessageCard({ email, expanded, onToggle, onInspect, detailsHost, reques
   const [linksOn, setLinksOn] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [noteDraft, setNoteDraft] = useState<string>();
+  const [discardingDraft, setDiscardingDraft] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -497,7 +498,14 @@ function MessageCard({ email, expanded, onToggle, onInspect, detailsHost, reques
           {!viewing && !email.keywords.$draft && <QuickReplies email={email} />}
           {!viewing && <div className="card-actions">
             {email.keywords.$draft ? (
-              <button className="btn" onClick={() => body && void openDraft(email, body)}><PencilIcon /> Edit draft</button>
+              <>
+                <button className="btn" disabled={!body || discardingDraft} onClick={() => body && void openDraft(email, body)}><PencilIcon /> Edit draft</button>
+                {email.mailboxRole === 'drafts' && <button className="btn" disabled={discardingDraft} onClick={async () => {
+                  setDiscardingDraft(true);
+                  await actions.discardDraft(email.id);
+                  setDiscardingDraft(false);
+                }}><TrashIcon /> Discard</button>}
+              </>
             ) : (
               <>
                 <button className="btn" onClick={() => void openReply(email, 'reply')}><ReplyIcon /> Reply</button>

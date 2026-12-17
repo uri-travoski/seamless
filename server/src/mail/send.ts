@@ -2,13 +2,15 @@ import { assertLive } from '../mode.ts';
 import MailComposer from 'nodemailer/lib/mail-composer/index.js';
 import fs from 'node:fs';
 import path from 'node:path';
+import type { PoolClient } from 'pg';
 import type { ComposePayload } from '@seamless/shared';
 import { roleFor, canSendRole, Forbidden } from '../auth/access.ts';
-import { q, one, run, insertId } from '../db.ts';
+import { q, one, run, insertId, clientQuery, withTransaction } from '../db.ts';
 import { randomToken, sha256 } from '../crypto.ts';
 import { config } from '../config.ts';
 import { putBlob } from '../s3.ts';
-import { ingestLocal } from './localbox.ts';
+import { ingestLocal, localMailboxId, nextLocalUid } from './localbox.ts';
+import { ingestMessage } from './ingest.ts';
 import { enqueueOp, syncManager, type AccountRow } from '../imap/sync.ts';
 import { setKeywords } from './store.ts';
 import { createPendingFollowup } from './followups.ts';
@@ -151,7 +153,7 @@ export async function buildRaw(payload: ComposePayload, acct: AccountRow, extraF
   }
 
   const composer = new MailComposer({
-    from: { name: extraFlags.ident?.name || acct.name || acct.email, address: payload.fromEmail },
+    from: extraFlags.draft && !payload.fromEmail ? undefined : { name: extraFlags.ident?.name || acct.name || acct.email, address: payload.fromEmail },
     replyTo: extraFlags.ident?.replyTo || undefined,
     to: payload.to.map((a) => ({ name: a.name, address: a.email })),
     cc: payload.cc.map((a) => ({ name: a.name, address: a.email })),
@@ -188,15 +190,15 @@ export async function buildRaw(payload: ComposePayload, acct: AccountRow, extraF
 }
 
 /** T8.11: instant "like Gmail" auto-save after a message was accepted. Never lets a contacts problem break a send. */
-export async function autoSaveForSend(userId: number, recipients: { name?: string; email: string }[], replyToEmailId?: string | null): Promise<void> {
+export async function autoSaveForSend(userId: number, accountId: number, recipients: { name?: string; email: string }[], replyToEmailId?: string | null): Promise<void> {
   try {
     let reply: { fromEmail: string; fromName: string; listMail: boolean } | null = null;
     if (replyToEmailId) {
       const o = await one<{ from_addr: string; from_name: string | null; is_newsletter: boolean; list_unsubscribe: string | null }>(
-        'SELECT from_addr, from_name, is_newsletter, list_unsubscribe FROM messages WHERE id = ?', [Number(String(replyToEmailId).replace(/^m/, '')) || 0]);
+        'SELECT from_addr, from_name, is_newsletter, list_unsubscribe FROM messages WHERE id = ? AND user_id = ?', [Number(String(replyToEmailId).replace(/^m/, '')) || 0, userId]);
       if (o) reply = { fromEmail: o.from_addr, fromName: o.from_name ?? '', listMail: o.is_newsletter || !!o.list_unsubscribe };
     }
-    const created = await autoSaveAfterSend(userId, recipients, Date.now(), reply);
+    const created = await autoSaveAfterSend(userId, recipients, Date.now(), reply, accountId);
     if (created.length) broadcast({ type: 'contactsSaved', contacts: created }, userId);
   } catch (err: any) {
     console.error('[contacts] auto-save failed:', err?.message ?? err);
@@ -255,7 +257,7 @@ export async function sendEmail(userId: number, original: ComposePayload): Promi
   if (followMsgId) {
     await createPendingFollowup(userId, followMsgId, now + payload.followupDays! * 86_400_000, { subject: payload.subject, to: envelopeTo });
   }
-  await autoSaveForSend(userId, [...payload.to, ...payload.cc, ...payload.bcc], payload.replyToEmailId);
+  await autoSaveForSend(userId, acct.id, [...payload.to, ...payload.cc, ...payload.bcc], payload.replyToEmailId);
   if (payload.replyToEmailId) await setKeywords(userId, payload.replyToEmailId, { $answered: true });
   if (payload.draftId) await destroyDraft(userId, payload.draftId);
   for (const id of payload.attachmentIds) removeUpload(id);
@@ -263,11 +265,22 @@ export async function sendEmail(userId: number, original: ComposePayload): Promi
   return { trackingToken };
 }
 
-export async function saveDraft(userId: number, original: ComposePayload): Promise<void> {
+export async function saveDraft(userId: number, original: ComposePayload, saveId?: string): Promise<string | undefined> {
+  if (saveId && !original.fromEmail && original.identityId == null) {
+    const storage = await one<AccountRow>(`
+      SELECT a.* FROM accounts a
+      WHERE a.user_id = ? AND a.inbound_kind <> 'imap_backup' AND NOT a.catchall
+        AND (a.inbound_kind <> 'imap' OR EXISTS (SELECT 1 FROM mailboxes b WHERE b.account_id = a.id AND b.role = 'drafts'))
+      ORDER BY (a.id = ?) DESC, a.enabled DESC, a.id LIMIT 1
+    `, [userId, original.accountId]);
+    if (!storage) throw new Error('There is no mailbox available to store this draft. Add a mailbox in Settings.');
+    return saveEditableDraft(userId, storage, original, null, saveId);
+  }
   userId = await actingUser(userId, original.accountId);
   const acct = await getAccount(userId, original.accountId);
   const ident = await resolveSendIdentity(userId, original);
   const payload: ComposePayload = ident ? { ...original, fromEmail: ident.email } : original;
+  if (saveId) return saveEditableDraft(userId, acct, payload, ident, saveId);
   const { raw } = await buildRaw(payload, acct, { draft: true, ident });
   if (acct.inbound_kind && acct.inbound_kind !== 'imap') {
     await ingestLocal(acct.id, 'drafts', raw);
@@ -278,6 +291,40 @@ export async function saveDraft(userId: number, original: ComposePayload): Promi
   }
   if (payload.draftId) await destroyDraft(userId, payload.draftId);
   syncManager.kick(acct.id);
+}
+
+/** Make web autosaves visible immediately and give the editor an ID for the next revision. */
+async function saveEditableDraft(userId: number, acct: AccountRow, payload: ComposePayload, ident: SendIdentity | null, saveId: string): Promise<string> {
+  const messageId = `<draft-${saveId}@seamless.local>`;
+  const priorSave = () => one<{ id: number }>('SELECT id FROM messages WHERE user_id = ? AND account_id = ? AND message_id = ? AND draft', [userId, acct.id, messageId]);
+  const existing = await priorSave();
+  if (existing) return `m${existing.id}`;
+  const local = !!acct.inbound_kind && acct.inbound_kind !== 'imap';
+  const mailbox = await one<{ id: number }>("SELECT id FROM mailboxes WHERE account_id = ? AND role = 'drafts' ORDER BY id LIMIT 1", [acct.id]);
+  const mailboxId = local ? await localMailboxId(acct.id, 'drafts') : mailbox?.id;
+  if (!mailboxId) throw new Error('The Drafts folder is not available yet.');
+  // Use a repeatable provisional UID outside the range used by IMAP moves and local folders.
+  const provisionalUid = -0x100000000 - parseInt(sha256(messageId).slice(0, 12), 16);
+  const localUid = local ? await nextLocalUid(mailboxId) : null;
+  const { raw } = await buildRaw(payload, acct, { draft: true, ident, messageId });
+  const s3Key = `msg/${acct.id}/${sha256(raw)}.eml`;
+  const result = await ingestMessage({
+    accountId: acct.id, mailboxId, uid: provisionalUid, raw, flags: new Set(['\\Draft', '\\Seen']),
+    internalDate: new Date(), isLive: false,
+    onStored: async (client, rowId) => {
+      if (localUid !== null) {
+        await clientQuery(client, 'UPDATE messages SET uid = ? WHERE id = ?', [localUid, rowId]);
+      } else {
+        await clientQuery(client, "UPDATE messages SET origin_state = 'pending_draft' WHERE id = ?", [rowId]);
+        await enqueueOp(acct.id, 'append', { s3Key, targetRole: 'drafts', pendingDraftId: rowId }, client);
+      }
+      if (payload.draftId) await deleteDraftRow(client, userId, payload.draftId);
+    },
+  });
+  const rowId = result?.rowId ?? (await priorSave())?.id;
+  if (!rowId) throw new Error('Could not save draft.');
+  syncManager.kick(acct.id);
+  return `m${rowId}`;
 }
 
 /**
@@ -322,10 +369,12 @@ export async function cancelScheduleByMessageId(messageId: string | null): Promi
 
 /** Drafts are expunged outright when sent or superseded (not moved to Trash). */
 async function destroyDraft(userId: number, draftEmailId: string): Promise<void> {
+  await withTransaction((client) => deleteDraftRow(client, userId, draftEmailId));
+}
+
+async function deleteDraftRow(client: PoolClient, userId: number, draftEmailId: string): Promise<void> {
   const rowId = Number(draftEmailId.replace(/^m/, '')) || 0;
-  const row = await one<{ account_id: number; mailbox_id: number; uid: number }>(
-    'SELECT account_id, mailbox_id, uid FROM messages WHERE id = ? AND user_id = ?', [rowId, userId]);
-  if (!row) return;
-  if (row.uid > 0) await enqueueOp(row.account_id, 'expunge', { mailboxId: row.mailbox_id, uid: row.uid });
-  await run('DELETE FROM messages WHERE id = ?', [rowId]);
+  const [row] = await clientQuery<{ account_id: number; mailbox_id: number; uid: number }>(client,
+    'DELETE FROM messages WHERE id = ? AND user_id = ? AND draft RETURNING account_id, mailbox_id, uid', [rowId, userId]);
+  if (row && row.uid > 0) await enqueueOp(row.account_id, 'expunge', { mailboxId: row.mailbox_id, uid: row.uid }, client);
 }

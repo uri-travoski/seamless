@@ -1,6 +1,6 @@
 # Contacts
 
-Seamless keeps an addressbook for you. It fills itself as you write to people, you can add and organise people by hand, and it syncs to your phone over CardDAV. Everything is under **Settings > Contacts**.
+Seamless keeps an addressbook for you. It fills itself as you write to people, you can add and organise people by hand, and it syncs to your phone over CardDAV. Open **Menu > Contacts** in the upper-right corner of Seamless or Seamless Viewer. The same address book is available from **Settings > Contacts**.
 
 ## How autocomplete works
 
@@ -19,32 +19,32 @@ Start typing in **To / Cc / Bcc** and Seamless suggests people as you type:
 
 The moment you send, everyone in To, Cc and Bcc is saved. When you reply, the person you replied to is saved too. A small "Saved Jane to contacts" message with **Undo** appears — Undo removes only that automatically created contact, and Seamless will not re-add that address on its own afterwards.
 
-Never saved automatically: `no-reply` / `do-not-reply` addresses, your own addresses and aliases, and senders of mailing-list or bulk mail. Nothing is saved in **Viewing mode**.
+Never saved automatically: `no-reply` / `do-not-reply` addresses, your own addresses and aliases, and senders of mailing-list or bulk mail. Automatic capture from mail runs in Seamless. Viewer can manage contacts locally and display contacts imported from archives.
 
 Mail you send from another app (your phone, Thunderbird) is picked up within ten minutes by a background check.
 
 ### Turning it off
 
-**Settings > Contacts > "Automatically save people I write to or reply to".** Off means *no new contacts are created* — the ones you already have stay. The sub-option **"Also save senders I reply to"** controls only the reply case (on by default). To clean up, use **Delete all auto-saved contacts** (it asks first; contacts you added, edited or kept with **Keep** are not touched).
+In **Contacts > Auto-save settings**, turn off **Automatically save people I write to or reply to**. Off means *no new contacts are created* — the ones you already have stay. The sub-option **"Also save senders I reply to"** controls only the reply case (on by default). To clean up, use **Delete all auto-saved contacts** (it asks first; contacts you added, edited or kept with **Keep** are not touched).
 
 ## Managing contacts
 
-- **Add contact** — name, organisation, several emails (with Work / Home / Other labels), phone numbers, groups, notes.
-- **Filters:** All, My contacts, Auto-saved, Hidden, Business (has an organisation). **Sort:** most used, recent, name.
-- **Keep** turns an auto-saved contact into one of "My contacts"; editing a contact does the same.
-- Click a name to open its card: all addresses, phones, how often you wrote, and your **recent conversations** with them (with shortcuts to search mail from / to them).
-- **Select** several contacts to hide, delete, make "My contact", add to or remove from a group, or export just those.
-- **Merge duplicates** lists pairs that share a name or an address; you confirm each merge. Nothing is lost: all emails, phones and groups are kept and the counts are added up.
-- In the reading pane, open **Message details → Headers & Technical Details** to see the sender’s contact details or use **Add to contacts**.
-- **Rebuild from mail** rescans your sent mail and replies (it does not undo your edits).
+- **Add contact** to save a name, organisation, email addresses, phone numbers, groups and notes. Choose a mailbox in the editor. Saving from a message uses its mailbox. Automatic saves use the sending mailbox or the mailbox where Seamless found the interaction.
+- **Search** by name, email, phone, organisation or group. Combine the **Mailbox**, **Status**, **Source** and **Group** filters. Sort by name, most used or most recent interaction. Inactive contacts are hidden from autocomplete and CardDAV.
+- The **Mailbox** column shows each contact’s current assignment. Older contacts with no recorded mailbox appear as **Unassigned**. You can assign them from the editor or the selection toolbar.
+- Select one or more contacts and choose **Move to mailbox**. The move updates the contact’s assignment while retaining its addresses, groups, notes and activity. Each email belongs to one contact in your address book, even when you write to that address from several mailboxes.
+- Select contacts to change their status, keep automatically saved entries, change group membership, delete, or export. **Keep contacts** turns auto-saved entries into manually kept contacts.
+- **Find duplicates** suggests pairs that share an email address or name. You can also select two contacts and choose **Merge selected**. Pick the contact to keep. Its mailbox takes priority, and the merge combines email addresses, phone numbers, notes, groups and interaction counts.
+- Click a name to open its details, see recent conversations and search for mail to or from its address. In the message reader, use **Message details** to add or keep the sender or open a recipient’s contact card.
+- In Seamless, **Rebuild from mail** scans sent mail and replies. It can associate unassigned contacts with a mailbox when it finds an interaction.
 
 ## Groups
 
-Create groups under **Settings > Contacts > Groups**, then add people to them from the contact editor or by selecting several contacts. In **To**, type the group's name: it expands into all its members (hidden contacts are skipped). Groups sync to phones as vCard *categories*.
+Create groups under **Contacts > Manage groups**, then add people to them from the contact editor or by selecting several contacts. In **To**, type the group's name: it expands into all its members (hidden contacts are skipped). Groups sync to phones as vCard *categories*.
 
 ## Import and export
 
-**Export** (all, the current filter, a group, or the selected contacts) in:
+**Export results** downloads the contacts matched by your search and filters. Select rows to export just those contacts. Available formats include:
 
 | Format | For |
 |---|---|
@@ -54,7 +54,7 @@ Create groups under **Settings > Contacts > Groups**, then add people to them fr
 | Generic CSV | spreadsheets: name, emails, phones, organisation, notes, groups |
 | JSON | scripts and backups |
 
-**Import** accepts .vcf (several people per file; vCard 2.1, 3.0 and 4.0; photos are ignored), Google CSV, Outlook CSV, Apple/Thunderbird CSV and any other CSV. UTF-8 and UTF-16 files, comma or semicolon separated, are detected. You always see a **preview** first: how many are new, how many already exist, how many are invalid, which groups will be created, and for CSV a **column mapping** you can change. Choose what happens to people you already have (same email):
+**Import** accepts .vcf (several people per file; vCard 2.1, 3.0 and 4.0; photos are ignored), Google CSV, Outlook CSV, Apple/Thunderbird CSV any other CSV, and Seamless JSON exports. Choose the mailbox for the new contacts before selecting the file. Existing contacts retain their mailbox when an import updates their details. UTF-8 and UTF-16 files, comma or semicolon separated, are detected. You always see a **preview** first: how many are new, how many already exist, how many are invalid, which groups will be created, and for CSV a **column mapping** you can change. Choose what happens to people you already have (same email):
 
 - **Skip** them,
 - **Merge** into the existing contact (adds emails, phones and groups, fills empty fields), or
