@@ -1,5 +1,5 @@
 import { useSession } from '../state/session.ts';
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
@@ -25,7 +25,7 @@ import {
   MinimizeIcon, MaximizeIcon, RestoreIcon, CloseIcon, UndoIcon, RedoIcon, BoldIcon, ItalicIcon,
   UnderlineIcon, StrikethroughIcon, HighlightIcon, BulletListIcon, NumberedListIcon,
   AlignLeftIcon, AlignCenterIcon, AlignRightIcon, LinkIcon, ImageIcon, ClearFormatIcon, AttachIcon, SparkleIcon, EyeIcon, EyeSlashIcon, MoreToolsIcon, TrashIcon,
-  ScheduledIcon, CaretDownIcon, TemplateIcon, KebabIcon, AlarmIcon,
+  ScheduledIcon, CaretDownIcon, CaretUpIcon, TemplateIcon, KebabIcon, AlarmIcon,
 } from '../icons.tsx';
 import { IconContext, Smiley } from '@phosphor-icons/react';
 import { ShieldIcon, LockIcon, SealCheckIcon, LockKeyIcon } from '../icons.tsx';
@@ -87,7 +87,9 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
   const [showCc, setShowCc] = useState(draft.cc.length > 0);
   const [showBcc, setShowBcc] = useState(draft.bcc.length > 0);
   const [alignOpen, setAlignOpen] = useState(false);
-  const [toolsMore, setToolsMore] = useState(initialAction?.kind === 'formatting');
+  const [toolsMore, setToolsMore] = useState(false);
+  const [formattingOpen, setFormattingOpen] = useState(initialAction?.kind === 'formatting');
+  const formattingId = useId();
   const viewingMode = useSession((s) => s.mode === 'viewing');
   const [sending, setSending] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -96,6 +98,7 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [customDt, setCustomDt] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
+  const inlineEditorScroll = useRef<HTMLDivElement>(null);
   const templates = useTemplates((s) => s.list);
   const [tplOpen, setTplOpen] = useState(false);
   const [tplFilter, setTplFilter] = useState('');
@@ -156,6 +159,31 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
     },
   });
   editorRef.current = editor;
+
+  useLayoutEffect(() => {
+    const scroll = inlineEditorScroll.current;
+    const box = scroll?.closest('.inline-compose');
+    if (!inline || !editor || !scroll || !box) return;
+    const content = editor.view.dom;
+    const initialContentHeight = content.getBoundingClientRect().height;
+    const originalBoxHeight = box.getBoundingClientRect().height;
+    const initialBoxHeight = originalBoxHeight * 1.15;
+    const initialHeight = scroll.getBoundingClientRect().height + (initialBoxHeight - originalBoxHeight);
+    const maxHeight = initialHeight + initialBoxHeight * 0.35;
+
+    // Start from the visible editor height so a long quoted message doesn't use up the growth allowance.
+    const fitReply = () => {
+      const growth = Math.max(0, content.getBoundingClientRect().height - initialContentHeight);
+      scroll.style.setProperty('--inline-reply-height', `${Math.min(initialHeight + growth, maxHeight)}px`);
+    };
+    fitReply();
+    const observer = new ResizeObserver(fitReply);
+    observer.observe(content);
+    return () => {
+      observer.disconnect();
+      scroll.style.removeProperty('--inline-reply-height');
+    };
+  }, [editor, inline]);
 
   // T6.4 F-39: which of Sign / Encrypt are possible for this From and these recipients
   const [pgpInfo, setPgpInfo] = useState<{ needsPassphrase: boolean; canSign: boolean; signReason?: string; canEncrypt: boolean; encryptReason?: string } | null>(null);
@@ -354,6 +382,55 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
     if (initialAction.kind === 'image') insertImageFile(initialAction.file);
   }, [editor, inline, initialAction]);
 
+  const tb = (active: boolean, title: string, glyph: ReactNode, run: () => void) => (
+    <button className={`icon-btn ${active ? 'active' : ''}`} title={title} aria-label={title}
+      onMouseDown={(e) => e.preventDefault()} onClick={run}>{glyph}</button>
+  );
+
+  const formattingControls = (
+    <>
+      {tb(false, 'Undo', <UndoIcon />, () => editor?.chain().focus().undo().run())}
+      {tb(false, 'Redo', <RedoIcon />, () => editor?.chain().focus().redo().run())}
+      <span className="sep" />
+      {tb(!!editor?.isActive('bold'), 'Bold', <BoldIcon />, () => editor?.chain().focus().toggleBold().run())}
+      {tb(!!editor?.isActive('italic'), 'Italic', <ItalicIcon />, () => editor?.chain().focus().toggleItalic().run())}
+      {tb(!!editor?.isActive('underline'), 'Underline', <UnderlineIcon />, () => editor?.chain().focus().toggleUnderline().run())}
+      {tb(!!editor?.isActive('strike'), 'Strikethrough', <StrikethroughIcon />, () => editor?.chain().focus().toggleStrike().run())}
+      <input type="color" title="Text color" aria-label="Text color" onChange={(e) => editor?.chain().focus().setColor(e.target.value).run()} />
+      {tb(!!editor?.isActive('highlight'), 'Highlight', <HighlightIcon />, () => editor?.chain().focus().toggleHighlight({ color: '#fff3a3' }).run())}
+      <span className="sep" />
+      {tb(!!editor?.isActive('bulletList'), 'Bullet list', <BulletListIcon />, () => editor?.chain().focus().toggleBulletList().run())}
+      {tb(!!editor?.isActive('orderedList'), 'Numbered list', <NumberedListIcon />, () => editor?.chain().focus().toggleOrderedList().run())}
+      <span className="sep" />
+      <div className="label-menu">
+        {(() => {
+          const cur = editor?.isActive({ textAlign: 'center' }) ? 'center' : editor?.isActive({ textAlign: 'right' }) ? 'right' : 'left';
+          const Cur = cur === 'center' ? AlignCenterIcon : cur === 'right' ? AlignRightIcon : AlignLeftIcon;
+          return (
+            <button className={`icon-btn align-btn ${alignOpen ? 'active' : ''}`} title="Alignment" aria-label="Alignment" aria-haspopup="menu" aria-expanded={alignOpen}
+              onMouseDown={(e) => e.preventDefault()} onClick={() => setAlignOpen((v) => !v)}><Cur /><CaretDownIcon size={9} /></button>
+          );
+        })()}
+        {alignOpen && (
+          <div className="dropdown align-pop" role="menu">
+            {([['left', 'Align left', AlignLeftIcon], ['center', 'Center', AlignCenterIcon], ['right', 'Align right', AlignRightIcon]] as const).map(([v, label, Icon]) => (
+              <button key={v} className={`icon-btn ${editor?.isActive({ textAlign: v }) ? 'active' : ''}`} title={label} aria-label={label} role="menuitem"
+                onMouseDown={(e) => e.preventDefault()} onClick={() => { editor?.chain().focus().setTextAlign(v).run(); setAlignOpen(false); }}><Icon /></button>
+            ))}
+          </div>
+        )}
+      </div>
+      <span className="sep" />
+      {tb(!!editor?.isActive('link'), 'Link', <LinkIcon />, () => {
+        if (editor?.isActive('link')) { editor.chain().focus().unsetLink().run(); return; }
+        const url = window.prompt('Link URL');
+        if (url) editor?.chain().focus().setLink({ href: url }).run();
+      })}
+      {tb(false, 'Insert image', <ImageIcon />, insertImage)}
+      {tb(false, 'Clear formatting', <ClearFormatIcon />, () => editor?.chain().focus().clearNodes().unsetAllMarks().run())}
+    </>
+  );
+
   if (inline) {
     return (
       <div className="inline-compose" aria-label="Quick reply">
@@ -367,22 +444,27 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
             <button type="button" aria-label={`Remove ${file.filename}`} onClick={() => update(draft.key, { attachments: draft.attachments.filter((entry) => entry.id !== file.id) })}><CloseIcon /></button>
           </span>
         ))}</div>}
+        {formattingOpen && <div className="editor-toolbar inline-formatting-toolbar" id={formattingId} role="group" aria-label="Formatting toolbar">
+          {formattingControls}
+        </div>}
         <div className="inline-compose-row">
-          <div className="inline-compose-editor"><EditorContent editor={editor} /></div>
+          <div className="inline-compose-editor" ref={inlineEditorScroll}><EditorContent editor={editor} /></div>
           <div className="inline-compose-controls">
-            <button className="icon-btn" aria-label="Formatting" title="Formatting" aria-expanded={toolsMore} onClick={() => setToolsMore((value) => !value)}><BoldIcon /></button>
-            {toolsMore && <>
-              <button className="icon-btn" aria-label="Bold" onClick={() => editor?.chain().focus().toggleBold().run()}><BoldIcon /></button>
-              <button className="icon-btn" aria-label="Italic" onClick={() => editor?.chain().focus().toggleItalic().run()}><ItalicIcon /></button>
-              <button className="icon-btn" aria-label="Bulleted list" onClick={() => editor?.chain().focus().toggleBulletList().run()}><BulletListIcon /></button>
-            </>}
+            <button className={`icon-btn ${formattingOpen ? 'active' : ''}`} aria-expanded={formattingOpen}
+              aria-controls={formattingOpen ? formattingId : undefined}
+              aria-label={formattingOpen ? 'Collapse formatting toolbar' : 'Expand formatting toolbar'}
+              title={formattingOpen ? 'Collapse formatting toolbar' : 'Expand formatting toolbar'}
+              onMouseDown={(event) => event.preventDefault()} onClick={() => {
+                setFormattingOpen(!formattingOpen);
+                setAlignOpen(false);
+              }}>{formattingOpen ? <CaretDownIcon /> : <CaretUpIcon />}</button>
             <button className="icon-btn" aria-label="Attach files" title="Attach files" disabled={uploading} onClick={() => fileRef.current?.click()}><AttachIcon /></button>
             <input ref={fileRef} type="file" multiple hidden onChange={(event) => { void attach(event.target.files); event.target.value = ''; }} />
             <button className="icon-btn" aria-label="Insert emoji" title="Insert emoji" aria-expanded={emojiOpen} onClick={() => setEmojiOpen((value) => !value)}><Smiley /></button>
             {emojiOpen && <div className="inline-emoji" aria-label="Emoji choices">{['🙂', '👍', '🎉', '❤️', '🙏'].map((emoji) => (
               <button type="button" key={emoji} onClick={() => { editor?.chain().focus().insertContent(emoji).run(); setEmojiOpen(false); }}>{emoji}</button>
             ))}</div>}
-            <button className="icon-btn" aria-label="Insert image" title="Insert image" onClick={insertImage}><ImageIcon /></button>
+            {!formattingOpen && <button className="icon-btn" aria-label="Insert image" title="Insert image" onClick={insertImage}><ImageIcon /></button>}
             <button className="btn primary" disabled={sending || uploading || !(draft.inlineEdited || draft.attachments.length)} onClick={() => void doSend()}>{sending ? 'Sending…' : 'Send'}</button>
             <button className="btn" disabled={sending} onClick={() => close(draft.key)}>Discard</button>
           </div>
@@ -407,11 +489,6 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
   const cryptoActive = !!(draft.pgpSign || draft.pgpEncrypt || draft.smimeSign || draft.smimeEncrypt);
   const cryptoShown = toolsMore || cryptoActive;
   const tracked = draft.track && !cryptoActive;
-
-  const tb = (active: boolean, title: string, glyph: ReactNode, run: () => void) => (
-    <button className={`icon-btn ${active ? 'active' : ''}`} title={title}
-      onMouseDown={(e) => e.preventDefault()} onClick={run}>{glyph}</button>
-  );
 
   return (
     <IconContext.Provider value={{ weight: 'regular', size: 16 }}>
@@ -462,45 +539,7 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
         </div>
 
         <div className="editor-toolbar">
-          {tb(false, 'Undo', <UndoIcon />, () => editor?.chain().focus().undo().run())}
-          {tb(false, 'Redo', <RedoIcon />, () => editor?.chain().focus().redo().run())}
-          <span className="sep" />
-          {tb(!!editor?.isActive('bold'), 'Bold', <BoldIcon />, () => editor?.chain().focus().toggleBold().run())}
-          {tb(!!editor?.isActive('italic'), 'Italic', <ItalicIcon />, () => editor?.chain().focus().toggleItalic().run())}
-          {tb(!!editor?.isActive('underline'), 'Underline', <UnderlineIcon />, () => editor?.chain().focus().toggleUnderline().run())}
-          {tb(!!editor?.isActive('strike'), 'Strikethrough', <StrikethroughIcon />, () => editor?.chain().focus().toggleStrike().run())}
-          <input type="color" title="Text color" onChange={(e) => editor?.chain().focus().setColor(e.target.value).run()} />
-          {tb(!!editor?.isActive('highlight'), 'Highlight', <HighlightIcon />, () => editor?.chain().focus().toggleHighlight({ color: '#fff3a3' }).run())}
-          <span className="sep" />
-          {tb(!!editor?.isActive('bulletList'), 'Bullet list', <BulletListIcon />, () => editor?.chain().focus().toggleBulletList().run())}
-          {tb(!!editor?.isActive('orderedList'), 'Numbered list', <NumberedListIcon />, () => editor?.chain().focus().toggleOrderedList().run())}
-          <span className="sep" />
-          <div className="label-menu">
-            {(() => {
-              const cur = editor?.isActive({ textAlign: 'center' }) ? 'center' : editor?.isActive({ textAlign: 'right' }) ? 'right' : 'left';
-              const Cur = cur === 'center' ? AlignCenterIcon : cur === 'right' ? AlignRightIcon : AlignLeftIcon;
-              return (
-                <button className={`icon-btn align-btn ${alignOpen ? 'active' : ''}`} title="Alignment" aria-haspopup="menu" aria-expanded={alignOpen}
-                  onMouseDown={(e) => e.preventDefault()} onClick={() => setAlignOpen((v) => !v)}><Cur /><CaretDownIcon size={9} /></button>
-              );
-            })()}
-            {alignOpen && (
-              <div className="dropdown align-pop" role="menu">
-                {([['left', 'Align left', AlignLeftIcon], ['center', 'Center', AlignCenterIcon], ['right', 'Align right', AlignRightIcon]] as const).map(([v, label, Icon]) => (
-                  <button key={v} className={`icon-btn ${editor?.isActive({ textAlign: v }) ? 'active' : ''}`} title={label} aria-label={label} role="menuitem"
-                    onMouseDown={(e) => e.preventDefault()} onClick={() => { editor?.chain().focus().setTextAlign(v).run(); setAlignOpen(false); }}><Icon /></button>
-                ))}
-              </div>
-            )}
-          </div>
-          <span className="sep" />
-          {tb(!!editor?.isActive('link'), 'Link', <LinkIcon />, () => {
-            if (editor?.isActive('link')) { editor.chain().focus().unsetLink().run(); return; }
-            const url = window.prompt('Link URL');
-            if (url) editor?.chain().focus().setLink({ href: url }).run();
-          })}
-          {tb(false, 'Insert image', <ImageIcon />, insertImage)}
-          {tb(false, 'Clear formatting', <ClearFormatIcon />, () => editor?.chain().focus().clearNodes().unsetAllMarks().run())}
+          {formattingControls}
           <button className={`icon-btn ${cryptoShown ? 'active' : ''}`} title={cryptoShown ? 'Hide signing and encryption' : 'More: signing and encryption'} aria-pressed={cryptoShown}
             onMouseDown={(e) => e.preventDefault()} onClick={() => setToolsMore((v) => !v)}><MoreToolsIcon /></button>
           {cryptoShown && (<>

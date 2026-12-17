@@ -1,7 +1,7 @@
 import { createPortal } from 'react-dom';
 import interLatin from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url';
 import MessageDetails, { type MessageDetailSection } from './MessageDetails.tsx';
-import { Suspense, useEffect, useId, useRef, useState } from 'react';
+import { Suspense, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { stopWithUndo, keepMessage, keepAllFrom } from './settings/DisposableSettings.tsx';
 import type { ApiEmail, ApiEmailBody } from '@seamless/shared';
 import { useMail } from '../state/mail.ts';
@@ -25,10 +25,10 @@ import { ComposeWindow } from './ComposeDock.tsx';
 import type { InlineReplyAction } from './ComposeWindow.tsx';
 import { MoveMenu } from './MessageList.tsx';
 import {
-  EyeIcon, ImageIcon, AttachIcon, PencilIcon, ReplyIcon, ReplyAllIcon, ForwardIcon, DownloadIcon,
-  EnvelopeOpenIcon, BackIcon, CaretLeftIcon, CaretRightIcon, ArchiveIcon, ArchiveToolbarIcon, JunkIcon, TrashIcon, EnvelopeIcon, SparkleIcon, CloseIcon,
+  EyeIcon, ImageIcon, AttachIcon, PencilIcon, ReplyIcon, ReplyAllIcon, ForwardIcon,
+  EnvelopeOpenIcon, BackIcon, ArchiveIcon, ArchiveToolbarIcon, JunkIcon, TrashIcon, EnvelopeIcon, SparkleIcon, CloseIcon,
   KebabIcon, SourceIcon, NoteIcon, ScheduledIcon, RestoreMailIcon, StarIcon, InboxIcon, ShieldWarnIcon, SidebarCollapseIcon,
-  SnoozeIcon, CaretDownIcon, BoldIcon,
+  SnoozeIcon, CaretDownIcon, CaretUpIcon,
 } from '../icons.tsx';
 import { IconContext, Smiley } from '@phosphor-icons/react';
 import SharedThread from './SharedThread.tsx';
@@ -405,6 +405,10 @@ function MessageCard({ email, expanded, onToggle, onInspect, detailsHost, reques
         <div className="card-context">
           <button className="icon-btn" title="Star message" aria-label="Star message" aria-pressed={!!email.keywords.$flagged}
             onClick={() => actions.star(email.id)}><StarIcon weight={email.keywords.$flagged ? 'fill' : 'regular'} /></button>
+          {expanded && <button className="icon-btn" title="Personal note for this message" aria-label="Personal note for this message"
+            onClick={(event) => {
+              onInspect('note', event.currentTarget);
+            }}><NoteIcon weight={email.hasNote ? 'fill' : 'regular'} /></button>}
           {!expanded && email.hasAttachment && <button className="icon-btn" title="Open attachments" aria-label="Open attachments" onClick={onToggle}><AttachIcon /></button>}
           {expanded && !viewing && !email.keywords.$draft && <>
             <button className="icon-btn" title="Reply" aria-label="Reply" onClick={() => actions.reply(email.id)}><ReplyIcon /></button>
@@ -491,20 +495,17 @@ function MessageCard({ email, expanded, onToggle, onInspect, detailsHost, reques
           )}
           {imagePreview && <ImageLightbox image={imagePreview} onClose={() => setImagePreview(null)} />}
           {!viewing && !email.keywords.$draft && <QuickReplies email={email} />}
-          <div className="card-actions">
-            {viewing ? (
-              <a className="btn card-export" href={`/api/raw/${email.id}`}><DownloadIcon /> Export (.eml)</a>
-            ) : email.keywords.$draft ? (
+          {!viewing && <div className="card-actions">
+            {email.keywords.$draft ? (
               <button className="btn" onClick={() => body && void openDraft(email, body)}><PencilIcon /> Edit draft</button>
             ) : (
               <>
                 <button className="btn" onClick={() => void openReply(email, 'reply')}><ReplyIcon /> Reply</button>
                 <button className="btn" onClick={() => void openReply(email, 'replyAll')}><ReplyAllIcon /> Reply all</button>
                 <button className="btn" onClick={() => void openReply(email, 'forward')}><ForwardIcon /> Forward</button>
-                <a className="btn card-export" href={`/api/raw/${email.id}`}><DownloadIcon /> Export (.eml)</a>
               </>
             )}
-          </div>
+          </div>}
 
         </>
       )}
@@ -615,7 +616,7 @@ function InlineReply({ email }: { email: ApiEmail }) {
           <span className="inline-reply-avatar" style={{ background: email.accountColor }} aria-hidden="true">{name.trim().charAt(0).toUpperCase()}</span>
           <button className="inline-reply-start" onClick={() => void start()} disabled={opening}>{opening ? 'Opening reply…' : `Reply to ${name}…`}</button>
           <div className="inline-compose-controls">
-            <button className="icon-btn" aria-label="Formatting" title="Formatting" disabled={opening} onClick={() => void start({ kind: 'formatting' })}><BoldIcon /></button>
+            <button className="icon-btn" aria-label="Expand formatting toolbar" title="Expand formatting toolbar" disabled={opening} onClick={() => void start({ kind: 'formatting' })}><CaretUpIcon /></button>
             <button className="icon-btn" aria-label="Attach files" title="Attach files" disabled={opening} onClick={() => attachments.current?.click()}><AttachIcon /></button>
             <input ref={attachments} type="file" multiple hidden onChange={(event) => {
               const files = Array.from(event.target.files ?? []);
@@ -642,7 +643,7 @@ export default function ReadingPane() {
   const viewing = useSession((s) => s.mode === 'viewing');
   const selectedId = useMail((s) => s.selectedId);
   const threadIds = useMail((s) => s.threadIds);
-  const listIds = useMail((s) => s.ids);
+  const initialExpandedIds = useMail((s) => s.initialExpandedIds);
   const emails = useMail((s) => s.emails);
   const select = useMail((s) => s.select);
   const markRead = useMail((s) => s.markRead);
@@ -666,7 +667,8 @@ export default function ReadingPane() {
   const selected = selectedId ? emails[selectedId] : null;
   const detailsOpen = !detailsClosed;
   const openedId = selected && !selected.keywords.$draft ? selected.id : null;
-  const selectedIndex = selectedId ? threadIds.indexOf(selectedId) : -1;
+  const readingId = selectedId && (initialExpandedIds.includes(selectedId) ? selectedId : initialExpandedIds[0] ?? selectedId);
+  const readingIndex = readingId ? threadIds.indexOf(readingId) : -1;
 
   useEffect(() => {
     if (openedId) acknowledgeMessageNotifications(openedId);
@@ -675,9 +677,11 @@ export default function ReadingPane() {
   useEffect(() => {
     setSummary(null);
     setTeachOpen(false);
-    // expand the selected message + last in thread
-    if (selectedId) setExpanded(new Set([selectedId, ...(threadIds.length ? [threadIds[threadIds.length - 1]] : [])]));
-  }, [selectedId, threadIds.length > 0 ? threadIds[threadIds.length - 1] : '']);
+  }, [selectedId]);
+
+  useLayoutEffect(() => {
+    setExpanded(new Set(initialExpandedIds));
+  }, [initialExpandedIds]);
 
   useEffect(() => {
     setDetailsClosed(false);
@@ -688,9 +692,9 @@ export default function ReadingPane() {
   useEffect(() => {
     const container = readScroll.current;
     if (!container) return;
-    if (selectedIndex <= 0) container.scrollTop = 0;
-    else container.querySelector(`[data-message-id="${CSS.escape(selectedId ?? '')}"]`)?.scrollIntoView({ block: 'start' });
-  }, [selectedId, selectedIndex]);
+    if (readingIndex <= 0) container.scrollTop = 0;
+    else container.querySelector(`[data-message-id="${CSS.escape(readingId ?? '')}"]`)?.scrollIntoView({ block: 'start' });
+  }, [readingId, readingIndex]);
 
   if (!selected) {
     return (
@@ -706,7 +710,7 @@ export default function ReadingPane() {
 
   const thread = (threadIds.length ? threadIds : [selected.id]).map((id) => emails[id]).filter(Boolean) as ApiEmail[];
   const request = inspection?.selectedId === selected.id ? inspection : undefined;
-  const inspected = (request && thread.find((email) => email.id === request.emailId)) || selected;
+  const inspected = (request && thread.find((email) => email.id === request.emailId)) || (readingId && emails[readingId]) || selected;
 
   const inspect = (emailId: string, section: MessageDetailSection, trigger: HTMLButtonElement) => {
     lastDetailsTrigger.current = trigger;
@@ -772,9 +776,6 @@ export default function ReadingPane() {
   };
 
   const inBin = selected.mailboxRole === 'trash' || selected.mailboxRole === 'junk';
-  const indexInList = listIds.indexOf(selected.id);
-  const newer = indexInList > 0 ? listIds[indexInList - 1] : undefined;
-  const older = indexInList >= 0 ? listIds[indexInList + 1] : undefined;
 
   return (
     <section className="read-pane">
@@ -783,10 +784,6 @@ export default function ReadingPane() {
         <div className="read-toolbar-main">
           <div className="read-toolbar-group" role="group" aria-label="Message navigation">
             <button className="icon-btn" title="Back to list (u)" aria-label="Back to list" onClick={() => void select(null)}><BackIcon /></button>
-            <button className="icon-btn" title="Newer message (k)" aria-label="Newer message" disabled={!newer}
-              onClick={() => newer && void select(newer)}><CaretLeftIcon /></button>
-            <button className="icon-btn" title="Older message (j)" aria-label="Older message" disabled={!older}
-              onClick={() => older && void select(older)}><CaretRightIcon /></button>
           </div>
           <div className="read-toolbar-group read-selection" role="group" aria-label="Bulk selection">
             <input type="checkbox" className="row-check" aria-label="Select thread messages"
@@ -816,6 +813,8 @@ export default function ReadingPane() {
             <LabelPicker value={bulk ? [] : selected.labelIds} accountId={bulk ? undefined : selected.accountId}
               onChange={(ids) => { if (bulk && ids[0] != null) void runBulk('label', ids[0]); else if (!bulk) applyLabels(selected.id, ids); }} />
             <button className={`icon-btn ${selected.keywords.$flagged ? 'active' : ''}`} title="Star (s)" onClick={() => act('star', () => actions.star(selected.id))}><StarIcon weight={selected.keywords.$flagged ? 'fill' : 'regular'} /></button>
+            <button className="icon-btn read-personal-note" aria-label="Personal note" title="Personal note"
+              onClick={(event) => inspect(inspected.id, 'note', event.currentTarget)}><NoteIcon weight={inspected.hasNote ? 'fill' : 'regular'} /></button>
           </div>
           <div className="read-toolbar-group" role="group" aria-label="More message actions">
             <ToolbarMore email={selected} />
@@ -838,7 +837,6 @@ export default function ReadingPane() {
               if (detailsOpen) closeDetails();
               else {
                 setInspection(undefined);
-                setExpanded((ids) => ids.has(selected.id) ? ids : new Set([...ids, selected.id]));
                 setDetailsClosed(false);
               }
             }}><SidebarCollapseIcon weight={detailsOpen ? 'fill' : 'regular'} /></button>

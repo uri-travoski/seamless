@@ -113,6 +113,7 @@ interface MailState {
   pageIndex: number;                // paged lists (> PAGINATE_AT): the page on screen; ids then holds ONLY that page
   selectedId: string | null;
   threadIds: string[];
+  initialExpandedIds: string[];
   online: boolean;
   checked: Set<string>;             // ids selected via row checkboxes for bulk actions
 
@@ -128,7 +129,7 @@ interface MailState {
   loadPage: (page: number) => Promise<void>;
   goToPage: (page: number) => Promise<void>;
   refreshCurrent: () => Promise<void>;
-  select: (id: string | null) => Promise<void>;
+  select: (id: string | null, options?: { preferUnread?: boolean }) => Promise<void>;
   patchEmail: (id: string, patch: Partial<ApiEmail>) => void;
 
   markRead: (id: string, read: boolean) => void;
@@ -170,6 +171,7 @@ export const useMail = create<MailState>((set, get) => ({
   loadingPages: new Set(),
   selectedId: null,
   threadIds: [],
+  initialExpandedIds: [],
   online: true,
   checked: new Set(),
 
@@ -333,26 +335,34 @@ export const useMail = create<MailState>((set, get) => ({
     }
   },
 
-  select: async (id) => {
-    if (!id) { set({ selectedId: null, threadIds: [] }); return; }
+  select: async (id, { preferUnread = false } = {}) => {
+    if (!id) { set({ selectedId: null, threadIds: [], initialExpandedIds: [] }); return; }
     const email = get().emails[id];
-    set({ selectedId: id, threadIds: email ? [id] : [] });
-    if (email && email.keywords.$seen !== true) get().markRead(id, true);
-    if (email) {
-      try {
-        const thread = await getThread(email.threadId);
-        const threadIds = thread.includes(id) ? thread : [id];
-        if (get().selectedId !== id) return;
-        const missing = threadIds.filter((tid) => !get().emails[tid]);
-        if (missing.length) {
-          const fetched = await getEmailsByIds(missing);
-          if (get().selectedId !== id) return;
-          const emailMap = { ...get().emails };
-          for (const e of fetched) emailMap[e.id] = e;
-          set({ emails: emailMap });
-        }
-        set({ threadIds });
-      } catch { /* offline: single message view */ }
+    const wasUnread = !!email && email.keywords.$seen !== true;
+    const openingIds = email && (!preferUnread || wasUnread) ? [id] : [];
+    set({ selectedId: id, threadIds: email ? [id] : [], initialExpandedIds: openingIds });
+    if (!email) return;
+    if (wasUnread) get().markRead(id, true);
+
+    const stillOpening = () => get().selectedId === id && get().initialExpandedIds === openingIds;
+    try {
+      const thread = await getThread(email.threadId);
+      if (!stillOpening()) return;
+      const threadIds = thread.includes(id) ? thread : [id];
+      const missing = threadIds.filter((tid) => !get().emails[tid]);
+      const fetched = missing.length ? await getEmailsByIds(missing) : [];
+      if (!stillOpening()) return;
+
+      const emails = { ...get().emails };
+      for (const message of fetched) emails[message.id] = message;
+      // The selected message may already have been marked read by the optimistic update above.
+      const unreadIds = preferUnread ? threadIds.filter((tid) =>
+        tid === id ? wasUnread : emails[tid] && emails[tid].keywords.$seen !== true,
+      ) : [];
+      const initialExpandedIds = unreadIds.length ? unreadIds : [...new Set([id, threadIds[threadIds.length - 1]])];
+      set({ emails, threadIds, initialExpandedIds });
+    } catch {
+      if (stillOpening()) set({ initialExpandedIds: [id] }); // Offline: show the selected message.
     }
   },
 

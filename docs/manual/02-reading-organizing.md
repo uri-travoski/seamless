@@ -48,17 +48,17 @@ Tick one or more checkboxes and a bulk toolbar appears: mark read/unread, move, 
 
 ## The reading pane
 
-Opening a message shows the whole **conversation**. Collapsed rows show the sender, recipient hint, time, and a preview. Click the sender row to expand it and see the full sender address, delivery route and message. Expanded mail offers **Reply**, **Reply all**, **Forward**, and **Export (.eml)** where the mailbox allows it.
+Opening a message from the list shows the whole **conversation**. If the conversation contains unread messages, only those messages expand automatically. Collapsed rows show the sender, recipient hint, time, and a preview. Click the sender row to expand it and see the full sender address, delivery route and message. Expanded mail offers **Reply**, **Reply all**, and **Forward** in live Seamless. In Seamless and Viewer, use **More > Download .eml** to export a message.
 
 - **Attachments** appear in rows under the message. Image attachments have thumbnails, as do embedded JPEG, PNG, GIF, WebP and AVIF images wider or taller than 450 pixels. Click an image thumbnail to view it full size or download the original. PDF tiles show a first-page preview when available. Other files have an icon tile. Click a file tile to download it.
-- The toolbar groups navigation, message selection, filing, and organizing. The selection menu can select one email or the entire thread. **Summarize with AI** sits beside the message count and latest message time.
-- **Headers & Technical Details** in Message details shows the full sender address, receiving mailbox and contact actions. It also shows the filing explanation when one is available.
+- The toolbar groups message selection, filing, and organizing. The note icon beside Star on an expanded message opens that message’s personal note. The note icon in the reading toolbar opens the note for the message currently shown in the sidebar. The selection menu can select one email or the entire thread. **Summarize with AI** sits beside the message count and latest message time.
+- **Headers & Technical Details** in Message details shows a table with message addresses, the exact date, the receiving mailbox, and message size. It also shows the filing explanation when one is available.
 
 ### Message details sidebar
 
 Messages are centered in a reading column with a maximum width. Opening an email also opens **Message details**. It sits beside the conversation when there is room and below it on narrow screens. Use the panel icon at the right end of the toolbar to hide or reopen it. Details follow the expanded message as you scroll. Use the sender and date dropdown to inspect another message without scrolling.
 
-The sidebar starts with To and Cc recipients. Use the copy button to copy an address or the contact button to view and save that person’s contact details. Use the pencil on the yellow **Personal note** card to edit it. Team notes stay on a green card in shared mailboxes. **Message Open Info** shows real and likely automatic opens in a timeline. **Headers & Technical Details** and **Message activity** open on demand. The message’s More menu takes you directly to each section. In Viewer, the sidebar shows notes, headers and available activity on backed-up mail.
+The sidebar starts with the subject, sender, and To and Cc recipients. Use the copy button to copy an address or the contact button to view and save that person’s contact details. Use **Keep contact** to save an automatically created sender contact. Use the prompt or pencil on the yellow **Personal Note** card to edit it. Team notes stay on a green card in shared mailboxes. **Message Open Info** shows real and likely automatic opens in a timeline. Repeated proxy hits from the same network and minute are grouped, with individual opens below each summary. Choose **View full activity report** for the complete report. **Headers & Technical Details** and **Message activity** open on demand. The message’s More menu takes you directly to each section. In Viewer, the sidebar shows notes, headers and available activity on backed-up mail.
 
 ## Labels
 
@@ -123,7 +123,7 @@ Press **?** for the full list. Turn shortcuts on or off there or in **Settings >
 | Click **Inbox**, another folder, a label, or a pinned view in the sidebar | Returns to that list, closes the open message, and clears bulk selection. Clicking the active folder works too. |
 | Press **g**, then **i**, **s**, **b**, **t**, or **d** | Opens Inbox, Starred, Snoozed, Sent, or Drafts in the current mailbox scope. |
 | Press **j** or **k** in a list, then **Enter** or **o** | Highlights the older or newer row. Open it when you are ready to read. |
-| Press **j** or **k** while reading, or use **Older message** and **Newer message** | Opens the adjacent loaded message in the current list. |
+| Press **j** or **k** while reading | Opens the adjacent loaded message in the current list. |
 | Press **u** or click the back arrow | Returns to the current list. **Shift+U** marks the open message unread and returns to the list. |
 | Press **x** or a selection shortcut | **x** toggles the highlighted or open message. Press `*` then **a** or **n** to select loaded rows or clear the selection. Use **r** or **u** for read or unread, and **s** or **t** for starred or unstarred. |
 

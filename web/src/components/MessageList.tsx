@@ -196,7 +196,7 @@ function Row({ email, selected, focused, onMenu }: { email: ApiEmail; selected: 
       {swipe.dx !== 0 && <div className={`swipe-under ${swipe.dx < 0 ? 'left' : 'right'}`}>{swipe.dx < 0 ? <ArchiveIcon /> : <EnvelopeOpenIcon />}</div>}
       <div className={`msg-row ${unread ? 'unread' : ''} ${selected ? 'selected' : ''} ${focused ? 'keyboard-focused' : ''} ${isChecked ? 'checked' : ''}`}
         style={{ height: '100%', transform: swipe.dx ? `translateX(${swipe.dx}px)` : undefined }}
-        onClick={() => void select(email.id)} onContextMenu={(e) => onMenu(e, email)} {...swipe.handlers}>
+        onClick={() => void select(email.id, { preferUnread: true })} onContextMenu={(e) => onMenu(e, email)} {...swipe.handlers}>
         <span className="acct-bar" style={{ background: email.accountColor }} title={email.accountEmail} />
         <div className="star-col">
           <input type="checkbox" className="row-check" checked={isChecked} title="Select (x)" aria-label="Select"
@@ -242,7 +242,7 @@ function TableRow({ email, selected, focused, onMenu }: { email: ApiEmail; selec
 
   return (
     <div className={`msg-row table ${unread ? 'unread' : ''} ${selected ? 'selected' : ''} ${focused ? 'keyboard-focused' : ''} ${isChecked ? 'checked' : ''}`} style={{ height: '100%' }}
-      onClick={() => void select(email.id)} onContextMenu={(e) => onMenu(e, email)}>
+      onClick={() => void select(email.id, { preferUnread: true })} onContextMenu={(e) => onMenu(e, email)}>
       <span className="acct-bar" style={{ background: email.accountColor }} title={email.accountEmail} />
       <input type="checkbox" className="row-check" checked={isChecked} title="Select (x)" aria-label="Select"
         onClick={(e) => e.stopPropagation()} onChange={(e) => toggleChecked(email.id, e.target.checked)} />
@@ -377,13 +377,13 @@ export default function MessageList() {
         const next = st.ids[idx < 0 ? 0 : idx + (k === 'j' ? 1 : -1)];
         if (next) {
           handled();
-          if (opened) void st.select(next);
+          if (opened) void st.select(next, { preferUnread: true });
           else setFocusedId(next);
         }
       }
       else if ((k === 'o' || (k === 'Enter' && !target.closest('button, a, summary'))) && !opened) {
         const id = idx >= 0 ? st.ids[idx] : st.ids[0];
-        if (id) { handled(); void st.select(id); }
+        if (id) { handled(); void st.select(id, { preferUnread: true }); }
       }
       else if (k === 'u' && opened) { handled(); setFocusedId(opened); void st.select(null); }
       else if (k === 'c') { handled(); void useCompose.getState().openBlank(); }

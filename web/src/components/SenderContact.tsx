@@ -6,31 +6,48 @@ import { toast } from '../toast.ts';
 interface Lookup { contact: ApiContact | null; own: boolean }
 const cache = new Map<string, Lookup>();
 
-/** Sender address and contact actions in the message inspector. */
-export default function SenderContact({ name, email }: { name: string; email: string }) {
+export function useMessageContact(name: string, email: string) {
   const key = email.toLowerCase();
-  const [info, setInfo] = useState<Lookup | null>(cache.get(key) ?? null);
+  const [lookup, setLookup] = useState<{ key: string; result: Lookup }>();
+  const [saving, setSaving] = useState(false);
+  const info = lookup?.key === key ? lookup.result : cache.get(key);
 
   useEffect(() => {
     let live = true;
     if (!email) return;
-    if (cache.has(key)) { setInfo(cache.get(key)!); return; }
-    void api.get<Lookup>(`/api/contacts/lookup?email=${encodeURIComponent(email)}`).then((r) => { cache.set(key, r); if (live) setInfo(r); }).catch(() => {});
+    if (cache.has(key)) return;
+    void api.get<Lookup>(`/api/contacts/lookup?email=${encodeURIComponent(email)}`).then((result) => {
+      cache.set(key, result);
+      if (live) setLookup({ key, result });
+    }).catch(() => {});
     return () => { live = false; };
-  }, [key]);
+  }, [email, key]);
 
-  const add = async (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const add = async () => {
+    setSaving(true);
     try {
       await api.post('/api/contacts/add-sender', { email, name });
       cache.delete(key);
-      setInfo((await api.get<Lookup>(`/api/contacts/lookup?email=${encodeURIComponent(email)}`)));
+      const result = await api.get<Lookup>(`/api/contacts/lookup?email=${encodeURIComponent(email)}`);
+      cache.set(key, result);
+      setLookup({ key, result });
       toast(`${name || email} added to contacts`);
     } catch { toast('Could not add to contacts', 'error'); }
+    finally { setSaving(false); }
   };
 
-  const c = info?.contact ?? null;
-  const saved = !!c && !c.autoCreated;
+  const contact = info?.contact ?? null;
+  return {
+    contact,
+    action: info && !info.own && (!contact || contact.autoCreated) ? (contact ? 'Keep contact' : 'Add to contacts') : null,
+    add,
+    saving,
+  };
+}
+
+/** Contact details shown when a participant's profile is opened. */
+export default function SenderContact({ name, email }: { name: string; email: string }) {
+  const { contact: c, action, add, saving } = useMessageContact(name, email);
   return (
     <div className="sender-contact">
       {name && name !== email && <strong>{c?.displayName || name}</strong>}
@@ -41,9 +58,8 @@ export default function SenderContact({ name, email }: { name: string; email: st
         {c.autoCreated ? 'Auto-saved' : 'In your contacts'} · sent {c.sentCount} · received {c.receivedCount}
         {c.lastInteractionAt ? ` · last ${new Date(c.lastInteractionAt).toLocaleDateString()}` : ''}
       </span>}
-      {info && !info.own && !saved && (
-        <button className="btn ghost small" onClick={add}
-          title={c ? 'Auto-saved — keep as a contact' : 'Save this sender'}>{c ? 'Keep contact' : 'Add to contacts'}</button>
+      {action && (
+        <button className="btn ghost small" disabled={saving} onClick={() => void add()}>{action}</button>
       )}
     </div>
   );
