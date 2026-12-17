@@ -58,7 +58,7 @@ Opening a message shows the whole **conversation**. Collapsed rows show the send
 
 Messages are centered in a reading column with a maximum width. Opening an email also opens **Message details**. It sits beside the conversation when there is room and below it on narrow screens. Use the panel icon at the right end of the toolbar to hide or reopen it. Details follow the expanded message as you scroll. Use the sender and date dropdown to inspect another message without scrolling.
 
-The sidebar starts with To and Cc recipients and a button to copy each address. Use the pencil on the yellow **Personal note** card to edit it. Team notes stay on a green card in shared mailboxes. **Message Open Info** shows real and likely automatic opens in a timeline. **Headers & Technical Details** and **Message activity** open on demand. The message’s More menu takes you directly to each section. In Viewer, the sidebar shows notes, headers and available activity on backed-up mail.
+The sidebar starts with To and Cc recipients. Use the copy button to copy an address or the contact button to view and save that person’s contact details. Use the pencil on the yellow **Personal note** card to edit it. Team notes stay on a green card in shared mailboxes. **Message Open Info** shows real and likely automatic opens in a timeline. **Headers & Technical Details** and **Message activity** open on demand. The message’s More menu takes you directly to each section. In Viewer, the sidebar shows notes, headers and available activity on backed-up mail.
 
 ## Labels
 

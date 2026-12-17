@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ApiEmail, ApiOpenReport } from '@seamless/shared';
 import { fetchOpenReport } from '../api/client.ts';
-import { CopyIcon, EnvelopeIcon, ExternalIcon, EyeIcon, FilledMailIcon, LockIcon, NoteIcon, PencilIcon } from '../icons.tsx';
+import { AccountIcon, CopyIcon, EnvelopeIcon, ExternalIcon, EyeIcon, FilledMailIcon, LockIcon, NoteIcon, PencilIcon } from '../icons.tsx';
 import { actions } from '../state/actions.ts';
 import { Browser } from '@phosphor-icons/react';
 import { toast } from '../toast.ts';
@@ -75,6 +75,17 @@ function OpenTracking({ email, focus }: { email: ApiEmail; focus: boolean }) {
   );
 }
 
+function RecipientContact({ person }: { person: ApiEmail['to'][number] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details className="recipient-contact" onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary className="icon-btn" aria-label={`Contact details for ${person.name || person.email}`}
+        title="Contact details"><AccountIcon size={16} /></summary>
+      {open && <div className="recipient-contact-card"><SenderContact name={person.name} email={person.email} /></div>}
+    </details>
+  );
+}
+
 function RecipientList({ label, people }: { label: string; people: ApiEmail['to'] }) {
   if (!people.length) return null;
   return (
@@ -89,10 +100,29 @@ function RecipientList({ label, people }: { label: string; people: ApiEmail['to'
               {person.email && <a href={`mailto:${encodeURIComponent(person.email).replace(/%40/g, '@')}`}>{person.email}</a>}
             </span>
             {person.email && <button className="icon-btn copy-recipient" type="button" title="Copy email address"
-              aria-label={`Copy ${person.email}`} onClick={async () => {
-                try { await navigator.clipboard.writeText(person.email); toast('Address copied'); }
+              aria-label={`Copy ${person.email}`} onClick={async (event) => {
+                const button = event.currentTarget;
+                try {
+                  if (navigator.clipboard) await navigator.clipboard.writeText(person.email);
+                  else {
+                    const field = document.createElement('textarea');
+                    field.className = 'recipient-copy-field';
+                    field.value = person.email;
+                    field.readOnly = true;
+                    document.body.append(field);
+                    try {
+                      field.select();
+                      if (!document.execCommand('copy')) throw new Error('Copy unavailable');
+                    } finally {
+                      field.remove();
+                      button.focus();
+                    }
+                  }
+                  toast('Address copied');
+                }
                 catch { toast('Could not copy address', 'error'); }
               }}><CopyIcon size={15} /></button>}
+            {person.email && <RecipientContact person={person} />}
           </li>
         ))}
       </ul>
@@ -164,6 +194,10 @@ export default function MessageDetails({ email, viewing, size, note, noteReady, 
       </section>
       <div className="team-notes-slot" ref={teamNotesRef} />
       {!viewing && email.openCount >= 0 && <OpenTracking email={email} focus={request?.section === 'tracking'} />}
+      <details ref={activity} className="message-detail-block" onToggle={(event) => setActivityOpen(event.currentTarget.open)}>
+        <summary>Message activity</summary>
+        {activityOpen && <MessageActivity emailId={email.id} />}
+      </details>
       <details ref={metadata} className="message-detail-block" onToggle={(event) => setMetadataOpen(event.currentTarget.open)}>
         <summary>Headers &amp; Technical Details</summary>
         <dl className="message-headers">
@@ -184,10 +218,7 @@ export default function MessageDetails({ email, viewing, size, note, noteReady, 
           <WhyLine email={email} />
         </>}
       </details>
-      <details ref={activity} className="message-detail-block" onToggle={(event) => setActivityOpen(event.currentTarget.open)}>
-        <summary>Message activity</summary>
-        {activityOpen && <MessageActivity emailId={email.id} />}
-      </details>
+
     </>
   );
 }

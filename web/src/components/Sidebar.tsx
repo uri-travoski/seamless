@@ -225,48 +225,50 @@ export default function Sidebar({ open, onNavigate, onAddLabel }: { open: boolea
         <button className="btn primary compose-btn" onClick={(e) => void openBlank(e.detail > 0)} title="Compose (c)"><ComposeIcon /> <span className="compose-label">Compose</span></button>
       </div>}
 
-      <div className="side-section">
-        {sidebar.order.filter(showFolder).map((folder) => (
-          <div key={folder}>
-            {folderItem(folder)}
-            {!viewingMode && folder === 'inbox' && (reviewCount > 0 || isActive('review')) && folderItem('review', true)}
+      <div className="side-sections">
+        <div className="side-section">
+          {sidebar.order.filter(showFolder).map((folder) => (
+            <div key={folder}>
+              {folderItem(folder)}
+              {!viewingMode && folder === 'inbox' && (reviewCount > 0 || isActive('review')) && folderItem('review', true)}
+            </div>
+          ))}
+          {extraFolders.length > 0 && (
+            <>
+              <button className="side-item more-toggle" onClick={() => setMoreOpen((v) => !v)} aria-expanded={moreOpen}>
+                {moreOpen ? <CaretDownIcon className="glyph" size={14} /> : <CaretRightIcon className="glyph" size={14} />}
+                <span className="name">{moreOpen ? 'Less' : 'More'}</span>
+              </button>
+              {(moreOpen || extraFolders.some((f) => isActive(f))) && extraFolders.map((f) => folderItem(f, true))}
+            </>
+          )}
+        </div>
+
+        <div className={`side-section labels-section ${overId === 'top' ? 'drop-top' : ''}`}
+          onDragOver={(e) => { if (canDropTop) { e.preventDefault(); if (overId !== 'top') setOverId('top'); } }}
+          onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOverId((v) => (v === 'top' ? null : v)); }}
+          onDrop={(e) => { if (canDropTop && dragId) { e.preventDefault(); void nestLabel(dragId, null); } }}>
+          <div className="side-header">
+            <span>Labels</span>
+            <button className="icon-btn side-add" title="New label" aria-label="New label" onClick={onAddLabel}>+</button>
           </div>
-        ))}
-        {extraFolders.length > 0 && (
-          <>
-            <button className="side-item more-toggle" onClick={() => setMoreOpen((v) => !v)} aria-expanded={moreOpen}>
-              {moreOpen ? <CaretDownIcon className="glyph" size={14} /> : <CaretRightIcon className="glyph" size={14} />}
-              <span className="name">{moreOpen ? 'Less' : 'More'}</span>
-            </button>
-            {(moreOpen || extraFolders.some((f) => isActive(f))) && extraFolders.map((f) => folderItem(f, true))}
-          </>
+          {tree.map(renderLabel)}
+          {labels.length === 0 && <button className="side-item side-hint" onClick={onAddLabel}><span className="name">+ New label</span></button>}
+        </div>
+
+        {ownFolders.length > 0 && (
+          <div className="side-section">
+            <div className="side-header"><span>Folders</span></div>
+            {ownFolders.map((mb) => (
+              <button key={mb.id} className={`side-item ${isActive('folder', mb.id.slice(3)) ? 'active' : ''}`} onClick={() => go('folder', mb.id.slice(3))}>
+                <FolderIcon className="glyph" />
+                <span className="name">{mb.name}</span>
+                {mb.unreadEmails > 0 && <span className="count muted">{mb.unreadEmails}</span>}
+              </button>
+            ))}
+          </div>
         )}
       </div>
-
-      <div className={`side-section labels-section ${overId === 'top' ? 'drop-top' : ''}`}
-        onDragOver={(e) => { if (canDropTop) { e.preventDefault(); if (overId !== 'top') setOverId('top'); } }}
-        onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOverId((v) => (v === 'top' ? null : v)); }}
-        onDrop={(e) => { if (canDropTop && dragId) { e.preventDefault(); void nestLabel(dragId, null); } }}>
-        <div className="side-header">
-          <span>Labels</span>
-          <button className="icon-btn side-add" title="New label" aria-label="New label" onClick={onAddLabel}>+</button>
-        </div>
-        {tree.map(renderLabel)}
-        {labels.length === 0 && <button className="side-item side-hint" onClick={onAddLabel}><span className="name">+ New label</span></button>}
-      </div>
-
-      {ownFolders.length > 0 && (
-        <div className="side-section">
-          <div className="side-header"><span>Folders</span></div>
-          {ownFolders.map((mb) => (
-            <button key={mb.id} className={`side-item ${isActive('folder', mb.id.slice(3)) ? 'active' : ''}`} onClick={() => go('folder', mb.id.slice(3))}>
-              <FolderIcon className="glyph" />
-              <span className="name">{mb.name}</span>
-              {mb.unreadEmails > 0 && <span className="count muted">{mb.unreadEmails}</span>}
-            </button>
-          ))}
-        </div>
-      )}
 
       <div className="side-foot">
         <div className="side-size" title={quota?.quotaBytes ? 'Storage for your own mailboxes' : sizeTitle}>

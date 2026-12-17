@@ -72,7 +72,14 @@ function swapSignature(html: string, sig: string): string {
   return doc.body.innerHTML;
 }
 
-export default function ComposeWindow({ draft, inline = false }: { draft: Draft; inline?: boolean }) {
+export type InlineReplyAction =
+  | { kind: 'formatting' | 'emoji' }
+  | { kind: 'attachments'; files: File[] }
+  | { kind: 'image'; file: File };
+
+export default function ComposeWindow({ draft, inline = false, initialAction }: {
+  draft: Draft; inline?: boolean; initialAction?: InlineReplyAction;
+}) {
   const update = useCompose((s) => s.update);
   const close = useCompose((s) => s.close);
   const identities = useCompose((s) => s.identities);
@@ -80,11 +87,11 @@ export default function ComposeWindow({ draft, inline = false }: { draft: Draft;
   const [showCc, setShowCc] = useState(draft.cc.length > 0);
   const [showBcc, setShowBcc] = useState(draft.bcc.length > 0);
   const [alignOpen, setAlignOpen] = useState(false);
-  const [toolsMore, setToolsMore] = useState(false);
+  const [toolsMore, setToolsMore] = useState(initialAction?.kind === 'formatting');
   const viewingMode = useSession((s) => s.mode === 'viewing');
   const [sending, setSending] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [emojiOpen, setEmojiOpen] = useState(initialAction?.kind === 'emoji');
   const [aiBusy, setAiBusy] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [customDt, setCustomDt] = useState('');
@@ -140,7 +147,7 @@ export default function ComposeWindow({ draft, inline = false }: { draft: Draft;
       TextAlign.configure({ types: ['heading', 'paragraph'] }),
       Image.configure({ allowBase64: true }),
       SignatureBlock,
-      Placeholder.configure({ placeholder: 'Write your message…' }),
+      Placeholder.configure({ placeholder: inline ? 'Write your reply…' : 'Write your message…' }),
     ],
     content: draft.initialHtml,
     autofocus: inline ? 'start' : false,
@@ -285,7 +292,7 @@ export default function ComposeWindow({ draft, inline = false }: { draft: Draft;
     close(draft.key);
   };
 
-  const attach = async (files: FileList | null) => {
+  const attach = async (files: ArrayLike<File> | null) => {
     if (!files) return;
     setUploading(true);
     for (const file of Array.from(files)) {
@@ -323,18 +330,29 @@ export default function ComposeWindow({ draft, inline = false }: { draft: Draft;
     }
   };
 
+  const insertImageFile = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = () => editor?.chain().focus().setImage({ src: String(reader.result) }).run();
+    reader.readAsDataURL(file);
+  };
+
   const insertImage = () => {
     const input = document.createElement('input');
     input.type = 'file'; input.accept = 'image/*';
     input.onchange = () => {
       const file = input.files?.[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => editor?.chain().focus().setImage({ src: String(reader.result) }).run();
-      reader.readAsDataURL(file);
+      if (file) insertImageFile(file);
     };
     input.click();
   };
+
+  const appliedInitialAction = useRef(false);
+  useEffect(() => {
+    if (!editor || !inline || !initialAction || appliedInitialAction.current) return;
+    appliedInitialAction.current = true;
+    if (initialAction.kind === 'attachments') void attach(initialAction.files);
+    if (initialAction.kind === 'image') insertImageFile(initialAction.file);
+  }, [editor, inline, initialAction]);
 
   if (inline) {
     return (
@@ -344,29 +362,30 @@ export default function ComposeWindow({ draft, inline = false }: { draft: Draft;
           <button className="btn ghost small" onClick={() => update(draft.key, { inlineThread: undefined })}>Open in composer</button>
         </div>
         {draft.replyNotice && <p className="dim">{draft.replyNotice}</p>}
-        <div className="inline-compose-editor"><EditorContent editor={editor} /></div>
         {draft.attachments.length > 0 && <div className="compose-atts">{draft.attachments.map((file) => (
           <span className="addr-chip" key={file.id}>{file.filename}
             <button type="button" aria-label={`Remove ${file.filename}`} onClick={() => update(draft.key, { attachments: draft.attachments.filter((entry) => entry.id !== file.id) })}><CloseIcon /></button>
           </span>
         ))}</div>}
-        <div className="inline-compose-controls">
-          <button className="icon-btn" aria-label="Formatting" title="Formatting" aria-expanded={toolsMore} onClick={() => setToolsMore((value) => !value)}><BoldIcon /></button>
-          {toolsMore && <>
-            <button className="icon-btn" aria-label="Bold" onClick={() => editor?.chain().focus().toggleBold().run()}><BoldIcon /></button>
-            <button className="icon-btn" aria-label="Italic" onClick={() => editor?.chain().focus().toggleItalic().run()}><ItalicIcon /></button>
-            <button className="icon-btn" aria-label="Bulleted list" onClick={() => editor?.chain().focus().toggleBulletList().run()}><BulletListIcon /></button>
-          </>}
-          <button className="icon-btn" aria-label="Attach files" title="Attach files" disabled={uploading} onClick={() => fileRef.current?.click()}><AttachIcon /></button>
-          <input ref={fileRef} type="file" multiple hidden onChange={(event) => { void attach(event.target.files); event.target.value = ''; }} />
-          <button className="icon-btn" aria-label="Insert emoji" title="Insert emoji" aria-expanded={emojiOpen} onClick={() => setEmojiOpen((value) => !value)}><Smiley /></button>
-          {emojiOpen && <div className="inline-emoji" aria-label="Emoji choices">{['🙂', '👍', '🎉', '❤️', '🙏'].map((emoji) => (
-            <button type="button" key={emoji} onClick={() => { editor?.chain().focus().insertContent(emoji).run(); setEmojiOpen(false); }}>{emoji}</button>
-          ))}</div>}
-          <button className="icon-btn" aria-label="Insert image" title="Insert image" onClick={insertImage}><ImageIcon /></button>
-          <span className="inline-compose-spacer" />
-          <button className="btn primary" disabled={sending || uploading || !(draft.inlineEdited || draft.attachments.length)} onClick={() => void doSend()}>{sending ? 'Sending…' : 'Send'}</button>
-          <button className="btn" disabled={sending} onClick={() => close(draft.key)}>Discard</button>
+        <div className="inline-compose-row">
+          <div className="inline-compose-editor"><EditorContent editor={editor} /></div>
+          <div className="inline-compose-controls">
+            <button className="icon-btn" aria-label="Formatting" title="Formatting" aria-expanded={toolsMore} onClick={() => setToolsMore((value) => !value)}><BoldIcon /></button>
+            {toolsMore && <>
+              <button className="icon-btn" aria-label="Bold" onClick={() => editor?.chain().focus().toggleBold().run()}><BoldIcon /></button>
+              <button className="icon-btn" aria-label="Italic" onClick={() => editor?.chain().focus().toggleItalic().run()}><ItalicIcon /></button>
+              <button className="icon-btn" aria-label="Bulleted list" onClick={() => editor?.chain().focus().toggleBulletList().run()}><BulletListIcon /></button>
+            </>}
+            <button className="icon-btn" aria-label="Attach files" title="Attach files" disabled={uploading} onClick={() => fileRef.current?.click()}><AttachIcon /></button>
+            <input ref={fileRef} type="file" multiple hidden onChange={(event) => { void attach(event.target.files); event.target.value = ''; }} />
+            <button className="icon-btn" aria-label="Insert emoji" title="Insert emoji" aria-expanded={emojiOpen} onClick={() => setEmojiOpen((value) => !value)}><Smiley /></button>
+            {emojiOpen && <div className="inline-emoji" aria-label="Emoji choices">{['🙂', '👍', '🎉', '❤️', '🙏'].map((emoji) => (
+              <button type="button" key={emoji} onClick={() => { editor?.chain().focus().insertContent(emoji).run(); setEmojiOpen(false); }}>{emoji}</button>
+            ))}</div>}
+            <button className="icon-btn" aria-label="Insert image" title="Insert image" onClick={insertImage}><ImageIcon /></button>
+            <button className="btn primary" disabled={sending || uploading || !(draft.inlineEdited || draft.attachments.length)} onClick={() => void doSend()}>{sending ? 'Sending…' : 'Send'}</button>
+            <button className="btn" disabled={sending} onClick={() => close(draft.key)}>Discard</button>
+          </div>
         </div>
       </div>
     );

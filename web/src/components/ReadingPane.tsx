@@ -22,14 +22,15 @@ import { readableTextOn } from './LabelColorPicker.tsx';
 import { EmailMenuItems } from './EmailMenu.tsx';
 import { actions, runBulk, type BulkAction } from '../state/actions.ts';
 import { ComposeWindow } from './ComposeDock.tsx';
+import type { InlineReplyAction } from './ComposeWindow.tsx';
 import { MoveMenu } from './MessageList.tsx';
 import {
   EyeIcon, ImageIcon, AttachIcon, PencilIcon, ReplyIcon, ReplyAllIcon, ForwardIcon, DownloadIcon,
   EnvelopeOpenIcon, BackIcon, CaretLeftIcon, CaretRightIcon, ArchiveIcon, ArchiveToolbarIcon, JunkIcon, TrashIcon, EnvelopeIcon, SparkleIcon, CloseIcon,
   KebabIcon, SourceIcon, NoteIcon, ScheduledIcon, RestoreMailIcon, StarIcon, InboxIcon, ShieldWarnIcon, SidebarCollapseIcon,
-  SnoozeIcon, CaretDownIcon,
+  SnoozeIcon, CaretDownIcon, BoldIcon,
 } from '../icons.tsx';
-import { IconContext } from '@phosphor-icons/react';
+import { IconContext, Smiley } from '@phosphor-icons/react';
 import SharedThread from './SharedThread.tsx';
 import InviteCard from './InviteCard.tsx';
 import ImageLightbox, { type ImagePreview } from './ImageLightbox.tsx';
@@ -379,7 +380,8 @@ function MessageCard({ email, expanded, onToggle, onInspect, detailsHost, reques
   const from = email.from[0];
   const initials = (from?.name || from?.email || '?').trim().slice(0, 1).toUpperCase();
   const recipientHint = email.to.map((address) => address.name || address.email.split('@')[0]).join(', ');
-  const when = new Date(email.receivedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+  const receivedAt = new Date(email.receivedAt);
+  const when = receivedAt.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 
   return (
     <article className={`msg-card${detailsHost ? ' details-current' : ''}`} data-message-id={email.id} data-expanded={expanded}>
@@ -389,13 +391,16 @@ function MessageCard({ email, expanded, onToggle, onInspect, detailsHost, reques
           <span className="card-sender-copy">
             <span className="card-sender-line">
               <strong className="card-sender-name">{from?.name || (expanded ? from?.email : from?.email?.split('@')[0]) || 'Unknown sender'}</strong>
-              {expanded && from?.name && from.email && <span className="card-sender-address">&lt;{from.email}&gt;</span>}
+              {expanded && from?.name && from.email && <span className="card-sender-address" title={from.email}>&lt;{from.email}&gt;</span>}
               {!expanded && recipientHint && <span className="card-recipient-hint">to {recipientHint}</span>}
             </span>
             {expanded && <span className="card-recipient-hint">To {email.to.map((address) => address.name || address.email).join(', ') || '—'} · via {email.accountEmail}</span>}
             {!expanded && <span className="card-collapsed-preview">{email.preview}</span>}
           </span>
-          <time className="when" dateTime={email.receivedAt}>{when}</time>
+          <time className="when" dateTime={email.receivedAt} title={when}>
+            <span className="card-full-time">{when}</span>
+            <span className="card-short-time">{receivedAt.toLocaleTimeString([], { timeStyle: 'short' })}</span>
+          </time>
         </button>
         <div className="card-context">
           <button className="icon-btn" title="Star message" aria-label="Star message" aria-pressed={!!email.keywords.$flagged}
@@ -586,16 +591,49 @@ function InlineReply({ email }: { email: ApiEmail }) {
   const thread = `${email.accountId}:${email.threadId}`;
   const draft = useCompose((state) => state.windows.find((entry) => entry.inlineThread === thread));
   const [opening, setOpening] = useState(false);
-  const recipient = email.replyTo[0] ?? email.from[0];
+  const [initialAction, setInitialAction] = useState<InlineReplyAction>();
+  const attachments = useRef<HTMLInputElement>(null);
+  const image = useRef<HTMLInputElement>(null);
+  const identities = useCompose((state) => state.identities);
+  const own = new Set(identities.map((identity) => identity.email.toLowerCase()));
+  const replyTo = email.replyTo.length ? email.replyTo : email.from;
+  const recipient = replyTo.find((address) => !own.has(address.email.toLowerCase())) ?? email.to[0];
   const name = recipient?.name || recipient?.email || 'sender';
+  const start = async (action?: InlineReplyAction) => {
+    setInitialAction(action);
+    setOpening(true);
+    try { await useCompose.getState().openReply(email, 'reply', undefined, thread); }
+    finally { setOpening(false); }
+  };
+
   return (
     <div className="inline-reply-dock">
-      {draft ? <Suspense fallback={<p role="status">Opening reply…</p>}><ComposeWindow key={draft.key} draft={draft} inline /></Suspense>
-        : <button className="inline-reply-start" onClick={async () => {
-          setOpening(true);
-          try { await useCompose.getState().openReply(email, 'reply', undefined, thread); }
-          finally { setOpening(false); }
-        }} disabled={opening}><ReplyIcon /> {opening ? 'Opening reply…' : `Reply to ${name}…`}</button>}
+      {draft ? <Suspense fallback={<p role="status">Opening reply…</p>}>
+        <ComposeWindow key={draft.key} draft={draft} inline initialAction={initialAction} />
+      </Suspense> : (
+        <div className="inline-compose inline-reply-idle" aria-label="Quick reply" aria-busy={opening}>
+          <span className="inline-reply-avatar" style={{ background: email.accountColor }} aria-hidden="true">{name.trim().charAt(0).toUpperCase()}</span>
+          <button className="inline-reply-start" onClick={() => void start()} disabled={opening}>{opening ? 'Opening reply…' : `Reply to ${name}…`}</button>
+          <div className="inline-compose-controls">
+            <button className="icon-btn" aria-label="Formatting" title="Formatting" disabled={opening} onClick={() => void start({ kind: 'formatting' })}><BoldIcon /></button>
+            <button className="icon-btn" aria-label="Attach files" title="Attach files" disabled={opening} onClick={() => attachments.current?.click()}><AttachIcon /></button>
+            <input ref={attachments} type="file" multiple hidden onChange={(event) => {
+              const files = Array.from(event.target.files ?? []);
+              if (files.length) void start({ kind: 'attachments', files });
+              event.target.value = '';
+            }} />
+            <button className="icon-btn" aria-label="Insert emoji" title="Insert emoji" disabled={opening} onClick={() => void start({ kind: 'emoji' })}><Smiley /></button>
+            <button className="icon-btn" aria-label="Insert image" title="Insert image" disabled={opening} onClick={() => image.current?.click()}><ImageIcon /></button>
+            <input ref={image} type="file" accept="image/*" hidden onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) void start({ kind: 'image', file });
+              event.target.value = '';
+            }} />
+            <button className="btn primary" disabled>Send</button>
+            <button className="btn" disabled>Discard</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -702,6 +740,7 @@ export default function ReadingPane() {
     if (emailId && emailId !== inspected.id) setInspection({ selectedId: selected.id, emailId });
   };
 
+  const messageCount = `${thread.length || 1} ${thread.length > 1 ? 'messages' : 'message'}`;
   const last = thread.at(-1) ?? selected;
   const replyMessage = [...thread].reverse().find((email) => !email.keywords.$draft) ?? selected;
   const lastAt = new Date(last.receivedAt);
@@ -762,21 +801,21 @@ export default function ReadingPane() {
             </details>
           </div>
           <div className="read-toolbar-group" role="group" aria-label="File message">
-            <button className="icon-btn" title="Mark unread (Shift+U)" aria-label="Mark unread" onClick={() => act('unread', () => { markRead(selected.id, false); void select(null); })}><EnvelopeIcon /></button>
             {!selected.imapBackup && <>
               {inBin && <button className="icon-btn" title={selected.mailboxRole === 'junk' ? 'Not spam' : 'Restore to Inbox'} onClick={() => act('inbox', () => selected.mailboxRole === 'junk' ? actions.notSpam(selected.id) : actions.restore(selected.id))}><RestoreMailIcon /></button>}
-              {selected.mailboxRole !== 'junk' && <button className="icon-btn" title="Report spam (!)" onClick={() => act('spam', () => actions.spam(selected.id))}><JunkIcon /></button>}
+              {bulk && selected.mailboxRole !== 'junk' && <button className="icon-btn" title="Report selected messages as spam" onClick={() => void runBulk('spam')}><JunkIcon /></button>}
               {!inBin && <button className="icon-btn" title="Archive (e)" onClick={() => act('archive', () => actions.archive(selected.id))}><ArchiveToolbarIcon /></button>}
               <button className="icon-btn" title={inBin ? 'Delete forever' : 'Delete (#)'} onClick={() => act('delete', () => actions.trash(selected.id))}><TrashIcon /></button>
             </>}
+            <button className="icon-btn" title="Mark unread (Shift+U)" aria-label="Mark unread" onClick={() => act('unread', () => { markRead(selected.id, false); void select(null); })}><EnvelopeIcon /></button>
           </div>
           <div className="read-toolbar-group" role="group" aria-label="Organize message">
-            <button className={`icon-btn ${selected.keywords.$flagged ? 'active' : ''}`} title="Star (s)" onClick={() => act('star', () => actions.star(selected.id))}><StarIcon weight={selected.keywords.$flagged ? 'fill' : 'regular'} /></button>
+            {!viewing && selected.mailboxRole === 'inbox' && selected.snoozeAllowed === false && <button className="icon-btn" disabled title="Snoozing is off for this shared mailbox" aria-label="Snoozing is off for this shared mailbox"><SnoozeIcon /></button>}
+            {!viewing && selected.mailboxRole === 'inbox' && selected.snoozeAllowed !== false && <SnoozeButton onPick={(at) => act('snooze', () => void actions.snooze(selected.id, at), at)} />}
             {!selected.imapBackup && <MoveMenu targets={moveTargets} onPick={(target) => act('move', () => actions.move(selected.id, target, moveTargets.find(([id]) => id === target)?.[1] ?? 'folder'), target)} />}
             <LabelPicker value={bulk ? [] : selected.labelIds} accountId={bulk ? undefined : selected.accountId}
               onChange={(ids) => { if (bulk && ids[0] != null) void runBulk('label', ids[0]); else if (!bulk) applyLabels(selected.id, ids); }} />
-            {!viewing && selected.mailboxRole === 'inbox' && selected.snoozeAllowed === false && <button className="icon-btn" disabled title="Snoozing is off for this shared mailbox" aria-label="Snoozing is off for this shared mailbox"><SnoozeIcon /></button>}
-            {!viewing && selected.mailboxRole === 'inbox' && selected.snoozeAllowed !== false && <SnoozeButton onPick={(at) => act('snooze', () => void actions.snooze(selected.id, at), at)} />}
+            <button className={`icon-btn ${selected.keywords.$flagged ? 'active' : ''}`} title="Star (s)" onClick={() => act('star', () => actions.star(selected.id))}><StarIcon weight={selected.keywords.$flagged ? 'fill' : 'regular'} /></button>
           </div>
           <div className="read-toolbar-group" role="group" aria-label="More message actions">
             <ToolbarMore email={selected} />
@@ -785,7 +824,7 @@ export default function ReadingPane() {
         </div>
         <div className="read-toolbar-group read-toolbar-tools" role="group" aria-label="Reading tools">
           <span className="thread-meta">{bulk ? (allMatching ? 'All matching selected' : `${checked.size} selected`)
-            : <>{thread.length} {thread.length === 1 ? 'message' : 'messages'} · Last updated <time dateTime={last.receivedAt}>{lastTime}</time></>}</span>
+            : <>{messageCount}<span className="thread-recency"> · Last updated <time dateTime={last.receivedAt}>{lastTime}</time></span></>}</span>
           {!viewing && <>
             <ConnectorButtons emailId={selected.id} />
             <button className="btn primary read-summarize" aria-label={summarizing ? 'Summarizing…' : 'Summarize with AI'} title="Summarize with AI"
@@ -820,7 +859,7 @@ export default function ReadingPane() {
             <h1 className="read-subject">
               {selected.subject || '(no subject)'}
               {selected.sourceMissing && <span className="thread-count">Archived copy</span>}
-              {thread.length > 1 && <span className="thread-count">{thread.length} messages</span>}
+              <span className="thread-count">{messageCount}</span>
               <span className="thread-labels">{chips.map((l) => (
                 <span key={l!.id} className="chip" style={{ background: l!.color, color: readableTextOn(l!.color) }}>
                   {l!.name}
