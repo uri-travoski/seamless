@@ -1,3 +1,4 @@
+import { CONTACT_PARTICIPANT_MATCH } from './contact-match.ts';
 import type { ApiEmail, ApiMailbox, EmailQueryRequest, EmailQueryResponse, MailboxRole } from '@seamless/shared';
 import { q, one, run, bumpState, currentState, withTransaction, clientQuery } from '../db.ts';
 import { parseSearch } from './searchparse.ts';
@@ -352,6 +353,11 @@ export async function queryEmails(userId: number, req: EmailQueryRequest, option
     if (p.mailbox) {
       where.push('EXISTS (SELECT 1 FROM accounts a WHERE a.id = m.account_id AND lower(a.email) = lower(?))');
       params.push(p.mailbox);
+    }
+    if (p.contacts.length) {
+      const addresses = [...new Set(p.contacts)].slice(0, 100);
+      where.push(CONTACT_PARTICIPANT_MATCH);
+      params.push(addresses, addresses);
     }
     if (p.from) { where.push('(m.from_addr ILIKE ? OR m.from_name ILIKE ?)'); params.push(`%${p.from}%`, `%${p.from}%`); }
     if (p.subject) { where.push('m.subject ILIKE ?'); params.push(`%${p.subject.replace(/[\\%_]/g, '\\$&')}%`); }

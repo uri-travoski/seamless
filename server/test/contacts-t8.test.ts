@@ -278,6 +278,33 @@ describe('manage', () => {
     expect((await api('POST', '/api/contact-groups', { name: 'book CLUB' })).statusCode).toBe(409);
   });
 
+  it('keeps profile fields and exact sent and received contact history', async () => {
+    const profile = { address: '14 Park Road, Perth WA', fields: [{ kind: 'website', label: 'Website', value: 'https://example.test' }] };
+    const created = await api('POST', '/api/contacts', {
+      displayName: 'Jane', notes: 'Private note', profile, emails: ['jane@client.test', 'alternate@client.test'],
+      phones: [{ label: 'mobile', value: '+61412345678' }],
+    });
+    expect(created.statusCode).toBe(200);
+    const id = created.json().id;
+    await ingest(acct, inbox, rawEmail({ from: 'Jane <jane@client.test>', to: 'alice@demo.test', subject: 'Received', messageId: '<received@c>' }));
+    await ingest(acct, sentBox, rawEmail({ from: 'alice@demo.test', to: 'bob@client.test', cc: 'alternate@client.test', subject: 'Sent in Cc', messageId: '<sent@c>' }));
+    await ingest(acct, sentBox, rawEmail({ from: 'alice@demo.test', to: 'different-jane@client.test', subject: 'Different address', messageId: '<other@c>' }));
+    const detail = (await api('GET', `/api/contacts/${id}/detail`)).json();
+    expect(detail.contact).toMatchObject({ profile, notes: 'Private note', phones: [{ value: '+61412345678' }] });
+    expect(detail.conversations).toHaveLength(2);
+    expect(detail.conversations).toEqual(expect.arrayContaining([
+      expect.objectContaining({ subject: 'Received', direction: 'received' }),
+      expect.objectContaining({ subject: 'Sent in Cc', direction: 'sent' }),
+    ]));
+    const search = await api('POST', '/jmap/api', {
+      using: ['urn:ietf:params:jmap:core', 'urn:ietf:params:jmap:mail'],
+      methodCalls: [['Email/query', { filter: { text: 'contact:jane@client.test,alternate@client.test' } }, 'a']],
+    });
+    expect(search.json().methodResponses[0][1].ids.sort()).toEqual(detail.conversations.map((m: any) => m.id).sort());
+    expect((await api('PUT', `/api/contacts/${id}`, { profile: { ...profile, address: '' } })).statusCode).toBe(200);
+    expect((await api('GET', `/api/contacts/${id}/detail`)).json().contact.profile).toEqual({ ...profile, address: '' });
+  });
+
   it('detail lists recent conversations; lookup and add-sender', async () => {
     const id = (await api('POST', '/api/contacts', { displayName: 'Jane', emails: ['jane@client.test'] })).json().id;
     await ingest(acct, inbox, rawEmail({ from: 'Jane <jane@client.test>', to: 'alice@demo.test', subject: 'Hello there', messageId: '<h@c>' }));

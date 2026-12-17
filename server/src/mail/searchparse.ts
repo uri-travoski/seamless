@@ -9,6 +9,7 @@
 export interface ParsedSearch {
   fts: string | null;         // to_tsquery('simple', ...) expression
   from: string | null;
+  contacts: string[];
   to: string | null;
   subject: string | null;     // T5.4: subject:"New quote request" (substring of the subject line)
   label: string | null;
@@ -78,7 +79,7 @@ const yesNo = (v: string): boolean | null => (/^(yes|true|y)$/i.test(v) ? true :
 
 export function parseSearch(query: string, textTerms?: string[]): ParsedSearch {
   const out: ParsedSearch = {
-    fts: null, from: null, to: null, subject: null, label: null, mailbox: null, attachmentType: null, category: null, inRole: null,
+    fts: null, from: null, contacts: [], to: null, subject: null, label: null, mailbox: null, attachmentType: null, category: null, inRole: null,
     unread: null, starred: null, hasAttachment: null, attachment: null, filename: null, disposable: null, stopped: null, disposableAddr: null, business: null, assigned: null, status: null, risk: null,
     opened: null, replied: null, olderThanMs: null, newerThanMs: null, sizeMin: null, sizeMax: null, waiting: null, snoozed: null, vip: null, before: null, after: null,
   };
@@ -91,6 +92,7 @@ export function parseSearch(query: string, textTerms?: string[]): ParsedSearch {
     const val = m[2] ?? m[4];
     if (key && val !== undefined) {
       switch (key) {
+        case 'contact': out.contacts.push(...val.toLowerCase().split(',').map((value) => value.trim()).filter(Boolean)); continue;
         case 'from': out.from = val; continue;
         case 'to': out.to = val; continue;
         case 'subject': out.subject = val; continue;

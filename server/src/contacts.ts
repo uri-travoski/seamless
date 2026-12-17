@@ -3,7 +3,7 @@ import { q, one, run, insertId, clientQuery } from './db.ts';
 import { sha256 } from './crypto.ts';
 import { getUserSetting } from './classify/settings.ts';
 import { isViewing } from './mode.ts';
-import { contactToVcard, parseVcards, type ParsedContact, type PhoneEntry, type EmailEntry } from './addressbook/formats.ts';
+import { cleanProfile, contactToVcard, parseVcards, type ParsedContact, type PhoneEntry, type EmailEntry } from './addressbook/formats.ts';
 
 /**
  * Auto-built addressbook (DESIGN.md §10): everyone the user wrote to, and every sender
@@ -183,6 +183,7 @@ export interface ContactRow {
   id: number; account_id: number | null; display_name: string; org: string; notes: string;
   sent_count: number; received_count: number; last_interaction_at: number | null;
   auto_created: boolean; hidden: boolean; updated_at: number; no_business_guard: boolean;
+  profile?: unknown;
   phones_json?: string;
   emails?: string[];
   emailsDetail?: { email: string; label: string; primary: boolean }[];
@@ -230,7 +231,7 @@ export function rowToExport(c: ContactRow): ParsedContact & { id: number; update
   return {
     id: c.id, updatedAt: c.updated_at, displayName: c.display_name, org: c.org, notes: c.notes,
     emails: (c.emailsDetail ?? (c.emails ?? []).map((email) => ({ email, label: '', primary: false }))).map((e) => ({ email: e.email, label: e.label })),
-    phones: c.phones ?? [], groups: c.groups ?? [],
+    phones: c.phones ?? [], groups: c.groups ?? [], profile: c.profile ? cleanProfile(c.profile) : undefined,
   };
 }
 

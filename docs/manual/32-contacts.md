@@ -35,8 +35,14 @@ In **Contacts > Auto-save settings**, turn off **Automatically save people I wri
 - Select one or more contacts and choose **Move to mailbox**. The move updates the contact’s assignment while retaining its addresses, groups, notes and activity. Each email belongs to one contact in your address book, even when you write to that address from several mailboxes.
 - Select contacts to change their status, keep automatically saved entries, change group membership, delete, or export. **Keep contacts** turns auto-saved entries into manually kept contacts.
 - **Find duplicates** suggests pairs that share an email address or name. You can also select two contacts and choose **Merge selected**. Pick the contact to keep. Its mailbox takes priority, and the merge combines email addresses, phone numbers, notes, groups and interaction counts.
-- Click a name to open its details, see recent conversations and search for mail to or from its address. In the message reader, use **Message details** to add or keep the sender or open a recipient’s contact card.
+- Click a name to open its details, then choose **Edit contact** to make changes. The detail view also shows recent conversations and links to search mail to or from the contact. Use the row’s three-dot menu to keep, activate, deactivate or delete an individual contact. In the message reader, use **Message details** to add or keep the sender or open a recipient’s contact card.
 - In Seamless, **Rebuild from mail** scans sent mail and replies. It can associate unassigned contacts with a mailbox when it finds an interaction.
+
+## Editing a contact
+
+The editor opens on the right so the contact list stays in view. You can edit the mailbox, email addresses, phone numbers and groups, and enter a postal address or choose **Add field** for a website, job title, billing address, birthday, tax ID or custom field. The phone country selector starts at **Australia (+61)** for a new number. Choose its country and enter the number in local format. Seamless stores new and edited numbers in international format.
+
+Use the amber **Personal note** card to edit the contact’s private note. **Interaction history** shows recent mail to and from that contact’s addresses. Open a message from the timeline or choose **View all** to search the address book contact’s mail. Select **Save changes** to save edits to the contact.
 
 ## Groups
 

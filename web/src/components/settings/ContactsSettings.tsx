@@ -1,30 +1,75 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { ApiContact, ApiContactGroup, ApiContactMailbox } from '@seamless/shared';
 import { api } from '../../api/client.ts';
 import { toast } from '../../toast.ts';
 import { navigate } from '../../router.ts';
-import { ContactsIcon, SearchIcon } from '../../icons.tsx';
+import { ContactsIcon, CopyIcon, DownloadIcon, MoreToolsIcon, PencilIcon, SearchIcon } from '../../icons.tsx';
 import { useSession } from '../../state/session.ts';
 import ContactImport from './ContactImport.tsx';
+import ContactEditor, { contactPayload, toContactDraft, type ContactDetail, type ContactDraft } from './ContactEditor.tsx';
 
 type Filter = 'all' | 'mine' | 'auto' | 'business';
 const PAGE_SIZE = 60;
 type Sort = 'name' | 'recent' | 'used';
-interface Draft {
-  id?: number; accountId: number | null; displayName: string; org: string; notes: string; hidden: boolean;
-  emails: { email: string; label: string }[]; phones: { label: string; value: string }[]; groupIds: number[];
-}
-interface Detail { contact: ApiContact; conversations: { id: string; subject: string; date: number; from: string }[] }
 interface DupPair { reason: string; a: ApiContact; b: ApiContact }
+const toDraft = (contact: ApiContact) => toContactDraft(contact.accountId, contact);
+const contactDate = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+const when = (value: string | number | null) => value == null ? '—' : contactDate.format(new Date(value));
+const FORMATS = [['vcf', 'vCard (.vcf)'], ['google', 'Google Contacts CSV'], ['outlook', 'Outlook CSV'], ['csv', 'Generic CSV'], ['json', 'JSON']];
+const nameOf = (contact: ApiContact) => contact.displayName || contact.emails[0] || 'Unnamed contact';
 
-const blank = (accountId: number | null): Draft => ({ accountId, displayName: '', org: '', notes: '', hidden: false, emails: [{ email: '', label: '' }], phones: [], groupIds: [] });
-const toDraft = (c: ApiContact): Draft => ({
-  id: c.id, accountId: c.accountId, displayName: c.displayName, org: c.org, notes: c.notes, hidden: c.hidden,
-  emails: c.emailsDetail.length ? c.emailsDetail.map((e) => ({ email: e.email, label: e.label })) : [{ email: '', label: '' }],
-  phones: c.phones, groupIds: c.groupIds,
-});
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString() : '—');
-const FORMATS: [string, string][] = [['vcf', 'vCard (.vcf) — Apple, Android, Outlook, Thunderbird'], ['google', 'Google Contacts CSV'], ['outlook', 'Outlook CSV'], ['csv', 'Generic CSV'], ['json', 'JSON']];
+function ContactAvatar({ text, id }: { text: string; id: number }) {
+  const name = text.trim().split('@')[0];
+  const words = name.replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2').split(/[^\p{L}\p{M}\p{N}]+/u).filter((word) => /^\p{L}/u.test(word));
+  const first = [...(words[0] ?? name)].slice(0, 2);
+  const last = words.at(-1);
+  const initials = words.length > 1 && last ? first[0] + [...last][0] : first.join('') || '?';
+  return <span className="contacts-avatar" data-tone={id % 6} aria-hidden="true">{initials.toUpperCase()}</span>;
+}
+
+function ContactActions({ contact, busy, onView, onAction }: {
+  contact: ApiContact; busy: boolean; onView: () => void; onAction: (action: string) => void;
+}) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const first = useRef<HTMLButtonElement>(null);
+  const [anchor, setAnchor] = useState<{ right: number; edge: number; above: boolean } | null>(null);
+  const close = () => { setAnchor(null); trigger.current?.focus(); };
+
+  useEffect(() => {
+    if (!anchor) return;
+    first.current?.focus();
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') close(); };
+    const onResize = () => setAnchor(null);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [anchor]);
+
+  const run = (action: string) => { close(); onAction(action); };
+  return <>
+    <button ref={trigger} className="icon-btn contacts-more" aria-label={`More actions for ${nameOf(contact)}`}
+      aria-expanded={Boolean(anchor)} disabled={busy} onClick={(event) => {
+        const rect = event.currentTarget.getBoundingClientRect();
+        const above = rect.bottom + 155 > window.innerHeight;
+        setAnchor(anchor ? null : { right: Math.max(8, window.innerWidth - rect.right), edge: above ? window.innerHeight - rect.top + 4 : rect.bottom + 4, above });
+      }}><MoreToolsIcon size={19} weight="bold" /></button>
+    {anchor && createPortal(<>
+      <div className="contacts-menu-backdrop" onClick={close} />
+      <div className="contacts-row-menu" role="group" aria-label="Contact actions"
+        style={{ right: anchor.right, [anchor.above ? 'bottom' : 'top']: anchor.edge }}
+        onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setAnchor(null); }}>
+        <button ref={first} className="btn ghost" onClick={() => { close(); onView(); }}>View contact</button>
+        {contact.autoCreated && <button className="btn ghost" onClick={() => run('promote')}>Keep contact</button>}
+        <button className="btn ghost" onClick={() => run(contact.hidden ? 'unhide' : 'hide')}>{contact.hidden ? 'Make active' : 'Make inactive'}</button>
+        <button className="btn ghost danger" onClick={() => run('delete')}>Delete contact</button>
+      </div>
+    </>, document.body)}
+  </>;
+}
 
 export default function ContactsSettings({ standalone = false }: { standalone?: boolean }) {
   const viewing = useSession((state) => state.mode === 'viewing');
@@ -45,8 +90,9 @@ export default function ContactsSettings({ standalone = false }: { standalone?: 
   const [groupId, setGroupId] = useState(0);
   const [term, setTerm] = useState('');
   const [sel, setSel] = useState<Set<number>>(new Set());
-  const [edit, setEdit] = useState<Draft | null>(null);
-  const [detail, setDetail] = useState<Detail | null>(null);
+  const [edit, setEdit] = useState<ContactDraft | null>(null);
+  const panelHeading = useRef<HTMLHeadingElement>(null);
+  const [detail, setDetail] = useState<ContactDetail | null>(null);
   const [dups, setDups] = useState<DupPair[] | null>(null);
   const [importing, setImporting] = useState(false);
   const [exportFmt, setExportFmt] = useState('vcf');
@@ -92,6 +138,13 @@ export default function ContactsSettings({ standalone = false }: { standalone?: 
   }, [query, revision]);
   useEffect(() => { setPage(1); setSel(new Set()); setMergeChoice(null); }, [query]);
 
+  const panel = !edit ? detail?.contact.id : undefined;
+  useEffect(() => {
+    if (!panel) return;
+    panelHeading.current?.focus({ preventScroll: true });
+    panelHeading.current?.scrollIntoView({ block: 'nearest' });
+  }, [panel]);
+
   const selected = contacts.filter((contact) => sel.has(contact.id));
   const pageCount = Math.max(1, Math.ceil(contacts.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
@@ -107,7 +160,6 @@ export default function ContactsSettings({ standalone = false }: { standalone?: 
   });
   const defaultMailbox = mailbox === 'unassigned' ? null : Number(mailbox) || mailboxes.find((account) => account.enabled)?.id || mailboxes[0]?.id || null;
   const mailboxName = (id: number | null) => mailboxes.find((account) => account.id === id)?.email ?? 'Unassigned';
-  const nameOf = (contact: ApiContact) => contact.displayName || contact.emails[0] || 'Unnamed contact';
   const mailboxOptions = mailboxes.map((account) => (
     <option key={account.id} value={account.id}>{account.name && account.name !== account.email ? `${account.name} · ` : ''}{account.email}</option>
   ));
@@ -120,21 +172,22 @@ export default function ContactsSettings({ standalone = false }: { standalone?: 
   const save = async () => {
     if (!edit || busy) return;
     setBusy(true);
-    const body = { ...edit, emails: edit.emails.filter((e) => e.email.trim()), phones: edit.phones.filter((p) => p.value.trim()) };
     try {
+      const body = contactPayload(edit);
       if (edit.id) await api.put(`/api/contacts/${edit.id}`, body); else await api.post('/api/contacts', body);
       setEdit(null);
+      if (detail && detail.contact.id === edit.id) void open(detail.contact);
       refresh();
     } catch (error) { failure(error); }
     finally { setBusy(false); }
   };
 
-  const bulk = async (action: string, extra: Record<string, unknown> = {}) => {
-    if (action === 'delete' && !window.confirm(`Delete ${sel.size} contact${sel.size === 1 ? '' : 's'}?`)) return;
+  const bulk = async (action: string, extra: Record<string, unknown> = {}, ids = [...sel]) => {
+    if (action === 'delete' && !window.confirm(`Delete ${ids.length} contact${ids.length === 1 ? '' : 's'}?`)) return;
     if (busy) return;
     setBusy(true);
     try {
-      const result = await api.post<{ changed: number }>('/api/contacts/bulk', { ids: [...sel], action, ...extra });
+      const result = await api.post<{ changed: number }>('/api/contacts/bulk', { ids, action, ...extra });
       if (action === 'move') toast(`Moved ${result.changed} contact${result.changed === 1 ? '' : 's'}`);
       setDetail(null);
       setEdit(null);
@@ -146,7 +199,7 @@ export default function ContactsSettings({ standalone = false }: { standalone?: 
 
   const open = async (c: ApiContact) => {
     setEdit(null);
-    try { setDetail(await api.get<Detail>(`/api/contacts/${c.id}/detail`)); }
+    try { setDetail(await api.get<ContactDetail>(`/api/contacts/${c.id}/detail`)); }
     catch (error) { failure(error); }
   };
   const toggle = (id: number) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
@@ -179,9 +232,9 @@ export default function ContactsSettings({ standalone = false }: { standalone?: 
       <header className="contacts-heading">
         <h2 id="contacts-title"><ContactsIcon size={23} /> Contacts</h2>
         <div className="contacts-controls">
-          <button className="btn ghost" disabled={busy} onClick={showDuplicates}>Find duplicates</button>
-          <button className="btn ghost" onClick={() => setImporting(true)}>Import…</button>
-          <button className="btn primary" onClick={() => { setDetail(null); setEdit(blank(defaultMailbox)); }}>Add contact</button>
+          <button className="btn" disabled={busy} onClick={showDuplicates}><CopyIcon size={15} /> Find duplicates</button>
+          <button className="btn" onClick={() => setImporting(true)}><DownloadIcon size={15} /> Import…</button>
+          <button className="btn primary contacts-add" onClick={() => { setDetail(null); setEdit(toContactDraft(defaultMailbox)); }}><span aria-hidden="true">+</span> Add contact</button>
         </div>
       </header>
 
@@ -208,10 +261,12 @@ export default function ContactsSettings({ standalone = false }: { standalone?: 
 
       <div className="contacts-controls contacts-list-tools">
         <span role="status">{loading ? 'Loading contacts…' : `${contacts.length} contact${contacts.length === 1 ? '' : 's'}`}</span>
-        <select className="text-input" value={exportFmt} onChange={(e) => setExportFmt(e.target.value)} aria-label="Export format">
-          {FORMATS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-        </select>
-        <a className="btn ghost" href={`/api/contacts/export?${exportParams}`}>{selected.length ? `Export ${selected.length} selected` : 'Export results'}</a>
+        <div className="contacts-controls contacts-export">
+          <select className="text-input" value={exportFmt} onChange={(e) => setExportFmt(e.target.value)} aria-label="Export format">
+            {FORMATS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
+          <a className="btn" href={`/api/contacts/export?${exportParams}`}>{selected.length ? `Export ${selected.length} selected` : 'Export results'}</a>
+        </div>
       </div>
 
       {selected.length > 0 && (
@@ -264,18 +319,23 @@ export default function ContactsSettings({ standalone = false }: { standalone?: 
         </div>
       )}
 
-      {detail && (
-        <div className="contact-drawer">
-          <h3 style={{ marginTop: 0 }}>{detail.contact.displayName || detail.contact.emails[0]}</h3>
+      {detail && !edit && (
+        <div className="contact-drawer contacts-detail">
+          <div className="contacts-detail-heading">
+            <h3 ref={panelHeading} tabIndex={-1}>{nameOf(detail.contact)}</h3>
+            <button className="btn" onClick={() => setEdit(toDraft(detail.contact))}><PencilIcon size={15} /> Edit contact</button>
+          </div>
           <p style={{ margin: '2px 0' }}>{detail.contact.emailsDetail.map((e) => `${e.email}${e.label ? ` (${e.label})` : ''}`).join(' · ')}</p>
           {detail.contact.org && <p style={{ margin: '2px 0' }}>{detail.contact.org}</p>}
           {detail.contact.phones.length > 0 && <p style={{ margin: '2px 0' }}>{detail.contact.phones.map((p) => `${p.value} (${p.label})`).join(' · ')}</p>}
           <p style={{ margin: '2px 0', color: 'var(--md-text-faint)' }}>Sent {detail.contact.sentCount} · received {detail.contact.receivedCount} · last {when(detail.contact.lastInteractionAt)}</p>
           <p>Mailbox <strong>{mailboxName(detail.contact.accountId)}</strong> · {detail.contact.hidden ? 'Inactive' : 'Active'}</p>
+          {detail.contact.profile?.address && <p>{detail.contact.profile.address}</p>}
+          {detail.contact.profile?.fields.map((field, index) => <p key={index}>{field.label} · {field.value}</p>)}
           {detail.contact.notes && <p className="contacts-note">{detail.contact.notes}</p>}
           <h4 style={{ marginBottom: 4 }}>Recent conversations</h4>
           {detail.conversations.length === 0 && <p style={{ margin: 0 }}>None found.</p>}
-          {detail.conversations.map((m) => <div key={m.id} style={{ fontSize: 12.5 }}>{new Date(m.date).toLocaleDateString()} · {m.subject || '(no subject)'}</div>)}
+          {detail.conversations.map((m) => <div key={m.id} style={{ fontSize: 12.5 }}>{when(m.date)} · {m.subject || '(no subject)'}</div>)}
           <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
             <button className="btn ghost" disabled={!detail.contact.emails.length} onClick={() => search(`from:${detail.contact.emails[0]}`)}>Mail from them</button>
             <button className="btn ghost" disabled={!detail.contact.emails.length} onClick={() => search(`to:${detail.contact.emails[0]}`)}>Mail to them</button>
@@ -284,67 +344,26 @@ export default function ContactsSettings({ standalone = false }: { standalone?: 
         </div>
       )}
 
-      {edit && (
-        <div className="contact-drawer">
-          <h3 style={{ marginTop: 0 }}>{edit.id ? 'Edit contact' : 'Add contact'}</h3>
-          <div className="field-row">
-            <div className="field"><label htmlFor="contact-name">Name</label><input id="contact-name" className="text-input" value={edit.displayName} onChange={(e) => setEdit({ ...edit, displayName: e.target.value })} /></div>
-            <div className="field"><label htmlFor="contact-org">Organisation</label><input id="contact-org" className="text-input" value={edit.org} onChange={(e) => setEdit({ ...edit, org: e.target.value })} /></div>
-          </div>
-          <label className="field">Mailbox
-            <select className="text-input" value={edit.accountId ?? ''} onChange={(e) => setEdit({ ...edit, accountId: Number(e.target.value) || null })}>
-              <option value="">Unassigned</option>{mailboxOptions}
-            </select>
-          </label>
-          <div className="field"><label>Email addresses</label>
-            {edit.emails.map((m, i) => (
-              <div key={i} style={{ display: 'flex', gap: 6, marginBottom: 4 }}>
-                <input className="text-input" style={{ flex: 1 }} aria-label={`Email address ${i + 1}`} placeholder="name@example.com" value={m.email} onChange={(e) => setEdit({ ...edit, emails: edit.emails.map((x, j) => (j === i ? { ...x, email: e.target.value } : x)) })} />
-                <select className="text-input" value={m.label} onChange={(e) => setEdit({ ...edit, emails: edit.emails.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })}>
-                  <option value="">label</option><option value="work">Work</option><option value="home">Home</option><option value="other">Other</option>
-                </select>
-                <button className="btn ghost" aria-label="Remove email" onClick={() => setEdit({ ...edit, emails: edit.emails.filter((_, j) => j !== i) })}>×</button>
-              </div>
-            ))}
-            <button className="btn ghost" onClick={() => setEdit({ ...edit, emails: [...edit.emails, { email: '', label: '' }] })}>+ Add email</button>
-          </div>
-          <div className="field"><label>Phones</label>
-            {edit.phones.map((p, i) => (
-              <div key={i} style={{ display: 'flex', gap: 6, marginBottom: 4 }}>
-                <input className="text-input" style={{ flex: 1 }} value={p.value} onChange={(e) => setEdit({ ...edit, phones: edit.phones.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)) })} />
-                <select className="text-input" value={p.label} onChange={(e) => setEdit({ ...edit, phones: edit.phones.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })}>
-                  <option value="mobile">Mobile</option><option value="work">Work</option><option value="home">Home</option><option value="other">Other</option>
-                </select>
-                <button className="btn ghost" aria-label="Remove phone" onClick={() => setEdit({ ...edit, phones: edit.phones.filter((_, j) => j !== i) })}>×</button>
-              </div>
-            ))}
-            <button className="btn ghost" onClick={() => setEdit({ ...edit, phones: [...edit.phones, { label: 'mobile', value: '' }] })}>+ Add phone</button>
-          </div>
-          <div className="field"><label>Groups</label>
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              {groups.map((g) => (
-                <label key={g.id} className="checkbox-line"><input type="checkbox" checked={edit.groupIds.includes(g.id)}
-                  onChange={(e) => setEdit({ ...edit, groupIds: e.target.checked ? [...edit.groupIds, g.id] : edit.groupIds.filter((x) => x !== g.id) })} />{g.name}</label>
-              ))}
-              {groups.length === 0 && <span style={{ color: 'var(--md-text-faint)' }}>No groups yet — create one below.</span>}
-            </div>
-          </div>
-          <div className="field"><label htmlFor="contact-notes">Notes</label><textarea id="contact-notes" className="text-input" value={edit.notes} onChange={(e) => setEdit({ ...edit, notes: e.target.value })} /></div>
-          <label className="checkbox-line"><input type="checkbox" checked={edit.hidden} onChange={(e) => setEdit({ ...edit, hidden: e.target.checked })} /> Inactive (hidden from autocomplete and CardDAV)</label>
-          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-            <button className="btn primary" disabled={busy} onClick={() => void save()}>Save contact</button>
-            <button className="btn ghost" onClick={() => setEdit(null)}>Cancel</button>
-            {edit.id && <button className="btn ghost danger" onClick={async () => {
-              if (!window.confirm(`Delete ${edit.displayName || 'this contact'}?`)) return;
-              try { await api.del(`/api/contacts/${edit.id}`); setEdit(null); refresh(); }
-              catch (error) { failure(error); }
-            }}>Delete</button>}
-          </div>
-        </div>
-      )}
+      {edit && <ContactEditor key={edit.id ?? 'new'} draft={edit} setDraft={setEdit} groups={groups}
+        mailboxOptions={mailboxOptions} initialHistory={detail?.contact.id === edit.id ? detail ?? undefined : undefined}
+        avatar={<ContactAvatar text={edit.displayName || edit.emails[0]?.email || '?'} id={edit.id ?? 1} />}
+        busy={busy} close={() => setEdit(null)} save={() => void save()}
+        remove={async () => {
+          if (!edit.id || busy || !window.confirm(`Delete ${edit.displayName || 'this contact'}?`)) return;
+          setBusy(true);
+          try { await api.del(`/api/contacts/${edit.id}`); setEdit(null); setDetail(null); refresh(); }
+          catch (error) { failure(error); }
+          finally { setBusy(false); }
+        }}
+        createGroup={async (name) => {
+          const { id } = await api.post<{ id: number }>('/api/contact-groups', { name });
+          setGroups((current) => [...current, { id, name, memberCount: 0 }]);
+          return id;
+        }} />}
 
       <div className="contacts-table-wrap" aria-busy={loading}>
         <table className="contacts-table">
+          <colgroup><col className="contacts-check-col" /><col /><col /><col className="contacts-mailbox-col" /><col className="contacts-status-col" /><col className="contacts-date-col" /><col className="contacts-action-col" /></colgroup>
           <thead>
             <tr>
               <th scope="col"><input type="checkbox" checked={pageSelected} disabled={loading || !visible.length} onChange={togglePage} aria-label="Select contacts on this page" /></th>
@@ -356,14 +375,19 @@ export default function ContactsSettings({ standalone = false }: { standalone?: 
               <tr key={c.id} className={sel.has(c.id) ? 'sel' : undefined}>
                 <td><input type="checkbox" disabled={loading} checked={sel.has(c.id)} onChange={() => toggle(c.id)} aria-label={`Select ${nameOf(c)}`} /></td>
                 <td><button className="contacts-name" onClick={() => void open(c)}>
-                  <span className="avatar-dot" aria-hidden="true">{nameOf(c)[0].toUpperCase()}</span>
-                  <span><strong>{nameOf(c)}</strong>{c.org && <small>{c.org}</small>}</span>
+                  <ContactAvatar text={nameOf(c)} id={c.id} />
+                  <span className="contacts-name-text"><strong className="contacts-ellipsis" title={nameOf(c)}>{nameOf(c)}</strong>{c.org && <small className="contacts-ellipsis" title={c.org}>{c.org}</small>}</span>
                 </button></td>
-                <td>{c.emails.join(', ') || '—'}{c.groupIds.length > 0 && <small>{groups.filter((g) => c.groupIds.includes(g.id)).map((g) => g.name).join(' · ')}</small>}</td>
-                <td data-label="Mailbox">{mailboxName(c.accountId)}</td>
+                <td><span className="contacts-ellipsis" title={c.emails.join(', ')}>{c.emails.join(', ') || '—'}</span>
+                  {c.groupIds.length > 0 && <small className="contacts-ellipsis">{groups.filter((g) => c.groupIds.includes(g.id)).map((g) => g.name).join(' · ')}</small>}
+                </td>
+                <td data-label="Mailbox"><span className="contacts-ellipsis" title={mailboxName(c.accountId)}>{mailboxName(c.accountId)}</span></td>
                 <td><span className="contact-tag">{c.hidden ? 'Inactive' : 'Active'}</span>{c.autoCreated && <small>Auto-saved</small>}</td>
                 <td data-label="Last interaction" title={`Sent ${c.sentCount} · received ${c.receivedCount}`}>{when(c.lastInteractionAt)}</td>
-                <td><button className="btn ghost" onClick={() => { setDetail(null); setEdit(toDraft(c)); }} aria-label={`Edit ${nameOf(c)}`}>Edit</button></td>
+                <td><div className="contacts-row-actions">
+                  <button className="btn ghost" onClick={() => { setDetail(null); setEdit(toDraft(c)); }} aria-label={`Edit ${nameOf(c)}`}><PencilIcon size={14} /> Edit</button>
+                  <ContactActions contact={c} busy={busy} onView={() => void open(c)} onAction={(action) => void bulk(action, {}, [c.id])} />
+                </div></td>
               </tr>
             ))}
           </tbody>

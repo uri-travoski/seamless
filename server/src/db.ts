@@ -1996,6 +1996,10 @@ ALTER TABLE contacts ADD COLUMN account_id INTEGER REFERENCES accounts(id) ON DE
 CREATE INDEX contacts_account ON contacts(account_id) WHERE account_id IS NOT NULL;
 `,
   },
+  {
+    id: 69,
+    sql: `ALTER TABLE contacts ADD COLUMN profile JSONB NOT NULL DEFAULT '{}'::jsonb;`,
+  },
 ];
 
 /** Run `fn` in one transaction. Events emitted through the client are only turned into

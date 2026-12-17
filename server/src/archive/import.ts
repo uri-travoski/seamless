@@ -1,3 +1,4 @@
+import { cleanProfile } from '../addressbook/formats.ts';
 /** Open an archive in another instance (T8.6): import an archive's mail into read-only "archived mailboxes" and merge its app data.
  *  Job `archive.import` is resumable and idempotent (mail_archive_imports remembers every message key), can pause, and never
  *  writes to the source. Imported mail goes through the normal non-live ingest path: no AI, no notifications, no filters. */
@@ -228,9 +229,9 @@ async function importContacts(imp: ImportRow, cfg: any, accountMap: Map<string, 
     const have = await one('SELECT 1 FROM contact_emails ce JOIN contacts c ON c.id = ce.contact_id WHERE c.user_id = ? AND lower(ce.email) = ANY(?)', [imp.user_id, emails.map((e) => e.email)]);
     if (have) { res.skipped++; continue; }
     const id = await insertId(
-      `INSERT INTO contacts(user_id, display_name, org, notes, auto_created, hidden, phones_json, sent_count, received_count, last_interaction_at, created_at, updated_at, account_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      `INSERT INTO contacts(user_id, display_name, org, notes, auto_created, hidden, phones_json, sent_count, received_count, last_interaction_at, created_at, updated_at, account_id, profile) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?::jsonb)`,
       [imp.user_id, c.displayName ?? '', c.org ?? '', c.notes ?? '', c.autoCreated !== false, !!c.hidden, JSON.stringify(Array.isArray(c.phones) ? c.phones : []),
-        Number(c.sentCount) || 0, Number(c.receivedCount) || 0, c.lastInteractionAt ?? null, now, now, accountMap.get(c.accountKey) ?? null]);
+        Number(c.sentCount) || 0, Number(c.receivedCount) || 0, c.lastInteractionAt ?? null, now, now, accountMap.get(c.accountKey) ?? null, JSON.stringify(cleanProfile(c.profile))]);
     for (const e of emails) await run('INSERT INTO contact_emails(contact_id, email, is_primary, label) VALUES (?,?,?,?) ON CONFLICT DO NOTHING', [id, e.email, e.primary, e.label]);
     for (const g of Array.isArray(c.groups) ? c.groups : []) {
       const gid = await groupByName(imp.user_id, String(g), true);

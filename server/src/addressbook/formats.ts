@@ -2,16 +2,37 @@
  * Contact import/export formats (T8.11 7b). Pure functions: parse/serialize vCard 2.1/3.0/4.0, Google Contacts CSV,
  * Outlook CSV, Apple/Thunderbird CSV and a generic CSV with a column mapping. No database access here.
  */
-import { isEmail } from '@seamless/shared';
+import { CONTACT_FIELDS, isEmail, type ApiContactProfile, type ContactFieldKind } from '@seamless/shared';
 
 export interface PhoneEntry { label: string; value: string }
 export interface EmailEntry { email: string; label: string }
 export interface ParsedContact {
   displayName: string; org: string; notes: string;
-  emails: EmailEntry[]; phones: PhoneEntry[]; groups: string[];
+  emails: EmailEntry[]; phones: PhoneEntry[]; groups: string[]; profile?: ApiContactProfile;
 }
 export interface ExportContact extends ParsedContact { id?: number; updatedAt?: number }
 export type ExportFormat = 'vcf' | 'google' | 'outlook' | 'csv' | 'json';
+
+export function cleanProfile(input: unknown): ApiContactProfile {
+  const profile = (input ?? {}) as Partial<ApiContactProfile>;
+  const clean = (value: unknown, length: number) => typeof value === 'string' ? value.trim().slice(0, length) : '';
+  const fields = Array.isArray(profile.fields) ? profile.fields.slice(0, 50).flatMap((field) => {
+    if (!field || !Object.hasOwn(CONTACT_FIELDS, field.kind)) return [];
+    const kind = field.kind as ContactFieldKind;
+    const value = clean(field.value, 2000);
+    const label = kind === 'custom' ? clean(field.label, 80) : CONTACT_FIELDS[kind];
+    return label && value ? [{ kind, label, value }] : [];
+  }) : [];
+  return { address: clean(profile.address, 2000), fields };
+}
+
+export function mergeProfiles(primary: unknown, secondary: unknown): ApiContactProfile {
+  const first = cleanProfile(primary);
+  const second = cleanProfile(secondary);
+  const fields = [...first.fields];
+  for (const field of second.fields) if (!fields.some((f) => f.kind === field.kind && f.label === field.label && f.value === field.value)) fields.push(field);
+  return cleanProfile({ address: first.address || second.address, fields });
+}
 
 export const emailLabels = ['work', 'home', 'other'] as const;
 export const phoneLabels = ['mobile', 'home', 'work', 'other'] as const;
@@ -185,6 +206,7 @@ export function contactToVcard(c: ExportContact, uid?: string): string {
     ...(c.org ? [`ORG:${vesc(c.org)}`] : []),
     ...(c.notes ? [`NOTE:${vesc(c.notes)}`] : []),
     ...c.emails.map((e, i) => `EMAIL;TYPE=INTERNET${e.label ? `;TYPE=${e.label.toUpperCase()}` : ''}${i === 0 ? ';TYPE=PREF' : ''}:${e.email}`),
+    ...(c.profile?.address ? [`ADR:;;${vesc(c.profile.address)};;;;`] : []),
     ...c.phones.map((p) => `TEL;TYPE=${p.label === 'mobile' ? 'CELL' : p.label.toUpperCase()}:${vesc(p.value)}`),
     ...(c.groups.length ? [`CATEGORIES:${c.groups.map(vesc).join(',')}`] : []),
     ...(c.updatedAt ? [`REV:${new Date(c.updatedAt).toISOString()}`] : []),
@@ -217,6 +239,10 @@ export function parseVcards(text: string): ParsedContact[] {
       if (p === 'FN') c.displayName = vunesc(value).trim();
       else if (p === 'N') n = value;
       else if (p === 'ORG') c.org = value.split(/(?<!\\);/)[0] ? vunesc(value.split(/(?<!\\);/)[0]).trim() : '';
+      else if (p === 'ADR' && !c.profile?.address) {
+        const address = value.split(/(?<!\\);/).map((part) => vunesc(part).trim()).filter(Boolean).join(', ');
+        if (address) c.profile = { address, fields: [] };
+      }
       else if (p === 'NOTE') c.notes = vunesc(value).trim();
       else if (p === 'EMAIL') {
         const email = value.trim().replace(/^mailto:/i, '').toLowerCase();
@@ -282,7 +308,7 @@ export function serializeContacts(cs: ExportContact[], format: ExportFormat): { 
     case 'google': return { body: toGoogleCsv(cs), mime: 'text/csv; charset=utf-8', ext: 'csv' };
     case 'outlook': return { body: toOutlookCsv(cs), mime: 'text/csv; charset=utf-8', ext: 'csv' };
     case 'csv': return { body: toGenericCsv(cs), mime: 'text/csv; charset=utf-8', ext: 'csv' };
-    case 'json': return { body: JSON.stringify({ version: 1, contacts: cs.map(({ displayName, org, notes, emails, phones, groups }) => ({ displayName, org, notes, emails, phones, groups })) }, null, 2), mime: 'application/json', ext: 'json' };
+    case 'json': return { body: JSON.stringify({ version: 1, contacts: cs.map(({ displayName, org, notes, emails, phones, groups, profile }) => ({ displayName, org, notes, emails, phones, groups, profile })) }, null, 2), mime: 'application/json', ext: 'json' };
   }
 }
 
@@ -303,7 +329,7 @@ export function parseContactFile(buf: Buffer, mapping?: Mapping): ParsedFile {
         displayName: String(x.displayName ?? x.name ?? ''), org: String(x.org ?? ''), notes: String(x.notes ?? ''),
         emails: (x.emails ?? []).map((e: any) => (typeof e === 'string' ? { email: e.toLowerCase(), label: '' } : { email: String(e.email ?? '').toLowerCase(), label: String(e.label ?? '') })),
         phones: (x.phones ?? []).map((p: any) => (typeof p === 'string' ? { label: 'other', value: p } : { label: String(p.label ?? 'other'), value: String(p.value ?? '') })),
-        groups: (x.groups ?? []).map(String),
+        groups: (x.groups ?? []).map(String), profile: x.profile ? cleanProfile(x.profile) : undefined,
       })) };
     } catch { return { kind: 'json', contacts: [] }; }
   }

@@ -1,10 +1,11 @@
+import { CONTACT_PARTICIPANT_MATCH } from '../mail/contact-match.ts';
 /** Contact management (T8.11): create/edit, groups, merge, bulk actions, suggestions, import and export. All queries are per-user. */
-import type { ApiContact, ApiContactGroup, ApiContactMailbox, ApiContactSuggestion } from '@seamless/shared';
+import type { ApiContact, ApiContactInteraction, ApiContactGroup, ApiContactMailbox, ApiContactSuggestion } from '@seamless/shared';
 import { editDistance, isEmail } from '@seamless/shared';
 import { q, one, run, insertId, withTransaction, clientQuery } from '../db.ts';
-import { autoSaveEnabled, listContacts, rowToExport, type ContactRow } from '../contacts.ts';
+import { autoSaveEnabled, listContacts, ownAddresses, rowToExport, type ContactRow } from '../contacts.ts';
 import {
-  parseContactFile, parseVcards, serializeContacts, validEmails, type EmailEntry, type ExportFormat, type Mapping, type ParsedContact, type PhoneEntry,
+  cleanProfile, mergeProfiles, parseContactFile, parseVcards, serializeContacts, validEmails, type EmailEntry, type ExportFormat, type Mapping, type ParsedContact, type PhoneEntry,
 } from './formats.ts';
 
 export class ContactError extends Error {
@@ -17,7 +18,7 @@ export function toApi(c: ContactRow): ApiContact {
     emailsDetail: c.emailsDetail ?? [], phones: c.phones ?? [], groupIds: c.groupIds ?? [],
     sentCount: c.sent_count, receivedCount: c.received_count,
     lastInteractionAt: c.last_interaction_at ? new Date(Number(c.last_interaction_at)).toISOString() : null,
-    accountId: c.account_id, autoCreated: c.auto_created, hidden: c.hidden, noBusinessGuard: c.no_business_guard,
+    accountId: c.account_id, profile: cleanProfile(c.profile), autoCreated: c.auto_created, hidden: c.hidden, noBusinessGuard: c.no_business_guard,
   };
 }
 
@@ -67,7 +68,7 @@ async function writeGroups(userId: number, contactId: number, groupIds: unknown)
 
 export interface ContactInput {
   displayName?: string; org?: string; notes?: string; hidden?: boolean; noBusinessGuard?: boolean;
-  emails?: unknown; phones?: unknown; groupIds?: unknown; accountId?: number | null;
+  emails?: unknown; phones?: unknown; groupIds?: unknown; accountId?: number | null; profile?: unknown;
 }
 
 export async function contactMailboxes(userId: number): Promise<ApiContactMailbox[]> {
@@ -92,8 +93,8 @@ export async function createContact(userId: number, b: ContactInput): Promise<nu
   const dup = await owner(userId, emails.map((e) => e.email));
   if (dup) throw new ContactError(409, `${dup.email} already belongs to ${dup.name || 'another contact'}`, { existingId: dup.id });
   const now = Date.now();
-  const id = await insertId(`INSERT INTO contacts(user_id, display_name, org, notes, phones_json, hidden, auto_created, created_at, updated_at, account_id) VALUES (?,?,?,?,?,?,false,?,?,?)`,
-    [userId, name, String(b.org ?? ''), String(b.notes ?? ''), JSON.stringify(phones), !!b.hidden, now, now, accountId]);
+  const id = await insertId(`INSERT INTO contacts(user_id, display_name, org, notes, phones_json, hidden, auto_created, created_at, updated_at, account_id, profile) VALUES (?,?,?,?,?,?,false,?,?,?,?::jsonb)`,
+    [userId, name, String(b.org ?? ''), String(b.notes ?? ''), JSON.stringify(phones), !!b.hidden, now, now, accountId, JSON.stringify(cleanProfile(b.profile))]);
   await writeEmails(id, emails);
   await writeGroups(userId, id, b.groupIds);
   // adding by hand lifts a "removed by Undo" memory for these addresses
@@ -110,6 +111,7 @@ export async function updateContact(userId: number, id: number, b: ContactInput)
   const set = (col: string, v: unknown) => { sets.push(`${col} = ?`); vals.push(v); };
   if (b.displayName !== undefined) set('display_name', String(b.displayName));
   if (b.org !== undefined) set('org', String(b.org));
+  if (b.profile !== undefined) set('profile', JSON.stringify(cleanProfile(b.profile)));
   if (b.notes !== undefined) set('notes', String(b.notes));
   if (b.hidden !== undefined) set('hidden', !!b.hidden);
   if (b.accountId !== undefined) set('account_id', await validateMailbox(userId, b.accountId));
@@ -250,12 +252,12 @@ export async function mergeContacts(userId: number, keepId: number, mergeId: num
     `, [keepId, mergeId]);
     await clientQuery(client, `UPDATE contacts SET display_name = ?, org = ?, notes = ?, phones_json = ?, sent_count = ?, received_count = ?,
         last_interaction_at = ?, auto_created = ?, hidden = ?, no_business_guard = ?, account_id = COALESCE(account_id, ?),
-        updated_at = ? WHERE id = ? AND user_id = ?`,
+        profile = ?::jsonb, updated_at = ? WHERE id = ? AND user_id = ?`,
       [keep.display_name || gone.display_name, keep.org || gone.org, notes, JSON.stringify(phones),
         keep.sent_count + gone.sent_count, keep.received_count + gone.received_count,
         Math.max(Number(keep.last_interaction_at ?? 0), Number(gone.last_interaction_at ?? 0)) || null,
         keep.auto_created && gone.auto_created, keep.hidden && gone.hidden, keep.no_business_guard || gone.no_business_guard,
-        gone.account_id, Date.now(), keepId, userId]);
+        gone.account_id, JSON.stringify(mergeProfiles(keep.profile, gone.profile)), Date.now(), keepId, userId]);
     await clientQuery(client, 'DELETE FROM contacts WHERE id = ? AND user_id = ?', [mergeId, userId]);
   });
 }
@@ -300,12 +302,19 @@ export async function recentConversations(userId: number, id: number) {
   const [c] = await listContacts(userId, true, { ids: [id] });
   if (!c) throw new ContactError(404, 'Contact not found');
   const emails = c.emails ?? [];
-  const rows = await q<any>(`
-    SELECT id, subject, date, from_addr, from_name FROM messages
-    WHERE user_id = ? AND (lower(from_addr) = ANY(?) OR EXISTS (SELECT 1 FROM unnest(?::text[]) e WHERE to_json ILIKE '%' || e || '%'))
-    ORDER BY date DESC LIMIT 8
-  `, [userId, emails, emails]);
-  return { contact: toApi(c), conversations: rows.map((r) => ({ id: `m${r.id}`, subject: r.subject, date: Number(r.date), from: r.from_name || r.from_addr })) };
+  const rows = !emails.length ? [] : await q<{
+    id: number; subject: string; date: number; from: string; direction: ApiContactInteraction['direction'];
+  }>(`
+    SELECT m.id, m.subject, m.date, COALESCE(NULLIF(m.from_name, ''), m.from_addr) AS "from",
+      CASE WHEN lower(m.from_addr) = ANY(?::text[]) THEN 'received'
+           WHEN lower(m.from_addr) = ANY(?::text[]) OR 'sent' = ANY(COALESCE(m.gmail_folder_roles, ARRAY[mb.role])) THEN 'sent'
+           ELSE 'other' END AS direction
+    FROM messages m JOIN mailboxes mb ON mb.id = m.mailbox_id
+    WHERE m.user_id = ? AND NOT COALESCE('drafts' = ANY(COALESCE(m.gmail_folder_roles, ARRAY[mb.role])), false)
+      AND ${CONTACT_PARTICIPANT_MATCH}
+    ORDER BY m.date DESC, m.id DESC LIMIT 8
+  `, [emails, [...await ownAddresses(userId)], userId, emails, emails]);
+  return { contact: toApi(c), conversations: rows.map((r) => ({ ...r, id: `m${r.id}`, date: Number(r.date) })) };
 }
 
 export async function lookupByEmail(userId: number, email: string): Promise<ApiContact | null> {
@@ -453,6 +462,7 @@ export async function importContacts(userId: number, contacts: (ParsedContact | 
       }
       if (o.dryRun) { rep.merged++; continue; }
       const patch: ContactInput = {};
+      if (c.profile) patch.profile = mergeProfiles(existing.profile, c.profile);
       const digits = (s: string) => s.replace(/\D/g, '');
       if (o.mode === 'replace') {
         patch.displayName = c.displayName; patch.org = c.org; patch.notes = c.notes;
@@ -482,7 +492,7 @@ export async function importContacts(userId: number, contacts: (ParsedContact | 
     if (o.dryRun) continue;
     const gids: number[] = [];
     for (const g of c.groups) gids.push((await groupByName(userId, g, true))!);
-    await createContact(userId, { displayName: c.displayName, org: c.org, notes: c.notes, emails, phones: c.phones, groupIds: gids, accountId });
+    await createContact(userId, { displayName: c.displayName, org: c.org, notes: c.notes, emails, phones: c.phones, groupIds: gids, accountId, profile: c.profile });
   }
   rep.groupsCreated = [...newGroups];
   return rep;
