@@ -761,6 +761,12 @@ export default function ReadingPane() {
     : lastAt.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
   const bulk = allMatching || checked.size > 0;
   const act = (verb: BulkAction, single: () => void, value?: string | number) => bulk ? void runBulk(verb, value) : single();
+  const canFile = !selected.imapBackup;
+  const canSnooze = !viewing && selected.mailboxRole === 'inbox';
+  const markAsRead = bulk
+    ? allMatching || [...checked].some((id) => emails[id]?.keywords.$seen !== true)
+    : selected.keywords.$seen !== true;
+  const readAction = markAsRead ? 'Mark read' : 'Mark unread';
   const everyChecked = thread.length > 0 && thread.every((email) => checked.has(email.id));
   const selectThread = (on: boolean) => {
     const store = useMail.getState();
@@ -794,8 +800,10 @@ export default function ReadingPane() {
             <button className="icon-btn" title="Back to list (u)" aria-label="Back to list" onClick={() => void select(null)}><BackIcon /></button>
           </div>
           <div className="read-toolbar-group read-selection" role="group" aria-label="Bulk selection">
-            <input type="checkbox" className="row-check" aria-label="Select thread messages"
-              checked={everyChecked || allMatching} onChange={(event) => selectThread(event.target.checked)} />
+            <label className="icon-btn" title="Select thread messages">
+              <input type="checkbox" className="row-check" aria-label="Select thread messages"
+                checked={everyChecked || allMatching} onChange={(event) => selectThread(event.target.checked)} />
+            </label>
             <details className="label-menu">
               <summary className="icon-btn" aria-label="Message selection options"><CaretDownIcon size={13} /></summary>
               <div className="dropdown">
@@ -806,24 +814,31 @@ export default function ReadingPane() {
             </details>
           </div>
           <div className="read-toolbar-group" role="group" aria-label="File message">
-            {!selected.imapBackup && <>
+            <button className="icon-btn" title={markAsRead ? 'Mark read (Shift+I)' : 'Mark unread (Shift+U)'} aria-label={readAction}
+              onClick={() => act(markAsRead ? 'read' : 'unread', () => {
+                markRead(selected.id, markAsRead);
+                if (!markAsRead) void select(null);
+              })}>{markAsRead ? <EnvelopeOpenIcon /> : <EnvelopeIcon />}</button>
+            {canFile && <>
               {inBin && <button className="icon-btn" title={selected.mailboxRole === 'junk' ? 'Not spam' : 'Restore to Inbox'} onClick={() => act('inbox', () => selected.mailboxRole === 'junk' ? actions.notSpam(selected.id) : actions.restore(selected.id))}><RestoreMailIcon /></button>}
-              {bulk && selected.mailboxRole !== 'junk' && <button className="icon-btn" title="Report selected messages as spam" onClick={() => void runBulk('spam')}><JunkIcon /></button>}
+              {selected.mailboxRole !== 'junk' && <button className="icon-btn read-toolbar-danger" title="Report spam (!)" aria-label="Report spam"
+                onClick={() => act('spam', () => actions.spam(selected.id))}><JunkIcon /></button>}
               {!inBin && <button className="icon-btn" title="Archive (e)" onClick={() => act('archive', () => actions.archive(selected.id))}><ArchiveToolbarIcon /></button>}
-              <button className="icon-btn" title={inBin ? 'Delete forever' : 'Delete (#)'} onClick={() => act('delete', () => actions.trash(selected.id))}><TrashIcon /></button>
+              <button className="icon-btn read-toolbar-danger" title={inBin ? 'Delete forever' : 'Delete (#)'} onClick={() => act('delete', () => actions.trash(selected.id))}><TrashIcon /></button>
             </>}
-            <button className="icon-btn" title="Mark unread (Shift+U)" aria-label="Mark unread" onClick={() => act('unread', () => { markRead(selected.id, false); void select(null); })}><EnvelopeIcon /></button>
           </div>
           <div className="read-toolbar-group" role="group" aria-label="Organize message">
-            {!viewing && selected.mailboxRole === 'inbox' && selected.snoozeAllowed === false && <button className="icon-btn" disabled title="Snoozing is off for this shared mailbox" aria-label="Snoozing is off for this shared mailbox"><SnoozeIcon /></button>}
-            {!viewing && selected.mailboxRole === 'inbox' && selected.snoozeAllowed !== false && <SnoozeButton onPick={(at) => act('snooze', () => void actions.snooze(selected.id, at), at)} />}
-            {!selected.imapBackup && <MoveMenu targets={moveTargets} onPick={(target) => act('move', () => actions.move(selected.id, target, moveTargets.find(([id]) => id === target)?.[1] ?? 'folder'), target)} />}
-            <LabelPicker value={bulk ? [] : selected.labelIds} accountId={bulk ? undefined : selected.accountId}
-              onChange={(ids) => { if (bulk && ids[0] != null) void runBulk('label', ids[0]); else if (!bulk) applyLabels(selected.id, ids); }} />
             <button className={`icon-btn ${selected.keywords.$flagged ? 'active' : ''}`} title="Star (s)" onClick={() => act('star', () => actions.star(selected.id))}><StarIcon weight={selected.keywords.$flagged ? 'fill' : 'regular'} /></button>
             <button className="icon-btn read-personal-note" aria-label="Personal note" title="Personal note"
               onClick={(event) => inspect(inspected.id, 'note', event.currentTarget)}><NoteIcon weight={inspected.hasNote ? 'fill' : 'regular'} /></button>
+            <LabelPicker value={bulk ? [] : selected.labelIds} accountId={bulk ? undefined : selected.accountId}
+              onChange={(ids) => { if (bulk && ids[0] != null) void runBulk('label', ids[0]); else if (!bulk) applyLabels(selected.id, ids); }} />
           </div>
+          {(canFile || canSnooze) && <div className="read-toolbar-group" role="group" aria-label="Move or snooze">
+            {canFile && <MoveMenu targets={moveTargets} onPick={(target) => act('move', () => actions.move(selected.id, target, moveTargets.find(([id]) => id === target)?.[1] ?? 'folder'), target)} />}
+            {canSnooze && selected.snoozeAllowed === false && <button className="icon-btn" disabled title="Snoozing is off for this shared mailbox" aria-label="Snoozing is off for this shared mailbox"><SnoozeIcon /></button>}
+            {canSnooze && selected.snoozeAllowed !== false && <SnoozeButton onPick={(at) => act('snooze', () => void actions.snooze(selected.id, at), at)} />}
+          </div>}
           <div className="read-toolbar-group" role="group" aria-label="More message actions">
             <ToolbarMore email={selected} />
             {!viewing && <button className={`icon-btn ${teachOpen ? 'active' : ''}`} title="Teach the AI about emails like this" onClick={() => setTeachOpen((v) => !v)}><SparkleIcon /></button>}
@@ -831,7 +846,7 @@ export default function ReadingPane() {
         </div>
         <div className="read-toolbar-group read-toolbar-tools" role="group" aria-label="Reading tools">
           <span className="thread-meta">{bulk ? (allMatching ? 'All matching selected' : `${checked.size} selected`)
-            : <>{messageCount}<span className="thread-recency"> · Last updated <time dateTime={last.receivedAt}>{lastTime}</time></span></>}</span>
+            : <>{messageCount}<span className="thread-recency"><span className="thread-recency-separator" aria-hidden="true"> · </span>Last updated <time dateTime={last.receivedAt}>{lastTime}</time></span></>}</span>
           {!viewing && <>
             <ConnectorButtons emailId={selected.id} />
             <button className="btn primary read-summarize" aria-label={summarizing ? 'Summarizing…' : 'Summarize with AI'} title="Summarize with AI"

@@ -403,27 +403,34 @@ svg { flex: 0 0 auto; vertical-align: middle; }
 .read-empty { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--md-text-faint); flex-direction: column; gap: 10px; }
 .read-empty .big { font-size: 42px; opacity: 0.4; }
 .read-toolbar {
-  min-height: 44px; flex: 0 0 auto; display: flex; align-items: center; gap: 10px; padding: 4px 10px;
+  --read-toolbar-target: 40px;
+  flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 6px 12px;
   background: var(--md-surface); border-bottom: 1px solid var(--md-border);
 }
 :root[data-mode="light"] .read-toolbar { --read-toolbar-divider: #e2e8f0; }
-.read-toolbar-main { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 3px 0; min-width: 0; }
-.read-toolbar-group { display: flex; align-items: center; flex: 0 0 auto; gap: 2px; padding-inline: 5px; }
-.read-toolbar-main .read-toolbar-group + .read-toolbar-group { border-inline-start: 1px solid var(--read-toolbar-divider, var(--md-border)); }
-.read-toolbar-group:first-child { padding-inline-start: 0; }
-.read-toolbar-tools { justify-content: flex-end; max-width: 45%; flex-wrap: wrap; gap: 5px; padding-inline-end: 0; }
+.read-toolbar-main { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
+.read-toolbar-group { display: flex; align-items: center; flex: 0 0 auto; gap: 6px; }
+.read-toolbar-main .read-toolbar-group:not(:last-child) {
+  padding-inline-end: 10px; border-inline-end: 1px solid var(--read-toolbar-divider, var(--md-border));
+}
+.read-toolbar .icon-btn { width: var(--read-toolbar-target); height: var(--read-toolbar-target); }
+.read-toolbar .read-toolbar-danger:is(:hover, :focus-visible) { color: var(--color-danger); background: var(--color-danger-soft); }
+.read-toolbar .icon-btn:disabled { opacity: 0.5; cursor: default; }
+.read-toolbar-tools { justify-content: flex-end; margin-inline-start: auto; flex-wrap: wrap; max-width: 100%; gap: 8px; }
 .read-toolbar .read-details-toggle.active { background: var(--md-selected); color: var(--md-blue-dark); }
-.read-toolbar .read-summarize { white-space: nowrap; }
-@container (max-width: 760px) {
-  .read-toolbar { flex-wrap: wrap; align-items: center; gap: 4px; }
-  .read-toolbar-main { flex-basis: 100%; }
-  .read-toolbar .read-toolbar-tools { margin-inline-start: auto; max-width: 100%; }
-  .read-toolbar-group { padding-inline: 3px; }
-  .read-toolbar .icon-btn { width: 27px; height: 29px; }
-  .read-toolbar .read-summarize { padding: 4px; }
+.read-toolbar .read-summarize { min-height: var(--read-toolbar-target); white-space: nowrap; }
+@media (pointer: coarse) {
+  .read-toolbar { --read-toolbar-target: 44px; }
+}
+@container (max-width: 1240px) {
+  .read-toolbar .thread-recency { display: block; }
+  .read-toolbar .thread-recency-separator { display: none; }
 }
 @container (max-width: 490px) {
-  .read-summarize span, .thread-recency { display: none; }
+  .read-toolbar { column-gap: 6px; }
+  .read-toolbar-main { display: contents; }
+  .read-toolbar-main .read-toolbar-group:not(:last-child) { padding-inline-end: 6px; }
+  .read-toolbar .read-summarize span, .read-toolbar .thread-recency { display: none; }
 }
 .read-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
 .read-layout.with-details { grid-template-rows: minmax(0, 1fr) minmax(0, 38%); }
@@ -1824,9 +1831,20 @@ mark[data-ai-pending], mark[data-unknown-var] { outline: 1px dashed var(--md-bor
 /* text colour swatch another 10% smaller (18px -> 16.2px) */
 .editor-toolbar input[type="color"] { width: 16.2px; height: 16.2px; }
 
-/* reading toolbar: more air between icons and clear groups; menus open to the right of left-side buttons so they are never cut off */
-.read-toolbar .label-menu:not(.more-menu) .dropdown { left: 0; right: auto; min-width: 250px; max-width: min(340px, 80vw); transform-origin: top left; }
-.read-toolbar .label-menu.more-menu .dropdown { right: 0; left: auto; }
+/* Keep menus inside the reading pane when toolbar groups wrap. */
+@container (width > 900px) {
+  .read-toolbar .label-menu .dropdown { top: calc(100% + 4px); }
+  .read-toolbar .label-menu:not(.more-menu) .dropdown { left: 0; right: auto; min-width: 250px; max-width: 340px; transform-origin: top left; }
+  .read-toolbar .label-menu.more-menu .dropdown { right: 0; left: auto; }
+}
+@container (max-width: 900px) {
+  .read-toolbar { position: relative; }
+  .read-toolbar .label-menu { position: static; }
+  .read-toolbar .label-menu .dropdown {
+    top: 100%; left: 12px; right: auto; min-width: 0; width: min(340px, calc(100% - 24px));
+    transform-origin: top left;
+  }
+}
 
 /* Simply Seamless: the app name uses Rolltop's serif display font, in slate */
 :root[data-theme="simply"] .topbar .brand .app-name,
