@@ -1,6 +1,6 @@
 # Composing & sending
 
-Click **Compose** (or **Reply** / **Forward** on an open message). Compose windows dock in the corner so you can write several at once; use the header buttons to **minimize**, **maximize** to a full popup, or close (closing saves a draft).
+Click **Compose** (or **Reply** / **Forward** on an open message). Compose windows dock in the corner so you can write several at once; use the header buttons to **minimize**, **maximize** to a full popup, or close (closing saves a draft). On narrow screens, the **Open composer** picker switches between open messages. **Send** and **Discard** stay together above the secondary tools. The editor shows when a draft is saving, saved, or could not be saved.
 
 ## Quick reply in a thread
 
@@ -23,7 +23,7 @@ Attach files with the paperclip button, or **drag and drop** them onto the compo
 ## Send, or send later
 
 - **Send** starts the countdown when it is enabled. With the countdown off, sending starts immediately.
-- The **caret** next to Send opens **Send later**: quick choices (in 1 hour, this evening, tomorrow morning, Monday) or a custom date/time. Scheduled mail waits under **Scheduled** and can be edited or cancelled until it fires.
+- The **caret** next to Send opens **Send later**: quick choices (in 1 hour, this evening, tomorrow morning, Monday) or a custom date/time in the time zone shown. Scheduled mail waits under **Scheduled** and can be edited or cancelled until it fires.
 
 ## Send countdown
 
@@ -50,8 +50,8 @@ Ask to be told if nobody answers.
 The **eye** on the formatting toolbar turns open tracking on or off for this message (filled = on). It's on by default; change the default in **Settings > General**. Drafts and scheduled mail remember the setting.
 
 - A tracked message shows its open counts and event history automatically under **Message Open Info** in the details sidebar. Choose **Message Open Info** in the message’s More menu to jump to this card, or **View full activity report** in the sidebar for the full report.
-- Opens show as **👁 N** on your sent mail. Click it (or the notification) for the **open report**: total and real opens, first and last open, devices, a timeline, and every open with time (Perth), client and IP.
-- Apple Mail Privacy Protection, Gmail's image proxy and corporate scanners fetch the pixel without a person reading it. Those are marked **automatic** and left out of the real-open count.
+- Opens show as **👁 N** on your sent mail. Click it (or the notification) for the **open report**: all recorded requests and estimated opens, first and last open, devices, a timeline, and every open with time (Perth), client and IP.
+- Apple Mail Privacy Protection, Gmail's image proxy and corporate scanners fetch the pixel without a person reading it. Those are marked **probable automatic** and counted separately. Estimated opens are based on image requests and cannot confirm who read the message.
 - **Track each recipient separately** (in the ⋮ menu by the Send button) sends every recipient their own copy with its own pixel, so the report shows *who* opened. Everyone still sees the full To/Cc.
 - Mail to your own mailboxes is never tracked, nor mail to domains on your **never track** list (Settings > General).
 - Many mail clients block images, so a tracked message may never register an open. Check Australian privacy and spam rules before tracking customers.

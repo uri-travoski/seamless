@@ -2356,3 +2356,55 @@ mark[data-ai-pending], mark[data-unknown-var] { outline: 1px dashed var(--md-bor
   .contact-editor-footer { padding-inline: 8px; gap: 4px; }
   .contact-editor-footer .btn { padding-inline: 6px; }
 }
+
+/* Keep primary send and draft actions reachable when the composer is narrow. */
+.compose-win { min-width: 0; container-type: inline-size; }
+.compose-primary, .compose-tools { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.compose-tools { flex: 1 1 auto; flex-wrap: wrap; }
+.compose-primary .btn { white-space: nowrap; }
+.compose-save-status { color: var(--md-text-soft); font-size: 12px; overflow-wrap: anywhere; }
+.compose-save-status:empty { display: none; }
+.inline-compose > .compose-save-status { display: block; padding: 0 12px 5px; }
+.inline-compose > .compose-save-status:empty { display: none; }
+.compose-foot { flex-wrap: wrap; }
+.compose-foot > .compose-save-status { flex-basis: 100%; }
+.compose-row > .lbl { width: 49px; }
+.compose-dock-picker { display: none; }
+
+@container (max-width: 505px) {
+  .compose-foot { align-items: stretch; gap: 6px; padding: 6px 10px; }
+  .compose-primary { flex: 1 0 100%; justify-content: space-between; }
+  .compose-tools { justify-content: flex-start; gap: 4px; }
+  .compose-tools > .grow { display: none; }
+  .compose-tools .dropdown { min-width: min(240px, calc(100cqw - 20px)); }
+  .compose-tools .tpl-pop { left: -32px; right: auto; }
+  .compose-tools > .label-menu { position: static; }
+  .compose-foot { position: relative; }
+  .compose-tools .dropdown, .compose-tools .tpl-pop { left: 10px; right: 10px; top: auto; bottom: calc(100% + 4px); }
+}
+
+@media (max-width: 600px) {
+  .compose-dock { inset-inline: 8px; align-items: stretch; flex-direction: column; gap: 4px; }
+  .compose-dock .compose-win { width: 100%; max-width: none; }
+  .compose-dock-picker { display: block; max-width: 100%; }
+}
+
+.notification-preferences { padding: 0; border: 0; margin: 16px 0 0; min-width: 0; }
+.notification-delivery a, .notification-delivery .settings-actions { overflow-wrap: anywhere; }
+.notification-delivery .settings-actions { align-items: center; flex-wrap: wrap; }
+.notification-delivery .settings-table th[scope="row"] { text-align: start; }
+.settings-content :is(h2, h3, details, section)[tabindex="-1"] { scroll-margin-block-start: 12px; }
+
+.mail-list-scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 5px 12px;
+  color: var(--md-text-soft);
+  font-size: 12px;
+  border-bottom: 1px solid var(--md-border);
+}
+.schedule-zone { padding: 0 10px 2px; font-size: 12px; }
+.appearance-preview .msg-row { min-height: 30px; display: flex; align-items: center; gap: 12px; padding: 5px 10px; }
+.appearance-preview .msg-row > strong { flex-basis: 7rem; }

@@ -1,5 +1,5 @@
 /** Catch-all mailbox for disposable addresses (T10.1) and the unknown-address list. All per-user. */
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { randomBytes } from 'node:crypto';
 import { q, one, run, insertId, bumpState } from '../db.ts';
 import { encrypt } from '../crypto.ts';
@@ -8,20 +8,32 @@ import { uid } from './util.ts';
 import { ensureLocalMailboxes } from '../mail/localbox.ts';
 import { syncManager, type AccountRow } from '../imap/sync.ts';
 import { createInbox, ingestPush, type PushInboxRow } from '../transport/inbound/push.ts';
-import { checkNow, testResults, destInboxFor } from '../transport/inbound/catchall.ts';
+import { checkNow, testResults, destInboxFor, serialized } from '../transport/inbound/catchall.ts';
 import { createDisposable } from '../mail/disposable.ts';
 import { listUnknown, getUnknown, heldRaw, blockUnknown, removeUnknown, POLICIES, normalizePolicy } from '../mail/unknown.ts';
-import { sendEmail } from '../mail/send.ts';
+import { buildRaw, sendEmail } from '../mail/send.ts';
+import { resolveSendIdentity, effectivePayload } from '../business/sending.ts';
+import { sendWithFallback, transportForAccount } from '../transport/registry.ts';
+import { ensureBuiltinCategories } from '../mail/categories.ts';
+import { beginCatchAllProbe, catchAllProbe, clearCatchAllProbe, startedTooRecently } from '../transport/inbound/catchallVerification.ts';
+import { assertLive } from '../mode.ts';
 import { audit } from '../audit/log.ts';
 import '../transport/inbound/catchall.ts';   // registers the catch-all driver with the sync manager
 
 const DOMAIN_RE = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/;
 const AFTER = ['move', 'delete', 'leave'];
+type CatchAllAccount = AccountRow & { archived: boolean };
+const supportedSource = (account: CatchAllAccount) =>
+  ['imap', 'pop3'].includes(account.inbound_kind ?? 'imap') && (account.kind ?? 'imap') === 'imap' && !account.archived;
+
+const conflictingDomain = (domains: string[], accountId: number) => one<{ d: string }>(
+  `SELECT d FROM push_inboxes p, unnest(p.domains) AS d WHERE d = ANY(?::text[]) AND p.source_account_id IS DISTINCT FROM ? LIMIT 1`,
+  [domains, accountId]);
 
 async function changed(userId: number) { await bumpState(); broadcast({ type: 'stateChange' }, userId); }
 
 export function register(app: FastifyInstance): void {
-  const mineAcct = (userId: number, id: number) => one<AccountRow>('SELECT * FROM accounts WHERE id = ? AND user_id = ?', [id, userId]);
+  const mineAcct = (userId: number, id: number) => one<CatchAllAccount>('SELECT * FROM accounts WHERE id = ? AND user_id = ?', [id, userId]);
 
   app.get('/api/catchall', async (req) => {
     const userId = uid(req);
@@ -55,49 +67,116 @@ export function register(app: FastifyInstance): void {
     return { mailboxes, domains, unknown, candidates };
   });
 
-  /** Turn an IMAP/POP3 mailbox into a catch-all for `domains`, or add domains to one that already is. */
-  app.post('/api/catchall', async (req, reply) => {
+  const activate = async (req: FastifyRequest, reply: FastifyReply, requireVerification: boolean) => {
+    assertLive('enabling catch-all routing');
     const userId = uid(req);
-    const b = (req.body ?? {}) as { accountId?: number; domains?: string[]; after?: string; cleanDays?: number; policy?: string };
-    const acct = await mineAcct(userId, Number(b.accountId));
-    if (!acct) return reply.code(404).send({ error: 'mailbox not found' });
-    if (!['imap', 'pop3'].includes(acct.inbound_kind ?? 'imap') || (acct.kind ?? 'imap') !== 'imap') return reply.code(400).send({ error: 'only an IMAP or POP3 mailbox can be a catch-all' });
-    const domains = [...new Set((b.domains ?? []).map((d) => String(d).trim().toLowerCase()).filter(Boolean))];
-    if (domains.length === 0 || !domains.every((d) => DOMAIN_RE.test(d))) return reply.code(400).send({ error: 'at least one valid domain is required' });
-    const clash = await one<{ d: string }>(
-      `SELECT d FROM push_inboxes p, unnest(p.domains) AS d WHERE d = ANY(?::text[]) AND p.source_account_id IS DISTINCT FROM ? LIMIT 1`, [domains, acct.id]);
-    if (clash) return reply.code(409).send({ error: `${clash.d} is already used by another inbox` });
-    const pop3 = acct.inbound_kind === 'pop3';
-    let after = AFTER.includes(String(b.after)) ? String(b.after) : (acct.catchall ? acct.catchall_after! : pop3 ? 'leave' : 'move');
-    if (pop3 && after === 'move') after = 'leave';   // POP3 has no folders
-    const clean = Math.min(365, Math.max(1, Number(b.cleanDays) || acct.catchall_clean_days || 14));
-    const policy = POLICIES.includes(b.policy as any) ? String(b.policy) : 'quarantine';
+    const b = (req.body ?? {}) as { accountId?: number; domains?: string[]; after?: string; cleanDays?: number; policy?: string; verificationToken?: string };
+    const accountId = Number(b.accountId);
+    if (!Number.isSafeInteger(accountId) || accountId < 1 || accountId > 2 ** 31 - 1) return reply.code(400).send({ error: 'pick a mailbox' });
+    return serialized(accountId, async () => {
+      const acct = await mineAcct(userId, accountId);
+      if (!acct) return reply.code(404).send({ error: 'mailbox not found' });
+      if (!supportedSource(acct)) return reply.code(400).send({ error: 'only a live IMAP or POP3 mailbox can be a catch-all' });
+      const domains = [...new Set((Array.isArray(b.domains) ? b.domains : []).map((d) => String(d).trim().toLowerCase()).filter(Boolean))];
+      if (domains.length === 0 || !domains.every((d) => DOMAIN_RE.test(d))) return reply.code(400).send({ error: 'at least one valid domain is required' });
+      const proof = requireVerification && catchAllProbe(acct, b.verificationToken ?? '');
+      if (requireVerification && (!acct.enabled || acct.catchall || !proof || proof.state !== 'verified' || domains.length !== 1 || domains[0] !== proof.domain)) {
+        return reply.code(409).send({ error: 'Verify delivery to this mailbox for this domain before enabling catch-all routing.' });
+      }
+      const clash = await conflictingDomain(domains, acct.id);
+      if (clash) return reply.code(409).send({ error: `${clash.d} is already used by another inbox` });
+      const pop3 = acct.inbound_kind === 'pop3';
+      let after = AFTER.includes(String(b.after)) ? String(b.after) : (acct.catchall ? acct.catchall_after! : pop3 ? 'leave' : 'move');
+      if (pop3 && after === 'move') after = 'leave';   // POP3 has no folders
+      const clean = Math.min(365, Math.max(1, Number(b.cleanDays) || acct.catchall_clean_days || 14));
+      const policy = POLICIES.includes(b.policy as any) ? String(b.policy) : 'quarantine';
 
-    let dest = await destInboxFor(acct.id);
-    if (!dest) {
-      const email = `catch-all@${domains[0]}`;
-      const destId = await insertId(`
-        INSERT INTO accounts(user_id, name, email, aliases, imap_host, imap_port, imap_secure, imap_user, imap_pass_enc,
-          smtp_host, smtp_port, smtp_secure, smtp_user, smtp_pass_enc, color, signature, sent_copy, ai_categorize, enabled, created_at, inbound_kind)
-        VALUES (?,?,?,?,'',0,false,'',?,'',0,false,'',?,?,'',true,false,true,?,'push')
-      `, [userId, `Disposable (${acct.email})`, email, '[]', encrypt(''), encrypt(''), '#8a6fd1', Date.now()]);
-      await ensureLocalMailboxes(destId);
-      const { token } = await createInbox(destId, domains);
-      await run('UPDATE push_inboxes SET source_account_id = ?, unknown_policy = ? WHERE token = ?', [acct.id, policy, token]);
-      await run('UPDATE accounts SET catchall_dest_account_id = ? WHERE id = ?', [destId, acct.id]);
-      dest = (await destInboxFor(acct.id))!;
-    } else {
-      const merged = [...new Set([...dest.domains, ...domains])];
-      await run('UPDATE push_inboxes SET domains = ? WHERE token = ?', [merged, dest.token]);
-      const dp = { ...(dest.domain_policies ?? {}) };
-      for (const d of domains) if (!dest.domains.includes(d)) dp[d] = policy;
-      await run('UPDATE push_inboxes SET domain_policies = ? WHERE token = ?', [JSON.stringify(dp), dest.token]);
+      let dest = await destInboxFor(acct.id);
+      if (!dest) {
+        const email = `catch-all@${domains[0]}`;
+        const destId = await insertId(`
+          INSERT INTO accounts(user_id, name, email, aliases, imap_host, imap_port, imap_secure, imap_user, imap_pass_enc,
+            smtp_host, smtp_port, smtp_secure, smtp_user, smtp_pass_enc, color, signature, sent_copy, ai_categorize, enabled, created_at, inbound_kind)
+          VALUES (?,?,?,?,'',0,false,'',?,'',0,false,'',?,?,'',true,false,true,?,'push')
+        `, [userId, `Disposable (${acct.email})`, email, '[]', encrypt(''), encrypt(''), '#8a6fd1', Date.now()]);
+        await ensureLocalMailboxes(destId);
+        const { token } = await createInbox(destId, domains);
+        await run('UPDATE push_inboxes SET source_account_id = ?, unknown_policy = ? WHERE token = ?', [acct.id, policy, token]);
+        await run('UPDATE accounts SET catchall_dest_account_id = ? WHERE id = ?', [destId, acct.id]);
+        dest = (await destInboxFor(acct.id))!;
+      } else {
+        const merged = [...new Set([...dest.domains, ...domains])];
+        await run('UPDATE push_inboxes SET domains = ? WHERE token = ?', [merged, dest.token]);
+        const dp = { ...(dest.domain_policies ?? {}) };
+        for (const d of domains) if (!dest.domains.includes(d)) dp[d] = policy;
+        await run('UPDATE push_inboxes SET domain_policies = ? WHERE token = ?', [JSON.stringify(dp), dest.token]);
+      }
+      await run('UPDATE accounts SET catchall = true, catchall_after = ?, catchall_clean_days = ? WHERE id = ?', [after, clean, acct.id]);
+      if (proof) {
+        await ensureBuiltinCategories(userId);
+        await run(`
+          INSERT INTO mailbox_category_members(category_id, account_id)
+          SELECT id, ? FROM mailbox_categories WHERE user_id = ? AND key = 'disposable'
+          ON CONFLICT DO NOTHING
+        `, [dest.account_id, userId]);
+      }
+      await audit(req, 'catchall.enable', { type: 'account', id: acct.id }, { domains });
+      await syncManager.restartAccount(acct.id);
+      await changed(userId);
+      return { ok: true, accountId: acct.id, destAccountId: dest.account_id };
+    });
+  };
+  app.post('/api/catchall', (req, reply) => activate(req, reply, false));
+  app.post('/api/catchall/enable-verified', (req, reply) => activate(req, reply, true));
+
+  app.post<{ Params: { accountId: string }; Body: { domain?: string } }>('/api/catchall/:accountId/verify', async (req, reply) => {
+    assertLive('sending a catch-all test');
+    const userId = uid(req);
+    const accountId = Number(req.params.accountId);
+    if (!Number.isSafeInteger(accountId) || accountId < 1 || accountId > 2 ** 31 - 1) return reply.code(404).send({ error: 'mailbox not found' });
+    const account = await mineAcct(userId, accountId);
+    if (!account) return reply.code(404).send({ error: 'mailbox not found' });
+    if (!supportedSource(account) || account.catchall || !account.enabled) return reply.code(400).send({ error: 'Choose a connected IMAP or POP3 mailbox that is enabled and is not already a catch-all.' });
+    const domain = String(req.body?.domain ?? '').trim().toLowerCase();
+    if (!DOMAIN_RE.test(domain)) return reply.code(400).send({ error: 'Enter a valid domain.' });
+    if (await conflictingDomain([domain], account.id)) return reply.code(409).send({ error: 'This domain already routes to an inbox in Seamless.' });
+
+    const sender = await one<AccountRow>(`
+      SELECT * FROM accounts WHERE user_id = ? AND enabled = true AND NOT catchall AND NOT archived
+        AND inbound_kind IN ('imap', 'pop3') AND (smtp_host <> '' OR outbound_transport_id IS NOT NULL)
+      ORDER BY (id = ?), id LIMIT 1
+    `, [userId, accountId]);
+    if (!sender) return reply.code(400).send({ error: 'Configure outgoing mail on a connected mailbox to send the test.' });
+    if (startedTooRecently(account.id)) return reply.code(429).send({ error: 'Wait 30 seconds before sending another test.' });
+    const probe = beginCatchAllProbe(account, domain);
+    try {
+      const draft = {
+        accountId: sender.id, fromEmail: sender.email, to: [{ name: '', email: probe.address }], cc: [], bcc: [],
+        subject: probe.subject, html: '<p>Seamless is checking catch-all delivery to this mailbox.</p>', attachmentIds: [], track: false,
+      };
+      const identity = await resolveSendIdentity(userId, draft);
+      const payload = effectivePayload(draft, identity);
+      const { raw } = await buildRaw(payload, sender, { ident: identity });
+      const transport = await transportForAccount(userId, sender, identity?.transportId);
+      await sendWithFallback(userId, transport, raw, { from: payload.fromEmail, to: [probe.address] }, { subject: probe.subject, accountId: sender.id });
+    } catch (err) {
+      clearCatchAllProbe(account.id, probe.token);
+      return reply.code(502).send({ error: `Could not send the test: ${err instanceof Error ? err.message : 'outgoing mail failed'}` });
     }
-    await run('UPDATE accounts SET catchall = true, catchall_after = ?, catchall_clean_days = ? WHERE id = ?', [after, clean, acct.id]);
-    await audit(req, 'catchall.enable', { type: 'account', id: acct.id }, { domains });
-    await syncManager.restartAccount(acct.id);
-    await changed(userId);
-    return { ok: true, accountId: acct.id, destAccountId: dest.account_id };
+    syncManager.kick(account.id);
+    return { token: probe.token, address: probe.address };
+  });
+
+  app.get<{ Params: { accountId: string; token: string } }>('/api/catchall/:accountId/verify/:token', async (req, reply) => {
+    assertLive('checking catch-all delivery');
+    reply.header('Cache-Control', 'no-store');
+    const id = Number(req.params.accountId);
+    if (!Number.isSafeInteger(id) || id < 1 || id > 2 ** 31 - 1) return reply.code(404).send({ error: 'mailbox not found' });
+    const account = await mineAcct(uid(req), id);
+    if (!account) return reply.code(404).send({ error: 'mailbox not found' });
+    const proof = catchAllProbe(account, req.params.token);
+    if (proof?.state === 'waiting') syncManager.kick(id);
+    return { state: proof?.state ?? 'expired' };
   });
 
   app.put('/api/catchall/:accountId', async (req, reply) => {

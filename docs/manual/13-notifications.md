@@ -28,14 +28,16 @@ In Seamless, open **Settings > Accounts > Mailboxes** and uncheck **Show notific
 
 ## Settings > Notifications
 
-- A row per type with **In-app** (the bell) and **Push** (your phone or desktop).
+**Notification delivery** shows why a mailbox is off, the current browser subscription state, and whether the server is set up for Android push. It links to the relevant controls. To check Firebase end to end, ask an administrator to send a test from **Settings → Integrations → Mobile push** and look for it on the phone.
+
+- Expand **Notification types and channels** to see a row per type with **In-app** (the bell) and **Push**.
 - **Mute mailboxes** — a muted mailbox still gets mail, it just doesn't notify.
 - **Quiet hours** — set **From** and **Until** in the time zone shown. Push is held during that period while the bell continues to receive notifications.
 - **Sound** — a short chime when something new arrives.
 
 The **Mailbox space** rows warn you (and the administrators) at 80 % and 100 % of your storage limit; they never stop mail arriving ([details](29-administrator.md)).
 
-Push needs to be enabled once per device in **Settings > General**. "New sign-in" notifications are off by default; turn them on here if you want one every time someone signs in.
+Browser push needs to be enabled once per browser in **Settings → General → Push notifications**. In Android Settings, check **New mail**, **Mailboxes that can notify**, and system notification permission. "New sign-in" notifications are off by default; turn them on here if you want one every time someone signs in.
 
 ## VIPs
 

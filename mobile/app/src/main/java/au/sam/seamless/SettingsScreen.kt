@@ -58,7 +58,7 @@ fun SettingsScreen(vm: AppViewModel, mail: MailViewModel, onBack: () -> Unit) {
             if (!allowed) ClickRow("Notifications are turned off", "Android is blocking Seamless from showing notifications. Tap to open the settings.") {
                 ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
-            InfoRow("How you are notified", if (vm.session.pushActive) "Push (instant)" else "Checked every 15 minutes (push is not set up on this server)")
+            InfoRow("How you are notified", if (vm.session.pushActive) "Push (instant)" else "Periodic checks (about every 15 minutes when Android allows background work)")
             SwitchRow("New mail", "Notify me about new messages", st.notifyMail, st::updateNotifyMail)
             SwitchRow("Critical alerts", "Tell me when a mailbox stops working", st.notifyAlerts, st::updateNotifyAlerts)
             SwitchRow("Hide message content", "Show only \"New mail\" – no sender or subject", st.hideContent, st::updateHideContent)
@@ -194,7 +194,8 @@ private fun NotificationAccountsSheet(st: SettingsModel, onClose: () -> Unit) {
                         val title = account.name.ifBlank { account.email }
                         val subtitle = listOfNotNull(
                             account.email.takeUnless { it == title },
-                            "Muted in server settings".takeIf { account.muted },
+                            "Off in mailbox settings".takeIf { account.mailboxDisabled },
+                            "Muted in notification preferences".takeIf { account.muted && !account.mailboxDisabled },
                             "Off by default".takeIf { !account.defaultEnabled && !account.muted },
                         ).joinToString(" · ")
                         SwitchRow(title, subtitle, account.enabled, { st.setMobileNotificationAccount(account.id, it) },

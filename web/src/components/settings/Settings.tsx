@@ -1,5 +1,5 @@
 /** Settings shell (AD-6): left nav + content, one URL per page (/settings/<tab>). */
-import { Fragment, type ComponentType } from 'react';
+import { Fragment, useEffect, useRef, type ComponentType } from 'react';
 import GeneralSettings from './GeneralSettings.tsx';
 import AppearanceSettings from './AppearanceSettings.tsx';
 import ImapBackupSettings from './ImapBackupSettings.tsx';
@@ -29,7 +29,7 @@ import AlertsSettings from './AlertsSettings.tsx';
 import TemplatesView from '../TemplatesView.tsx';
 import { useSession } from '../../state/session.ts';
 import { useMail, scopeToSlug } from '../../state/mail.ts';
-import { navigate } from '../../router.ts';
+import { navigate, useRouter } from '../../router.ts';
 import {
   SettingsIcon, MailboxIcon, TagIcon, FilterIcon, SparkleIcon, UsersIcon, LogoutIcon, BackIcon, RulesIcon, ImportIcon,
   LogsIcon, DevicesIcon, ContactsIcon, SentIcon, BackupIcon, PaletteIcon, TemplateIcon, BellIcon, LockIcon, HelpIcon, KeyboardIcon, HealthIcon, TimerIcon, CloudIcon, KeyIcon, AuditIcon, ReadLaterIcon,
@@ -95,6 +95,27 @@ export default function Settings({ tab }: { tab: string }) {
     .map((t) => viewing && t.id === 'mailboxes' ? { ...t, name: 'IMAP backup', C: ImapBackupSettings } : t);
   const groups = [...new Set(tabs.map((t) => t.group))];
   const current = tabs.find((t) => t.id === id) ?? tabs[0]!;
+  const route = useRouter((state) => state.route);
+  const content = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const id = location.hash.slice(1);
+    const panel = content.current;
+    if (!panel) return;
+    panel.scrollTo(0, 0);
+    if (!id) return;
+    const jump = () => {
+      const target = document.getElementById(id);
+      if (!target || !panel.contains(target)) return false;
+      if (target instanceof HTMLDetailsElement) target.open = true;
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: 'start' });
+      return true;
+    };
+    if (jump()) return;
+    const observer = new MutationObserver(() => { if (jump()) observer.disconnect(); });
+    observer.observe(panel, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [route, current.id]);
   const openTab = (id: string) => navigate({ page: 'settings', tab: id });
   const back = () => navigate({ page: 'mail', scope: scopeToSlug(useMail.getState().scope, useMail.getState().overview), folder: 'inbox' });
 
@@ -125,7 +146,7 @@ export default function Settings({ tab }: { tab: string }) {
           <button className="icon-btn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts" onClick={() => useUi.getState().set({ shortcutsOpen: true })}><KeyboardIcon size={18} /></button>
         </div>
       </nav>
-      <div className="settings-content">
+      <div className="settings-content" ref={content}>
         <a className="icon-btn settings-help-btn" title={`Help for ${current.name}`} aria-label={`Help for ${current.name}`}
           href={viewing && current.id === 'mailboxes' ? '/help/30-viewing-old-mail' : TAB_HELP[current.id] ? `/help/${TAB_HELP[current.id]}` : '/help'} target="_blank" rel="noopener noreferrer"><HelpIcon size={18} /></a>
         <current.C />

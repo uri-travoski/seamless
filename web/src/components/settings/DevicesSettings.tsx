@@ -35,7 +35,7 @@ export default function DevicesSettings() {
       <h2>Devices</h2>
       <p className="settings-desc">
         Standard mail apps (Thunderbird, iOS Mail, K-9…) connect to Seamless itself over IMAP/SMTP, and phones sync
-        the addressbook over CardDAV. Create one app password per device; your login password never leaves the web app.
+        the address book over CardDAV. Create one app password per device. For Android app alerts, see <a href="/settings/notifications#notification-delivery">notification delivery</a>.
       </p>
 
       {info && (

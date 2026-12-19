@@ -1,3 +1,4 @@
+import AccountCatchAllSetup, { canSetUpCatchAll, type CatchAllSource } from './AccountCatchAllSetup.tsx';
 /**
  * Settings → Mailboxes (T1 F-09). Tab 1: a card per mailbox (status, categories, last sync)
  * and the add/edit wizard. Tab 2: the category manager (rename, recolour, reorder, drag
@@ -94,7 +95,7 @@ function TestResult({ steps, busy }: { steps: TestStep[] | null; busy: boolean }
   );
 }
 
-export function Wizard({ initial, categories, onDone }: { initial: Form; categories: ApiCategory[]; onDone: (saved: boolean) => void }) {
+export function Wizard({ initial, categories, onDone }: { initial: Form; categories: ApiCategory[]; onDone: (saved: boolean, mailbox?: CatchAllSource & { categoryIds: number[] }) => void }) {
   const [f, setF] = useState<Form>(initial);
   const [step, setStep] = useState(initial.id ? 2 : 0);
   const [busy, setBusy] = useState(false);
@@ -152,10 +153,10 @@ export function Wizard({ initial, categories, onDone }: { initial: Form; categor
     }
     setBusy(true);
     try {
+      const id = f.id ?? (await api.post<{ id: number }>('/api/accounts', body())).id;
       if (f.id) await api.put(`/api/accounts/${f.id}`, body());
-      else await api.post('/api/accounts', body());
       toast(f.id ? 'Mailbox saved' : 'Mailbox added — syncing now');
-      onDone(true);
+      onDone(true, { id, email: f.email, kind: f.kind, inboundKind: f.inboundKind, enabled: f.enabled, categoryIds: f.categoryIds });
     } catch (e: any) { toast(e?.message ?? 'Save failed', 'error'); }
     finally { setBusy(false); }
   };
@@ -303,7 +304,7 @@ export function Wizard({ initial, categories, onDone }: { initial: Form; categor
 
         {step === 5 && (
           <>
-            <p className="settings-desc">Which categories should this mailbox appear in?</p>
+            <p className="settings-desc">Which categories should this mailbox appear in? Choose Disposable to set up catch-all routing after saving.</p>
             <div className="cat-checks">
               {categories.map((c) => (
                 <label key={c.id} className="cat-check">
@@ -375,7 +376,9 @@ function providerName(a: any): string {
   return detectPreset(a.email)?.name ?? `IMAP · ${a.imapHost}`;
 }
 
-function CategoryManager({ categories, mailboxes, reload }: { categories: ApiCategory[]; mailboxes: any[]; reload: () => void }) {
+function CategoryManager({ categories, mailboxes, reload, onCatchAll }: {
+  categories: ApiCategory[]; mailboxes: any[]; reload: () => void; onCatchAll: (source: CatchAllSource) => void;
+}) {
   const [editing, setEditing] = useState<{ id?: number; name: string; color: string; icon: string } | null>(null);
   const [dragOver, setDragOver] = useState<number | null>(null);
 
@@ -396,8 +399,14 @@ function CategoryManager({ categories, mailboxes, reload }: { categories: ApiCat
     reload();
   };
   const setMembers = async (c: ApiCategory, accountIds: number[]) => {
-    await api.put(`/api/categories/${c.id}/members`, { accountIds });
-    reload();
+    try {
+      await api.put(`/api/categories/${c.id}/members`, { accountIds });
+      reload();
+      if (c.key === 'disposable') {
+        const source = mailboxes.find((m) => accountIds.includes(m.id) && !c.accountIds.includes(m.id));
+        if (source && canSetUpCatchAll(source)) onCatchAll(source);
+      }
+    } catch (error) { toast(error instanceof Error ? error.message : 'Could not change category membership', 'error'); }
   };
   const remove = async (c: ApiCategory) => {
     if (!window.confirm(`Delete the “${c.name}” category? Its mailboxes stay; they just leave this group.`)) return;
@@ -481,6 +490,7 @@ export default function MailboxSettings() {
   const [form, setForm] = useState<Form | null>(null);
   const [panel, setPanel] = useState<{ kind: 'safe' | 'learn' | 'push' | 'share'; id: number } | null>(null);
   const [pushSetup, setPushSetup] = useState(false);
+  const [catchAllSource, setCatchAllSource] = useState<CatchAllSource | null>(null);
 
   const load = useCallback(() => {
     void api.get<any[]>('/api/accounts').then(setAccounts).catch(() => {});
@@ -496,6 +506,7 @@ export default function MailboxSettings() {
   useEffect(() => { const t = setInterval(() => void api.get<any[]>('/api/accounts').then(setAccounts).catch(() => {}), 10_000); return () => clearInterval(t); }, []);
 
   const categories = overview?.categories ?? [];
+  const disposableCategory = categories.find((category) => category.key === 'disposable');
 
   const edit = (a?: any, inboundKind: Form['inboundKind'] = 'imap') => {
     if (!a) { setForm({ ...BLANK, inboundKind }); return; }
@@ -525,10 +536,27 @@ export default function MailboxSettings() {
     return <PushInboxSetup onDone={(saved) => { setPushSetup(false); if (saved) { load(); setTimeout(() => { void useMail.getState().boot(); void useCompose.getState().loadIdentities(); }, 1200); } }} />;
   }
 
+  if (catchAllSource) {
+    return <AccountCatchAllSetup key={catchAllSource.id} source={catchAllSource} onCancel={() => setCatchAllSource(null)}
+      onDone={() => {
+        setCatchAllSource(null);
+        setTab('mailboxes');
+        toast('Catch-all routing enabled');
+        onImported();
+        void useCompose.getState().loadIdentities();
+      }} />;
+  }
+
   if (form) {
-    return <Wizard initial={form} categories={categories} onDone={(saved) => {
+    return <Wizard initial={form} categories={categories} onDone={(saved, mailbox) => {
       setForm(null);
-      if (saved) { load(); setTimeout(() => { void useMail.getState().boot(); void useCompose.getState().loadIdentities(); }, 1200); }
+      if (saved) {
+        load();
+        setTimeout(() => { void useMail.getState().boot(); void useCompose.getState().loadIdentities(); }, 1200);
+        if (mailbox && disposableCategory && mailbox.categoryIds.includes(disposableCategory.id)
+          && !form.categoryIds.includes(disposableCategory.id) && !accounts.find((account) => account.id === mailbox.id)?.catchall
+          && canSetUpCatchAll(mailbox)) setCatchAllSource(mailbox);
+      }
     }} />;
   }
 
@@ -540,7 +568,7 @@ export default function MailboxSettings() {
         <button role="tab" aria-selected={tab === 'categories'} className={`tab ${tab === 'categories' ? 'on' : ''}`} onClick={() => setTab('categories')}>Categories</button>
       </div>
 
-      {tab === 'categories' ? <CategoryManager categories={categories} mailboxes={accounts} reload={load} /> : (
+      {tab === 'categories' ? <CategoryManager categories={categories} mailboxes={accounts} reload={load} onCatchAll={setCatchAllSource} /> : (
         <>
           <p className="settings-desc">Each connected email account is a mailbox. Group them into categories (Work, Personal, Disposable…) and switch between them from the top-right.</p>
           <div className="mbx-cards">
@@ -566,6 +594,9 @@ export default function MailboxSettings() {
                   </div>
                   <div className="mbx-actions">
                     {!a.gmailTakeout && <button className="btn" onClick={() => edit(a)}>Edit</button>}
+                    {disposableCategory && a.categoryIds?.includes(disposableCategory.id) && canSetUpCatchAll(a) &&
+                      <button className="btn" onClick={() => setCatchAllSource(a)}>Set up catch-all</button>}
+                    {a.catchall && <a className="btn ghost" href="/settings/disposable">Manage catch-all</a>}
                     {a.inboundKind === 'push' && <button className="btn ghost" aria-expanded={panel?.kind === 'push' && panel.id === a.id} onClick={() => setPanel(panel?.kind === 'push' && panel.id === a.id ? null : { kind: 'push', id: a.id })}>Cloudflare setup</button>}
                     <button className="btn ghost" aria-expanded={panel?.kind === 'share' && panel.id === a.id} onClick={() => setPanel(panel?.kind === 'share' && panel.id === a.id ? null : { kind: 'share', id: a.id })}>Share with…</button>
                     {!a.gmailTakeout && <button className="btn ghost" aria-expanded={panel?.kind === 'safe' && panel.id === a.id} onClick={() => setPanel(panel?.kind === 'safe' && panel.id === a.id ? null : { kind: 'safe', id: a.id })}>Safe delete</button>}

@@ -12,7 +12,8 @@ import { q, one, run } from '../../db.ts';
 import { decrypt } from '../../crypto.ts';
 import { getBlob } from '../../s3.ts';
 import { accountAuth } from '../../oauth.ts';
-import { detectRecipient } from '../../mail/recipient.ts';
+import { observeCatchAllProbe } from './catchallVerification.ts';
+import { detectRecipient, headerValues } from '../../mail/recipient.ts';
 import { purgeQuarantine } from '../../mail/unknown.ts';
 import { syncManager, type AccountRow } from '../../imap/sync.ts';
 import { ingestPush, type PushInboxRow } from './push.ts';
@@ -47,6 +48,10 @@ export async function routeMessage(dest: PushInboxRow, raw: Buffer): Promise<Rou
   try {
     const known = (await q<{ address: string }>('SELECT address FROM disposable_addresses WHERE account_id = ?', [dest.account_id])).map((r) => r.address);
     const rec = detectRecipient(raw, known, dest.domains);
+    if (dest.source_account_id != null && rec?.address.startsWith('seamless-check-')
+      && observeCatchAllProbe(dest.source_account_id, headerValues(raw).get('subject')?.[0], raw)) {
+      return { ok: true, outcome: 'test' };
+    }
     const probe = rec ? TEST_LOCAL.exec(rec.address.split('@')[0])?.[1] : null;
     if (probe && rec) {   // a "send yourself a test mail": prove routing, store nothing
       testResults.set(probe, { accountId: dest.account_id, address: rec.address, source: rec.source, at: Date.now() });

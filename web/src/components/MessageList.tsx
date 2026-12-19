@@ -6,7 +6,7 @@ import type { ApiEmail } from '@seamless/shared';
 import ArchiveHint from './ArchiveHint.tsx';
 import { AttachmentMatch } from './AttachmentMatch.tsx';
 import { AssigneeChip } from './SharedThread.tsx';
-import { useMail, PAGE, PAGINATE_AT, BULK_MAX } from '../state/mail.ts';
+import { useMail, PAGE, PAGINATE_AT, BULK_MAX, scopeName } from '../state/mail.ts';
 import { actions, runBulk } from '../state/actions.ts';
 import { useCompose } from '../state/compose.ts';
 import { keepMessage } from './settings/DisposableSettings.tsx';
@@ -19,7 +19,7 @@ import {
   TableViewIcon, SplitViewIcon, CompactIcon, ComfortableIcon, CloseIcon, NoteIcon, RestoreMailIcon, ReplyIcon, InboxIcon, SnoozeIcon,
 } from '../icons.tsx';
 import { useSession } from '../state/session.ts';
-import { useRouter } from '../router.ts';
+import { navigate, useRouter } from '../router.ts';
 import { useUi } from '../state/ui.ts';
 import QuickStrip from './QuickStrip.tsx';
 import SnoozeButton from './SnoozeMenu.tsx';
@@ -283,6 +283,8 @@ export default function MessageList() {
   const clearChecked = useMail((s) => s.clearChecked);
   const mailboxes = useMail((s) => s.mailboxes);
   const scope = useMail((s) => s.scope);
+  const overview = useMail((s) => s.overview);
+  const mailboxScope = scope === 'unified' ? 'All mailboxes' : scopeName(scope, overview);
   const layout = useSession((s) => s.settings.layout);
   const density = useSession((s) => s.settings.density);
   const saveSettings = useSession((s) => s.saveSettings);
@@ -294,6 +296,7 @@ export default function MessageList() {
 
   const viewMailbox = view.kind === 'mailbox' ? mailboxes.find((m) => m.id === view.mailboxId) : undefined;
   const inBin = viewMailbox?.role === 'trash' || viewMailbox?.role === 'junk';
+  const deletesPermanently = inBin || viewMailbox?.role === 'scheduled';
   const inSpam = viewMailbox?.role === 'junk';
 
   const loadedCount = ids.filter(Boolean).length;
@@ -447,7 +450,7 @@ export default function MessageList() {
             {inBin && <button className="icon-btn" title={inSpam ? 'Not spam' : 'Restore to Inbox'} onClick={() => void runBulk('inbox')}><RestoreMailIcon /></button>}
             {!inSpam && <button className="icon-btn" title="Report spam" onClick={() => void runBulk('spam')}><JunkIcon /></button>}
             {!inBin && <button className="icon-btn" title="Archive" onClick={() => void runBulk('archive')}><ArchiveToolbarIcon /></button>}
-            <button className="icon-btn" title={inBin ? 'Delete forever' : 'Delete'} onClick={() => void runBulk('delete')}><TrashIcon /></button>
+            <button className="icon-btn" title={deletesPermanently ? 'Delete forever' : 'Move to Bin'} onClick={() => void runBulk('delete')}><TrashIcon /></button>
             <span className="sep" />
           </>}
           <button className="icon-btn" title="Star" onClick={() => void runBulk('star')}><StarIcon /></button>
@@ -474,6 +477,15 @@ export default function MessageList() {
           </button>
         </div>
       )}
+      {(scope !== 'unified' || view.kind === 'search' || selectedCount > 0) && (
+        <div className="mail-list-scope">
+          <span>{selectedCount > 0 ? 'Selection scope' : 'Mailbox scope'} · {mailboxScope}</span>
+          {view.kind === 'search' && pairedSearch.requested && <span>Local results below Viewer results</span>}
+          {view.kind === 'search' && route.page === 'mail' && (
+            <button className="btn-link" onClick={() => navigate({ page: 'mail', scope: route.scope, folder: 'inbox' })}>Clear search</button>
+          )}
+        </div>
+      )}
       <div className={checkedCount ? 'strip-hold' : ''}><QuickStrip view={view} unread={viewMailbox?.unreadEmails ?? 0} /></div>
       {!allMatching && pageAllChecked && total > checkedCount && (
         <div className="select-all-banner">
@@ -496,7 +508,12 @@ export default function MessageList() {
       {monitorSearch && monitorFolders.length > 0 && <button className="btn ghost small monitor-history-jump"
         onClick={() => monitorStart.current?.scrollIntoView({ block: 'start' })}>Search older mail on IMAP</button>}
       <div className="list-scroll" ref={scrollRef}>
-        {total === 0 && <div className="list-empty">No messages here.</div>}
+        {total === 0 && <div className="list-empty">
+          {view.kind === 'search' || view.quick ? 'No messages match these filters.' : 'No messages here.'}
+          {viewing && view.kind === 'mailbox' && view.mailboxId === 'u:inbox' && <p>
+            <a href="/settings/mailboxes">Set up IMAP backup</a> or <a href="/settings/archives">open an archive</a>.
+          </p>}
+        </div>}
         {total === 0 && view.kind === 'search' && view.query && !/^\s*(is|assigned|in):/.test(view.query) && <ArchiveHint query={view.query} />}
         <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
           {items.map((item) => {

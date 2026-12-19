@@ -105,8 +105,11 @@ Scheduled (send-later) mail is not delayed. More: [Composing & sending](04-compo
 See [Backup and restore](11-backup-restore.md) for what is included and what is left out.
 
 ## Disposable addresses on a catch-all mailbox
-1. At your email provider, set the domain's catch-all to deliver to one dedicated mailbox (MX records pointing at the provider).
-2. Settings → Accounts → add that mailbox (IMAP or POP3) and run the test.
-3. Settings → Disposable → **+ Add a catch-all domain** → choose provider, mailbox, domain, and what happens to each message after saving.
-4. On the mailbox card press **Send a test mail** and wait for “Works”.
-5. **+ New address** to create your first disposable address. Details in [Disposable addresses](16-disposable.md).
+
+1. At your email provider, set the domain’s catch-all to deliver to one dedicated mailbox.
+2. Under **Settings → Accounts**, add that mailbox as IMAP or POP3 and assign **Disposable**. For a mailbox already in
+   that category, use **Set up catch-all** on its account card.
+3. Confirm the domain and choose what to do with provider copies. Press **Send test mail**, wait for **Verified**, then
+   press **Enable catch-all routing**.
+4. Use **Settings → Disposable → New address** to create a disposable address or **Unknown addresses** to handle held mail.
+   See the examples in [Disposable addresses](16-disposable.md).

@@ -78,9 +78,8 @@ export default function RulesSettings() {
     <div>
       <h2>Rules</h2>
       <p className="settings-desc">
-        Deterministic rules run first on every incoming message, in order — free and instant. A rule set to
-        <b> AI</b> hands the message to the AI classifier instead of a fixed label. Import your spreadsheet
-        (Import tab) to seed these.
+        Rules decide how to classify incoming mail. Rules are checked in order. A rule set to
+        <b> AI</b> hands the message to the AI classifier. Use <a href="/settings/filters">Filters</a> for inbox actions such as blocking or moving mail. <a href="/settings/automation">Import a rules spreadsheet</a> to add rules and labels together.
       </p>
       <button className="btn primary" disabled={busy} onClick={() => setPreview(true)}>Preview rules on existing mail</button>
       {preview && <AutomationPreview kind="rules" onApply={runNow} applyLabel="Re-run enabled rules on eligible mail"

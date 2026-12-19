@@ -121,7 +121,7 @@ describe('one-week expiry and Keep', () => {
     const put = (v: any) => app.inject({ method: 'PUT', url: '/api/disposable/settings', headers: { cookie }, payload: v });
     expect((await put({ expireDays: 0 })).statusCode).toBe(400);
     expect((await put({ expireDays: 91 })).statusCode).toBe(400);
-    expect((await put({ expireDays: 3 })).json()).toMatchObject({ expireDays: 3, stopBinDays: 15, stopCap: 100, stoppedDeleteDays: 183 });
+    expect((await put({ expireDays: 3 })).json()).toMatchObject({ expireDays: 3, stopBinDays: 15, stopCap: 100, stoppedDeleteDays: 730 });
     const d = await create();
     const r = await post(mail(d.address), d.address);
     expect(Number((await one<any>('SELECT delete_at FROM messages WHERE id = ?', [r.json().id])).delete_at)).toBeLessThan(Date.now() + 3.1 * DAY);
@@ -160,15 +160,18 @@ describe('one-week expiry and Keep', () => {
 });
 
 describe('automatic cleanup of long-stopped addresses', () => {
-  it('removes only addresses stopped > 6 months, with their leftover Bin mail; the address then counts as unknown', async () => {
+  it('expires only stop records at the two-year boundary and preserves existing Bin mail', async () => {
     const old = await create(); const recent = await create(); const active = await create();
     for (const d of [old, recent]) await act(d.id, 'stop');
     const bin = await post(mail(old.address, 'old-bin'), old.address);
-    await run('UPDATE disposable_addresses SET stopped_at = ? WHERE id = ?', [Date.now() - 184 * DAY, old.id]);
-    await run('UPDATE disposable_addresses SET stopped_at = ? WHERE id = ?', [Date.now() - 170 * DAY, recent.id]);
-    expect(await cleanupStopped()).toBe(1);
+    const now = Date.now();
+    await run('UPDATE disposable_addresses SET stopped_at = ? WHERE id = ?', [now - 730 * DAY, old.id]);
+    await run('UPDATE disposable_addresses SET stopped_at = ? WHERE id = ?', [now - 730 * DAY + 1, recent.id]);
+    expect(await cleanupStopped(now)).toBe(1);
+    expect(await cleanupStopped(now)).toBe(0);
     expect(await q('SELECT id FROM disposable_addresses ORDER BY id')).toEqual([{ id: recent.id }, { id: active.id }].sort((a, b) => a.id - b.id));
-    expect(await stored('old-bin')).toHaveLength(0);
+    expect(await stored('old-bin')).toHaveLength(1);
+    expect(await one('SELECT disposable_id FROM messages WHERE id = ?', [bin.json().id])).toEqual({ disposable_id: null });
     expect(bin.statusCode).toBe(202);
     // mail to the deleted address follows the domain policy (default for the Cloudflare route: deliver)
     expect((await post(mail(old.address, 'back'), old.address)).statusCode).toBe(202);
@@ -181,7 +184,8 @@ describe('automatic cleanup of long-stopped addresses', () => {
     await run('UPDATE disposable_addresses SET stopped_at = ? WHERE id = ?', [Date.now() - 400 * DAY, d.id]);
     await setUserSetting(TEST_USER, 'stopped_delete_days', '0');
     expect(await cleanupStopped()).toBe(0);
-    await setUserSetting(TEST_USER, 'stopped_delete_days', '183');
+    const updated = await app.inject({ method: 'PUT', url: '/api/disposable/settings', headers: { cookie }, payload: { stoppedDeleteDays: 365 } });
+    expect(updated.json()).toMatchObject({ stoppedDeleteDays: 365 });
     expect(await cleanupStopped()).toBe(1);
   });
 });

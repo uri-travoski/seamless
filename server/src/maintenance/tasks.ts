@@ -126,14 +126,14 @@ const jobs: TaskDef = {
 };
 
 const disposable: TaskDef = {
-  id: 'disposable', name: 'Stopped disposable addresses', removes: 'Addresses stopped for more than 6 months (with their leftover Bin mail) and expired unknown-address quarantine.',
+  id: 'disposable', name: 'Stopped disposable addresses', removes: 'Stop records past the retention period set in Disposable, and expired unknown-address quarantine.',
   scheduleText: 'daily', defaultIntervalHours: 24, defaultRetentionDays: null, retentionLabel: null, safe: true,
   async exec(ctx) {
     let addresses = 0, held = 0;
     for (const u of await q<{ id: number }>('SELECT id FROM users')) {
       const days = Number(await getUserSetting(u.id, 'stopped_delete_days'));
       if (days > 0) {
-        const c = await one<{ c: number }>("SELECT COUNT(*)::int AS c FROM disposable_addresses WHERE user_id = ? AND status = 'stopped' AND stopped_at IS NOT NULL AND stopped_at < ?", [u.id, ctx.now - days * DAY]);
+        const c = await one<{ c: number }>("SELECT COUNT(*)::int AS c FROM disposable_addresses WHERE user_id = ? AND status = 'stopped' AND stopped_at <= ?", [u.id, ctx.now - days * DAY]);
         addresses += c?.c ?? 0;
       }
       const qd = Math.max(1, Number(await getUserSetting(u.id, 'unknown_days')) || 7);

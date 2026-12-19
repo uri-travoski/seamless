@@ -8,6 +8,7 @@ export interface MobileNotificationAccount {
   enabled: boolean;
   defaultEnabled: boolean;
   muted: boolean;
+  mailboxDisabled: boolean;
 }
 
 export async function mobileNotificationAccounts(userId: number, accountId?: number): Promise<MobileNotificationAccount[]> {
@@ -15,6 +16,7 @@ export async function mobileNotificationAccounts(userId: number, accountId?: num
   return q<MobileNotificationAccount>(`
     SELECT a.id, a.name, a.email, defaults.enabled AS "defaultEnabled",
            (NOT a.show_notifications OR mute.account_id IS NOT NULL) AS muted,
+           NOT a.show_notifications AS "mailboxDisabled",
            (a.show_notifications AND mute.account_id IS NULL AND COALESCE(pref.enabled, defaults.enabled)) AS enabled
     FROM accounts a
     CROSS JOIN LATERAL (SELECT NOT EXISTS (

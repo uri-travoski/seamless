@@ -2,49 +2,57 @@
 import { useMemo, useState } from 'react';
 import { navigate } from '../../router.ts';
 
-export interface SettingsEntry { label: string; tab: string; tabName: string; words?: string; admin?: boolean; liveOnly?: boolean }
+export interface SettingsEntry { label: string; tab: string; tabName: string; target?: string; words?: string; admin?: boolean; liveOnly?: boolean }
 
 /** One row per option people look for. `words` are extra search terms. */
 const ENTRIES: Omit<SettingsEntry, 'tabName'>[] = [
-  { label: 'Undo send delay', tab: 'general', words: 'hold send countdown' },
-  { label: 'Snooze and reply behaviour', tab: 'general', words: 'snoozed bring back' },
-  { label: 'Keyboard shortcuts on/off', tab: 'general', words: 'keys hotkeys' },
-  { label: 'Theme, colour mode, accent', tab: 'appearance', words: 'dark light rolltop density font' },
+  { label: 'Notification delivery and mailbox status', tab: 'notifications', target: 'notification-delivery', words: 'push android phone mute enabled not getting notifications' },
+  { label: 'Mobile push and test notification', tab: 'integrations', target: 'mobile-push', admin: true, words: 'android phone firebase fcm' },
+  { label: 'Enable browser push on this device', tab: 'general', target: 'browser-push', words: 'web notification permission desktop' },
+  { label: 'Mute individual mailboxes', tab: 'notifications', target: 'mailbox-mutes', words: 'account show notifications' },
+  { label: 'Quiet hours', tab: 'notifications', target: 'quiet-hours', words: 'push schedule hold notification' },
+  { label: 'Continue setting up Seamless', tab: 'general', target: 'continue-setup', liveOnly: true, words: 'wizard onboarding connect mailbox' },
+  { label: 'Undo send delay', target: 'send-countdown', tab: 'general', words: 'hold send countdown' },
+  { label: 'Snooze and reply behaviour', target: 'send-countdown', tab: 'general', words: 'snoozed bring back' },
+  { label: 'Keyboard shortcuts on/off', target: 'keyboard-shortcuts', tab: 'general', words: 'keys hotkeys' },
+  { label: 'Theme, colour mode, accent', target: 'theme', tab: 'appearance', words: 'dark light rolltop density font' },
   { label: 'Add a mailbox', tab: 'mailboxes', words: 'account imap smtp gmail outlook pop3 mxroute own domain cloudflare' },
   { label: 'Mailbox "Send through" provider', tab: 'mailboxes', liveOnly: true, words: 'smtp relay outgoing' },
   { label: 'Share a mailbox', tab: 'mailboxes', liveOnly: true, words: 'shared inbox team role' },
   { label: 'Safe delete at the mail provider', tab: 'mailboxes', liveOnly: true, words: 'origin delete archive grace period space retention' },
   { label: 'Businesses, identities, signatures', tab: 'businesses', words: 'brand logo disclaimer from address' },
+  { label: 'Keep stopped addresses for', tab: 'disposable', target: 'stop-record-retention', words: 'retention cleanup clear list stop records expired years months catch-all' },
   { label: 'Disposable addresses', tab: 'disposable', words: 'alias burner disposable stop start keep catch-all catchall leak expire week unknown address' },
   { label: 'Sending providers (SendGrid, Brevo, SES, Mailgun, Postmark)', tab: 'sending', words: 'smtp api bounce dns spf dkim dmarc' },
   { label: 'Labels and colours', tab: 'labels', words: 'tags categories' },
   { label: 'Templates / quick replies', tab: 'templates', words: 'canned replies snippets' },
-  { label: 'Notifications and VIP senders', tab: 'notifications', words: 'bell push alerts vip' },
-  { label: 'Trusted senders (phishing warnings)', tab: 'security', words: 'phishing spam safe sender' },
-  { label: 'Two-factor authentication, sessions, password', tab: 'security', words: '2fa totp passkey sign out sessions' },
-  { label: 'PGP and S/MIME keys', tab: 'encryption', words: 'encrypt sign certificate p12 openpgp gpg' },
+  { label: 'Notifications and VIP senders', target: 'vips', tab: 'notifications', words: 'bell push alerts vip' },
+  { label: 'Trusted senders (phishing warnings)', target: 'trusted-senders', tab: 'security', words: 'phishing spam safe sender' },
+  { label: 'Two-factor authentication, sessions, password', target: 'two-factor', tab: 'security', words: '2fa totp passkey sign out sessions' },
+  { label: 'PGP and S/MIME keys', target: 'encryption-keys', tab: 'encryption', words: 'encrypt sign certificate p12 openpgp gpg' },
   { label: 'Rules', tab: 'rules', words: 'automation ai classify' },
-  { label: 'Trash retention (empty Trash after N days)', tab: 'storage', words: 'trash deleted recycle bin recycle-bin bin retention delete deleted mail purge empty auto delete older than days keep' },
-  { label: 'Dry run (retention only logs, deletes nothing)', tab: 'storage', words: 'trash deleted recycle bin retention sweep test mode' },
-  { label: 'Run the retention sweep now', tab: 'storage', words: 'trash deleted recycle bin retention purge clean up' },
+  { label: 'Trash retention (empty Trash after N days)', target: 'trash-retention', tab: 'storage', words: 'trash deleted recycle bin recycle-bin bin retention delete deleted mail purge empty auto delete older than days keep' },
+  { label: 'Dry run (retention only logs, deletes nothing)', target: 'trash-retention', tab: 'storage', words: 'trash deleted recycle bin retention sweep test mode' },
+  { label: 'Run the retention sweep now', target: 'trash-retention', tab: 'storage', words: 'trash deleted recycle bin retention purge clean up' },
   { label: 'Read later: archive after reading, delete after N days', tab: 'newsletters', words: 'unsubscribe newsletter archive after read retention deleted' },
-  { label: 'Log retention (auto-clear logs after N days)', tab: 'storage', words: 'logs keep days retention clean up' },
+  { label: 'Log retention (auto-clear logs after N days)', target: 'trash-retention', tab: 'storage', words: 'logs keep days retention clean up' },
   { label: 'Import a rules spreadsheet', tab: 'automation', words: 'xlsx excel config seed labels rules' },
   { label: 'Filters / block a sender or company', tab: 'filters', words: 'block spam junk domain move delete deleted trash bin stop' },
   { label: 'AI provider and model', tab: 'ai', words: 'openai anthropic ollama key classify' },
-  { label: 'Webhooks', tab: 'integrations', words: 'http post events signature' },
-  { label: 'API tokens', tab: 'integrations', words: 'rest api v1 bearer' },
+  { label: 'Webhooks', target: 'webhooks', tab: 'integrations', words: 'http post events signature' },
+  { label: 'API tokens', target: 'api-tokens', tab: 'integrations', words: 'rest api v1 bearer' },
   { label: 'Connect DMS, BizBooks, Todoist, Vikunja', tab: 'integrations', words: 'tasks connector' },
   { label: 'Lead sources', tab: 'leads', words: 'form enquiry website quote' },
+  { label: 'Contact groups', tab: 'contacts', target: 'contact-groups', words: 'create rename manage group' },
   { label: 'Contacts and address book', tab: 'contacts', words: 'carddav import export csv vcf google outlook iphone gmail groups merge duplicates add contact' },
-  { label: 'Automatically save people I write to or reply to (contact auto-save)', tab: 'contacts', words: 'autosave auto-save save contacts other contacts gmail remember recipients autocomplete switch off' },
+  { label: 'Automatically save people I write to or reply to (contact auto-save)', target: 'contact-auto-save', tab: 'contacts', words: 'autosave auto-save save contacts other contacts gmail remember recipients autocomplete switch off' },
   { label: 'App passwords, IMAP/SMTP/CardDAV for phones', tab: 'devices', words: 'thunderbird apple mail android' },
   { label: 'Critical alerts: be told when a mailbox stops working (SMS, Twilio, Telegram, phone gateway, email)', tab: 'alerts', words: 'alert sms twilio telegram notify down offline stopped broken phone gateway bot red pinned reminder whatsapp no' },
   { label: 'Health checks and alerts', tab: 'health', words: 'status monitor ignore mailbox' },
   { label: 'Logs', tab: 'logs', words: 'errors debug activity' },
   { label: 'Audit log (who did what), audit retention', tab: 'audit', words: 'security history export csv retention keep days' },
-  { label: 'Database maintenance (automatic cleanups, vacuum, log)', tab: 'storage', admin: true, words: 'maintenance cleanup clean up vacuum database prune bloat analyze reindex orphan orphaned files disk space size sessions events notifications logs retention schedule' },
-  { label: 'Reclaim disk space (VACUUM FULL) and find orphaned files', tab: 'storage', admin: true, words: 'vacuum full bloat orphan orphaned files blobs delete disk space maintenance cleanup' },
+  { label: 'Database maintenance (automatic cleanups, vacuum, log)', target: 'database-maintenance', tab: 'storage', admin: true, words: 'maintenance cleanup clean up vacuum database prune bloat analyze reindex orphan orphaned files disk space size sessions events notifications logs retention schedule' },
+  { label: 'Reclaim disk space (VACUUM FULL) and find orphaned files', target: 'database-maintenance', tab: 'storage', admin: true, words: 'vacuum full bloat orphan orphaned files blobs delete disk space maintenance cleanup' },
   { label: 'Storage buckets (mail, backups, spool)', tab: 'storage', admin: true, words: 'r2 b2 s3 minio migrate bucket' },
   { label: 'Archives: open an archive from a bucket and import old mail', tab: 'archives', admin: true, words: 'import archive viewing old mail bucket attach zip viewer second instance read-only' },
   { label: 'Backups and restore', tab: 'backup', admin: true, words: 'export import restore drill mirror archive old mail older than years move copy' },
@@ -66,7 +74,7 @@ export default function SettingsSearch({ tabs, isAdmin, viewing }: { tabs: { id:
       .filter((e) => { const k = e.tab + e.label; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 8);
   }, [q, names, tabs, isAdmin, viewing]);
 
-  const pick = (e: SettingsEntry) => { setQ(''); navigate({ page: 'settings', tab: e.tab }); };
+  const pick = (e: SettingsEntry) => { setQ(''); navigate(`/settings/${e.tab}${e.target ? `#${e.target}` : ''}`); };
   return (
     <div className="settings-search">
       <input className="text-input" type="search" placeholder="Search settings…" aria-label="Search settings" value={q}

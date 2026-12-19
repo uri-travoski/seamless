@@ -12,6 +12,7 @@ type Hit = Pick<ApiEmail, 'id' | 'subject' | 'from' | 'receivedAt' | 'accountEma
 
 export default function ViewerSearchResults({ query }: { query: string }) {
   const [position, setPosition] = useState(0);
+  const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ total: number; items: Hit[] }>();
   const [error, setError] = useState('');
   useEffect(() => {
@@ -22,16 +23,20 @@ export default function ViewerSearchResults({ query }: { query: string }) {
       .then((data) => { if (current) setResult(data); })
       .catch((reason) => { if (current) setError(reason instanceof Error ? reason.message : 'Could not search Viewer.'); });
     return () => { current = false; };
-  }, [query, position]);
+  }, [query, position, attempt]);
   return (
     <details className="archive-hint viewer-search-results" open>
-      <summary>Seamless Viewer{result && ` · ${result.total.toLocaleString()} matches`}</summary>
-      {error ? <p role="status">{error}</p> : !result ? <p role="status">Searching Viewer…</p> : (
+      <summary>Results from Seamless Viewer{result && ` · ${result.total.toLocaleString()} matches`}</summary>
+      {error ? <p role="status">{error}{' '}
+        <button className="btn-link" onClick={() => setAttempt((n) => n + 1)}>Retry</button>{' '}
+        <a href="/settings/general">Viewer connection settings</a></p> : !result ? <p role="status">Searching Viewer…</p> : (
         <>
+          <p className="dim">These messages open in Viewer.</p>
           {result.items.length > 0 ? <ul className="health-list">
             {result.items.map((hit) => (
               <li key={hit.id}><a href={hit.href} target="_blank" rel="noopener noreferrer">{hit.subject || '(no subject)'}</a>
-                {' · '}{hit.from[0]?.name || hit.from[0]?.email || hit.accountEmail}
+                {' · '}{hit.from[0]?.name || hit.from[0]?.email || 'Unknown sender'}
+                {' · '}{hit.accountEmail}
                 {' · '}{new Date(hit.receivedAt).toLocaleDateString()}</li>
             ))}
           </ul> : <p>No Viewer messages match.</p>}

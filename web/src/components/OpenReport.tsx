@@ -29,7 +29,7 @@ function Timeline({ report }: { report: ApiOpenReport }) {
     }
     return { buckets, hourly, max: Math.max(1, ...buckets.map((b) => b.real + b.auto)) };
   }, [report]);
-  if (!bars) return <div className="dim">No opens yet. They appear here as they happen.</div>;
+  if (!bars) return <div className="dim">No opens recorded. They appear here as they happen.</div>;
   const W = 100 / bars.buckets.length;
   return (
     <figure className="timeline" aria-label="Opens over time">
@@ -47,7 +47,7 @@ function Timeline({ report }: { report: ApiOpenReport }) {
         })}
       </svg>
       <figcaption className="dim">
-        <span className="legend real" /> real opens <span className="legend auto" /> probable automatic · per {bars.hourly ? 'hour' : 'day'}
+        <span className="legend real" /> estimated opens <span className="legend auto" /> probable automatic · per {bars.hourly ? 'hour' : 'day'}
       </figcaption>
     </figure>
   );
@@ -88,15 +88,15 @@ export default function OpenReport({ emailId }: { emailId: string }) {
             <span className="dim"> · sent {fmt(report.sentAt)} to {report.to.map((a) => a.name || a.email).join(', ') || '—'}</span>
           </div>
           <div className="stat-row">
-            <div className="stat"><span className="stat-num">{report.summary.real}</span><span className="stat-label">Real opens</span></div>
-            <div className="stat"><span className="stat-num">{report.summary.total}</span><span className="stat-label">All opens</span></div>
+            <div className="stat"><span className="stat-num">{report.summary.real}</span><span className="stat-label">Estimated opens</span></div>
+            <div className="stat"><span className="stat-num">{report.summary.total}</span><span className="stat-label">All recorded requests</span></div>
             <div className="stat"><span className="stat-num">{report.summary.uniqueDevices}</span><span className="stat-label">Devices</span></div>
             <div className="stat"><span className="stat-num small">{fmt(report.summary.firstAt)}</span><span className="stat-label">First open</span></div>
             <div className="stat"><span className="stat-num small">{fmt(report.summary.lastAt)}</span><span className="stat-label">Last open</span></div>
           </div>
           <Timeline report={report} />
           <div className="report-table-head">
-            <h3>Every open</h3>
+            <h3>Recorded requests</h3>
             <label className="checkbox-line"><input type="checkbox" checked={showAuto} onChange={(e) => setShowAuto(e.target.checked)} /> Show probable automatic opens</label>
           </div>
           <div className="table-scroll">
@@ -106,7 +106,7 @@ export default function OpenReport({ emailId }: { emailId: string }) {
                 <th>When (Perth)</th><th>Client</th><th>Location</th><th>IP</th><th>Kind</th>
               </tr></thead>
               <tbody>
-                {opens.length === 0 && <tr><td colSpan={6} className="dim">No opens yet.</td></tr>}
+                {opens.length === 0 && <tr><td colSpan={6} className="dim">No opens recorded.</td></tr>}
                 {opens.map((o, i) => (
                   <tr key={i} className={o.proxied ? 'muted-row' : ''}>
                     {report.perRecipient && <td>{o.recipient ?? '—'}</td>}
@@ -114,13 +114,13 @@ export default function OpenReport({ emailId }: { emailId: string }) {
                     <td>{o.client}</td>
                     <td>{o.country ?? '—'}</td>
                     <td className="mono">{o.ip || '—'}</td>
-                    <td>{o.proxied ? <span className="tag muted" title="Mail privacy proxy or security scanner, not a person">automatic</span> : <span className="tag ok">real</span>}</td>
+                    <td>{o.proxied ? <span className="tag muted" title="Likely mail privacy proxy or security scanner">probable automatic</span> : <span className="tag ok">estimated open</span>}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          <p className="hint">Apple Mail Privacy Protection, Gmail's image proxy and corporate scanners fetch the pixel without a person reading the message; those are kept out of the real-open count.</p>
+          <p className="hint">Image requests estimate opens. Requests identified as likely proxies or scanners are counted separately. The remaining requests do not confirm that someone read the message.</p>
         </>
       )}
     </section>

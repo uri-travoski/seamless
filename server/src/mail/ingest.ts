@@ -1,3 +1,4 @@
+import { observeCatchAllProbe } from '../transport/inbound/catchallVerification.ts';
 import { plog } from '../classify/settings.ts';
 import type { PoolClient } from 'pg';
 import { simpleParser, type ParsedMail, type AddressObject } from 'mailparser';
@@ -95,6 +96,7 @@ export async function ingestMessage(args: IngestArgs): Promise<IngestResult | nu
   const hash = sha256(args.raw);
   const s3Key = `msg/${args.accountId}/${hash}.eml`;
   const parsed = await simpleParser(args.raw);
+  if (mailbox.role === 'inbox' && observeCatchAllProbe(args.accountId, parsed.subject, args.raw)) return null;
   const from = addressList(parsed.from)[0] ?? { name: '', email: '' };
   const to = addressList(parsed.to);
   const cc = addressList(parsed.cc);

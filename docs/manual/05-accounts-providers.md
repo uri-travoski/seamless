@@ -32,7 +32,7 @@ Regular Seamless can fetch mail, keep a local copy, and remove the provider’s 
 | --- | --- |
 | Keep recent mail at the provider and remove older mail automatically | Use **IMAP Safe delete**. Set a grace period and choose whether to move the provider’s copy to Trash or permanently delete it. |
 | Remove messages after fetching | Use a **POP3 mailbox**. Turn off **Leave messages on the server** for removal after saving, or leave it on and set **Delete from server after N days**. POP3 downloads only what the provider exposes. Provider folders and labels are unavailable over POP3. |
-| Drain a dedicated mailbox that receives mail for your domain | In **Settings → Disposable**, add a [catch-all domain](16-disposable.md#set-up-a-catch-all-mailbox-step-by-step) and choose **Delete it** after saving. Seamless checks that the message was stored before removing it from the provider. |
+| Drain a dedicated mailbox that receives mail for your domain | In **Settings → Accounts**, [set up catch-all delivery](16-disposable.md#set-up-a-catch-all-mailbox-from-accounts) and choose **Delete from the provider after processing**. Seamless checks that the message was stored before removing it from the provider. |
 | Keep a searchable backup and leave the provider’s mailbox intact | Use [Seamless Viewer’s read-only IMAP backup](30-viewing-old-mail.md#back-up-a-live-mailbox-over-imap). It keeps archived copies even after messages disappear upstream. |
 
 ### Set up IMAP Safe delete
@@ -118,11 +118,12 @@ Prefer to host the mail server yourself? Run [Stalwart](https://stalw.art) (or a
 mailboxes there, and add it in Seamless as an ordinary **IMAP / SMTP account**. No extra code is needed.
 
 ## A catch-all mailbox for disposable addresses
-Any IMAP or POP3 mailbox can be the **catch-all** for a domain: your provider delivers every address of the domain into it and
-Seamless routes each message to the matching [disposable address](16-disposable.md). Add the mailbox here as usual, then turn it
-into a catch-all in **Settings → Disposable → Add a catch-all domain**. A catch-all mailbox is not listed in the mailbox switcher and is
-not a From address; its mail appears in the Inbox of a small *Disposable* mailbox that Seamless creates for you. IMAP is watched
-continuously; POP3 is checked every 2 minutes and remembers what it has fetched. The Cloudflare route above keeps working as before.
+Configure catch-all delivery at your mail provider so uncreated addresses on the domain reach a dedicated mailbox. Add that
+mailbox under **Settings → Accounts**, assign the **Disposable** category, and [verify catch-all delivery](16-disposable.md#set-up-a-catch-all-mailbox-from-accounts).
+For a mailbox already assigned to **Disposable**, choose **Set up catch-all** on its card. Seamless tests a random address
+on the domain before you enable routing. After activation, the intake mailbox leaves the switcher and the routed mail
+appears in a dedicated mailbox under **Disposable**. IMAP is watched continuously. POP3 checks every two minutes after
+activation.
 
 ## Managing accounts
 

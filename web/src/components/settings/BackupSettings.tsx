@@ -99,9 +99,14 @@ export default function BackupSettings() {
       <h2>Backup</h2>
       <p className="settings-desc">
         Your mail bodies already live in object storage as <code>.eml</code> files. Everything else — labels, threads,
-        read state, rules, AI decisions and retention countdowns — lives only in Postgres. This backs that up to the
-        same bucket, encrypted with <code>SEAMLESS_SECRET</code>, so a destroyed server is a restore rather than a loss.
+        read state, rules, AI decisions and retention countdowns — lives in Postgres. Database backups store those records in the configured backup storage. <strong>Include emails</strong> adds a copy of the message files.
       </p>
+
+      <section className="settings-card" aria-label="Backup recovery status">
+        <strong>Latest backup in storage</strong>
+        <p className="dim">{backups.length ? fmtWhen(Math.max(...backups.map((entry) => entry.createdAt))) : 'No backups listed'}</p>
+        <p className="dim">{config.enabled ? `Next scheduled backup: ${fmtWhen(status.nextDueAt)}` : 'Automatic backups are off.'} <a href="/settings/health">Check backup recovery in Health</a>.</p>
+      </section>
 
       {failing && (
         <div className="banner error">

@@ -262,26 +262,20 @@ export async function expireDue(id: number): Promise<boolean> {
 
 registerJob('disposable.expire', async (job) => { await expireDue(Number(job.payload?.id)); });
 
-/**
- * Automatic cleanup (no manual delete button): addresses stopped for more than `stopped_delete_days` (default 183,
- * 0 = never) are removed with their leftover Bin mail. A deleted address that gets mail again is an unknown address.
- */
+/** Expire each stopped address after its owner's retention period. Its future mail follows the domain's unknown-address policy. */
 export async function cleanupStopped(now = Date.now()): Promise<number> {
   let removed = 0;
-  for (const u of await q<{ id: number }>('SELECT id FROM users')) {
-    const days = Number(await getUserSetting(u.id, 'stopped_delete_days'));
+  for (const { id } of await q<{ id: number }>('SELECT id FROM users')) {
+    const days = Number(await getUserSetting(id, 'stopped_delete_days'));
     if (!(days > 0)) continue;
-    const old = await q<{ id: number }>("SELECT id FROM disposable_addresses WHERE user_id = ? AND status = 'stopped' AND stopped_at IS NOT NULL AND stopped_at < ?", [u.id, now - days * DAY]);
-    if (old.length === 0) continue;
-    const { destroyEmail } = await import('./store.ts');
-    for (const a of old) {
-      const bin = await q<{ id: number }>(
-        "SELECT m.id FROM messages m JOIN mailboxes mb ON mb.id = m.mailbox_id WHERE m.disposable_id = ? AND mb.role = 'trash'", [a.id]);
-      for (const m of bin) await destroyEmail(u.id, `m${m.id}`).catch((e) => console.error('[disposable] cleanup:', e?.message ?? e));
-      await run('DELETE FROM disposable_addresses WHERE id = ?', [a.id]);
-      removed++;
+    const expired = await run(`
+      DELETE FROM disposable_addresses
+      WHERE user_id = ? AND status = 'stopped' AND stopped_at <= ?
+    `, [id, now - days * DAY]);
+    if (expired > 0) {
+      removed += expired;
+      await changed(id);
     }
-    await changed(u.id);
   }
   return removed;
 }

@@ -62,7 +62,7 @@ function Setup({ data, onDone, onCancel }: { data: Data; onDone: () => void; onC
       </div>
       <div className="field"><label>2 · The catch-all mailbox</label>
         {choices.length === 0
-          ? <p className="settings-desc">Add the catch-all mailbox first in Settings → Mailboxes (IMAP or POP3), then come back here.</p>
+          ? <p className="settings-desc">Add the catch-all mailbox first in Settings → Accounts (IMAP or POP3), then come back here.</p>
           : <select value={accountId} onChange={(e) => setAccountId(Number(e.target.value))}>{choices.map((c) => <option key={c.accountId} value={c.accountId}>{c.email} ({c.kind.toUpperCase()})</option>)}</select>}
         <p className="settings-desc">Seamless reads this mailbox and routes each message; it is not shown in your mailbox list. Use one that holds nothing else.</p>
       </div>
@@ -72,7 +72,9 @@ function Setup({ data, onDone, onCancel }: { data: Data; onDone: () => void; onC
           {chosen?.kind !== 'pop3' && <option value="move">Move it to “Seamless processed” (cleaned after 14 days)</option>}
           <option value="leave">Leave it on the provider</option>
           <option value="delete">Delete it from the provider</option>
-        </select></div>
+        </select>
+        <p className="settings-desc">After Seamless verifies the save, this choice applies to the provider’s copy. On IMAP, “Seamless processed” keeps that copy for 14 days by default. Change the period on the mailbox card.</p>
+      </div>
       <button className="btn primary" disabled={busy || !chosen || !domain.trim()} onClick={() => void save()}>Add domain</button>{' '}
       <button className="btn ghost" onClick={onCancel}>Cancel</button>
     </div>
@@ -118,7 +120,7 @@ function MailboxCard({ m, onChange }: { m: Mailbox; onChange: () => void }) {
           <option value="leave">leave on the provider</option>
           <option value="delete">delete from the provider</option>
         </select></label>
-        {m.kind === 'imap' && m.after === 'move' && <label>clean after <input className="text-input" style={{ width: 60 }} type="number" min={1} max={365} defaultValue={m.cleanDays} onBlur={(e) => void put({ cleanDays: Number(e.target.value) })} /> days</label>}
+        {m.kind === 'imap' && m.after === 'move' && <label>Remove provider copy after <input className="text-input" style={{ width: 60 }} type="number" min={1} max={365} defaultValue={m.cleanDays} onBlur={(e) => void put({ cleanDays: Number(e.target.value) })} /> days</label>}
         <button className="btn" onClick={() => void check()}>Check now</button>
         <button className="btn" onClick={() => void test()}>Send a test mail</button>
         <button className="btn ghost danger" onClick={() => void remove()}>Remove</button>
@@ -148,6 +150,7 @@ export default function CatchAllPanel({ onCreated }: { onCreated?: () => void })
   return (
     <div>
       <h3>Where disposable mail arrives</h3>
+      <p className="settings-desc">To clear one address from your Inbox, stop it in the address list below, or block it under Unknown addresses if it is held there. The domain policy applies to uncreated addresses across the entire domain.</p>
       {data.domains.length === 0
         ? <p className="dim">No domain yet. Add a catch-all domain below, or an “Own domain (Cloudflare Email Routing)” mailbox in Settings → Mailboxes.</p>
         : (

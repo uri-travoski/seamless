@@ -4,6 +4,7 @@ import { NOTIFICATION_GROUPS, type ApiNotificationPref, type EventType } from '@
 import { api } from '../../api/client.ts';
 import { useMail } from '../../state/mail.ts';
 import { useNotifs } from '../../state/notifications.ts';
+import NotificationDelivery from './NotificationDelivery.tsx';
 import { toast } from '../../toast.ts';
 
 interface Prefs {
@@ -38,8 +39,8 @@ function VipList() {
   };
   return (
     <>
-      <h3>VIPs</h3>
-      <p className="settings-desc">Mail from a VIP is never archived, moved or deleted automatically, and always notifies you.</p>
+      <h3 id="vips" tabIndex={-1}>VIPs</h3>
+      <p className="settings-desc">Mail from a VIP is never archived, moved or deleted automatically. Mailbox notification settings still apply.</p>
       <label className="checkbox-line">
         <input type="checkbox" checked={bypass} onChange={(e) => { setBypass(e.target.checked); void api.put('/api/vips/settings', { bypassQuiet: e.target.checked }); }} />
         VIP mail ignores quiet hours
@@ -67,17 +68,30 @@ function VipList() {
 export default function NotificationSettings() {
   const overview = useMail((s) => s.overview);
   const [p, setP] = useState<Prefs | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const load = () => {
+    setFailed(false);
+    void api.get<Prefs>('/api/notification-prefs').then(setP).catch(() => setFailed(true));
+  };
 
-  useEffect(() => { void api.get<Prefs>('/api/notification-prefs').then(setP).catch(() => {}); }, []);
+  useEffect(load, []);
 
   const persist = async (next: Prefs) => {
-    setP(next);
+    if (saving) return;
+    setSaving(true);
     try {
       await api.put('/api/notification-prefs', next);
+      setP(next);
       useNotifs.setState({ sound: next.sound });
     } catch { toast('Could not save', 'error'); }
+    finally { setSaving(false); }
   };
-  if (!p) return <div><h2>Notifications</h2><p className="dim">Loading…</p></div>;
+  if (!p) return <div>
+    <h2>Notifications</h2>
+    <p role="status">{failed ? 'Could not load notification preferences.' : 'Loading…'}</p>
+    {failed && <button className="btn" onClick={load}>Retry</button>}
+  </div>;
 
   const setPref = (type: EventType, key: 'inApp' | 'push', v: boolean) =>
     void persist({ ...p, prefs: p.prefs.map((x) => (x.type === type ? { ...x, [key]: v } : x)) });
@@ -87,7 +101,11 @@ export default function NotificationSettings() {
       <h2>Notifications</h2>
       <p className="settings-desc">Choose what reaches the bell and what pushes to your devices.</p>
 
-      <div className="table-scroll">
+      <NotificationDelivery prefs={p.prefs} mutedAccountIds={p.mutedAccountIds} quiet={p.quiet} />
+      <fieldset className="notification-preferences" disabled={saving}>
+      <details className="settings-card">
+        <summary>Notification types and channels</summary>
+        <div className="table-scroll">
         <table className="tbl pref-matrix">
           <thead><tr><th>Type</th><th>In-app</th><th>Push</th></tr></thead>
           <tbody>
@@ -104,9 +122,10 @@ export default function NotificationSettings() {
             }))}
           </tbody>
         </table>
-      </div>
+        </div>
+      </details>
 
-      <h3>Mute mailboxes</h3>
+      <h3 id="mailbox-mutes" tabIndex={-1}>Mute mailboxes</h3>
       <p className="settings-desc">Muted mailboxes still get mail; they just don't notify.</p>
       <div className="cat-checks">
         {(overview?.mailboxes ?? []).map((m) => (
@@ -118,7 +137,7 @@ export default function NotificationSettings() {
         ))}
       </div>
 
-      <h3>Quiet hours</h3>
+      <h3 id="quiet-hours" tabIndex={-1}>Quiet hours</h3>
       <label className="checkbox-line">
         <input type="checkbox" checked={p.quiet.enabled} onChange={(e) => void persist({ ...p, quiet: { ...p.quiet, enabled: e.target.checked } })} />
         Hold push notifications during quiet hours
@@ -142,6 +161,7 @@ export default function NotificationSettings() {
         <input type="checkbox" checked={p.sound} onChange={(e) => void persist({ ...p, sound: e.target.checked })} />
         Play a chime when a new notification arrives
       </label>
+      </fieldset>
     </div>
   );
 }

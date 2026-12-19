@@ -1,3 +1,5 @@
+import GettingStarted from '../GettingStarted.tsx';
+import { navigate } from '../../router.ts';
 import ViewerSearchSettings from './ViewerSearchSettings.tsx';
 import { useEffect, useState } from 'react';
 import { useSession } from '../../state/session.ts';
@@ -14,6 +16,7 @@ function urlBase64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
 }
 
 export default function GeneralSettings() {
+  const viewing = useSession((s) => s.mode === 'viewing');
   const settings = useSession((s) => s.settings);
   const save = useSession((s) => s.saveSettings);
   const [pushState, setPushState] = useState<'idle' | 'busy' | 'on'>('idle');
@@ -58,7 +61,7 @@ export default function GeneralSettings() {
     <div>
       <h2>General</h2>
 
-      <h3>App name</h3>
+      <h3 id="app-name" tabIndex={-1}>App name</h3>
       <p className="settings-desc">Shown at the top of the sidebar, on the sign-in screen and in the browser tab.</p>
       <div className="field-row" style={{ alignItems: 'flex-end' }}>
         <div className="field" style={{ marginBottom: 0 }}>
@@ -71,13 +74,13 @@ export default function GeneralSettings() {
       <ModeSection />
       <ViewerSearchSettings />
 
-      <h3>Privacy</h3>
+      <h3 id="privacy" tabIndex={-1}>Privacy</h3>
       <label className="checkbox-line">
         <input type="checkbox" checked={settings.allowRemoteImages} onChange={(e) => save({ allowRemoteImages: e.target.checked })} />
         Always load remote images (otherwise blocked until you click "Load images")
       </label>
 
-      <h3>Open tracking</h3>
+      <h3 id="open-tracking" tabIndex={-1}>Open tracking</h3>
       <p className="settings-desc">
         A tiny image in the message tells you when it's opened. Each message has its own on/off eye on the compose toolbar; this sets the default.
         Australian privacy and spam law apply when you track customers — check before relying on it.
@@ -98,7 +101,7 @@ export default function GeneralSettings() {
         <span className="hint">Mail to your own mailboxes is never tracked.</span>
       </div>
 
-      <h3>Sending and snoozing</h3>
+      <h3 id="send-countdown" tabIndex={-1}>Sending and snoozing</h3>
       <label className="checkbox-line">
         <input type="checkbox" checked={(srv?.undoSendSeconds ?? 10) > 0} disabled={!srv || savingSendDelay}
           onChange={(e) => void saveSendDelay(e.target.checked ? 10 : 0)} />
@@ -118,17 +121,21 @@ export default function GeneralSettings() {
         Snooze: bring a conversation back early when someone replies
       </label>
 
-      <h3>Keyboard shortcuts</h3>
+      <h3 id="keyboard-shortcuts" tabIndex={-1}>Keyboard shortcuts</h3>
       <label className="checkbox-line">
         <input type="checkbox" checked={settings.shortcuts} onChange={(e) => save({ shortcuts: e.target.checked })} />
         Gmail-style shortcuts (press <kbd>?</kbd> for the list)
       </label>
 
-      <h3>Push notifications</h3>
-      <p className="settings-desc">Native notifications on this device. Choose which kinds push in Settings → Notifications.</p>
+      <h3 id="browser-push" tabIndex={-1}>Push notifications</h3>
+      <p className="settings-desc">Native notifications on this browser. <a href="/settings/notifications#notification-delivery">View notification delivery</a> to see which mailboxes and event types can notify.</p>
       <button className="btn" disabled={pushState !== 'idle'} onClick={enablePush}>
         {pushState === 'on' ? '✓ Push enabled' : pushState === 'busy' ? 'Enabling…' : 'Enable push on this device'}
       </button>
+      {!viewing && <details className="settings-card" id="continue-setup" tabIndex={-1}>
+        <summary>Seamless setup checklist</summary>
+        <GettingStarted inline openSettings={(tab) => navigate({ page: 'settings', tab })} />
+      </details>}
     </div>
   );
 }
@@ -155,7 +162,7 @@ function ModeSection() {
   };
   return (
     <>
-      <h3>Mode</h3>
+      <h3 id="mode" tabIndex={-1}>Mode</h3>
       <p className="settings-desc">
         <b>Live</b> is the normal app: it fetches new mail and sends yours. <b>Viewing</b> is for read-only IMAP backup and imports. You can read, search, label, and export archived mail.
       </p>

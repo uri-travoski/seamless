@@ -119,6 +119,7 @@ export default function AddressField({ label, value, onChange, autoFocus }: {
           }
         }}
         onBlur={() => setTimeout(() => { void commit(); }, 150)}
+        aria-label={label}
         placeholder={value.length === 0 ? 'name@example.com' : ''}
       />
       {suggestions.length > 0 && (

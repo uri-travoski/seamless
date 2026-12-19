@@ -222,10 +222,11 @@ private fun ExpandedMessage(mail: MailViewModel, conv: ConversationViewModel, m:
                 Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Message Open Info", style = MaterialTheme.typography.titleSmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Text("Real opens: ${e.openCount}", style = MaterialTheme.typography.bodySmall)
+                        Text("Estimated opens: ${e.openCount}", style = MaterialTheme.typography.bodySmall)
                         Text("Likely automatic: ${e.autoOpenCount}", style = MaterialTheme.typography.bodySmall)
                     }
-                    e.lastOpenAt?.let { DetailLine("Last real open", ConvFormat.full(it)) }
+                    e.lastOpenAt?.let { DetailLine("Last estimated open", ConvFormat.full(it)) }
+                    Text("Image requests estimate opens.", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }

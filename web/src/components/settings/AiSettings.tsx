@@ -59,7 +59,7 @@ export default function AiSettings() {
   return (
     <div>
       <h2>AI</h2>
-      <p className="settings-desc">Any OpenAI-compatible endpoint works (OpenAI, OpenRouter, Ollama, LM Studio, vLLM…). Each feature can use a different provider.</p>
+      <p className="settings-desc">Add and test an OpenAI-compatible provider first. Then enable the features you want under Feature mapping. Each feature can use its own provider or model.</p>
 
       <h3>Providers</h3>
       {providers.map((p) => (

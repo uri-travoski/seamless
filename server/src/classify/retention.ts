@@ -113,7 +113,7 @@ export async function sweepRetention(now = Date.now()): Promise<{ trashed: numbe
     if (candidates.length || purgeable.length || stale.length) broadcastChange(u.id);
   }
 
-  await cleanupStopped(now).catch((e) => console.error('[disposable] cleanup failed:', e?.message ?? e));   // addresses stopped > 6 months
+  await cleanupStopped(now).catch((e) => console.error('[disposable] cleanup failed:', e?.message ?? e));
   await pruneLogs();
   if (stats.trashed || stats.purged) await bumpState();
   return stats;

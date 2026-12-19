@@ -47,12 +47,16 @@ const mail = (deliveredTo: string, subject: string, extra: Partial<Parameters<ty
   rawEmail({ from: 'News <news@shop.test>', to: 'someone@else.test', subject, deliveredTo, ...extra });
 
 let src: number;
-async function setup(after: string = 'move', domains = ['burn.test']) {
-  src = await insertId(`
+async function makeSource(email = 'bob@demo.test', smtpHost = '') {
+  return insertId(`
     INSERT INTO accounts(user_id, name, email, aliases, imap_host, imap_port, imap_secure, imap_user, imap_pass_enc,
       smtp_host, smtp_port, smtp_secure, smtp_user, smtp_pass_enc, created_at, inbound_kind)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'imap')`,
-    [TEST_USER, 'Catch-all', 'bob@demo.test', '[]', 'localhost', 3144, false, 'bob', encrypt('bobpw'), '', 0, false, '', encrypt(''), Date.now()]);
+    [TEST_USER, 'Catch-all', email, '[]', 'localhost', 3144, false, 'bob', encrypt('bobpw'), smtpHost, 587, false, 'bob', encrypt('bobpw'), Date.now()]);
+}
+
+async function setup(after: string = 'move', domains = ['burn.test']) {
+  src = await makeSource();
   const res = await app.inject({ method: 'POST', url: '/api/catchall', headers: { cookie }, payload: { accountId: src, domains, after } });
   expect(res.statusCode).toBe(200);
   const { syncManager } = await import('../src/imap/sync.ts');
@@ -231,6 +235,55 @@ describe('catch-all over IMAP (GreenMail)', () => {
     expect(seen).toHaveLength(1);
     expect(seen[0]).toMatchObject({ accountId: src });
     syncManager.removeAllListeners('syncFailed');
+  });
+});
+
+describe('verified catch-all setup from Accounts', () => {
+  it('requires the random test in the selected Inbox before changing routing', async () => {
+    const accountId = await makeSource('bob@demo.test', 'smtp.demo.test');
+    const otherId = await makeSource('other@demo.test');
+    const { ingestLocal } = await import('../src/mail/localbox.ts');
+    const { syncManager } = await import('../src/imap/sync.ts');
+    const enable = (verificationToken: string, domain = 'burn.test') => app.inject({
+      method: 'POST', url: '/api/catchall/enable-verified', headers: { cookie },
+      payload: { accountId, domains: [domain], verificationToken, after: 'leave' },
+    });
+    expect((await enable('missing')).statusCode).toBe(409);
+    const sentTest = await app.inject({
+      method: 'POST', url: `/api/catchall/${accountId}/verify`, headers: { cookie }, payload: { domain: 'burn.test' },
+    });
+    expect(sentTest.statusCode).toBe(200);
+    const { token, address } = sentTest.json();
+    const status = () => app.inject({ method: 'GET', url: `/api/catchall/${accountId}/verify/${token}`, headers: { cookie } });
+    expect(sent[0].envelope.to).toEqual([address]);
+    expect((await status()).json()).toEqual({ state: 'waiting' });
+    expect((await enable(token)).statusCode).toBe(409);
+    expect(await one('SELECT catchall FROM accounts WHERE id = ?', [accountId])).toEqual({ catchall: false });
+    expect(await destInboxFor(accountId)).toBeUndefined();
+
+    const raw = Buffer.from(sent[0].raw);
+    await ingestLocal(otherId, 'inbox', raw);
+    await ingestLocal(accountId, 'sent', raw);
+    expect((await status()).json()).toEqual({ state: 'waiting' });
+    const rewritten = mail('bob@burn.test', `Seamless catch-all verification ${token}`, { to: address });
+    await ingestLocal(accountId, 'inbox', rewritten);
+    expect((await status()).json()).toEqual({ state: 'recipient-mismatch' });
+    expect((await enable(token)).statusCode).toBe(409);
+
+    expect(await ingestLocal(accountId, 'inbox', raw)).toBeNull();
+    expect((await status()).json()).toEqual({ state: 'verified' });
+    expect((await enable(token, 'another.test')).statusCode).toBe(409);
+    const enabled = await enable(token);
+    expect(enabled.statusCode).toBe(200);
+    await syncManager.stopAccount(accountId);
+    const dest = (await destInboxFor(accountId))!;
+    expect(dest.domains).toEqual(['burn.test']);
+    expect(await routeMessage(dest, raw)).toMatchObject({ ok: true, outcome: 'test' });
+    expect(await one(`
+      SELECT 1 FROM mailbox_category_members m JOIN mailbox_categories c ON c.id = m.category_id
+      WHERE m.account_id = ? AND c.key = 'disposable'
+    `, [dest.account_id])).toBeDefined();
+    expect((await enable(token)).statusCode).toBe(409);
   });
 });
 

@@ -26,7 +26,7 @@ export default function RetentionPanel() {
   };
 
   return (
-    <section className="settings-section" id="trash-retention" style={{ marginTop: 28 }}>
+    <section className="settings-section" id="trash-retention" tabIndex={-1} style={{ marginTop: 28 }}>
       <h3 style={{ fontSize: 16 }}>Trash &amp; retention</h3>
       <p className="settings-desc">
         Deleted mail, the Bin / Recycle Bin / Trash, and how long things are kept. Runs hourly: mail whose label countdown

@@ -161,10 +161,10 @@ describe('cleanup tasks keep what they must (age boundaries)', () => {
     expect(await count('message_fts', `message_id = ${gone}`)).toBe(0);
   });
 
-  it('stopped disposable addresses: stopped > 6 months removed, newer kept; quarantine past its days removed', async () => {
+  it('stopped disposable addresses: records older than the two-year default are removed', async () => {
     const acct = await makeAccount('d@x.test', { userId: A });
     const addr = (a: string, status: string, stopped: number | null) => run('INSERT INTO disposable_addresses(user_id, account_id, address, status, stopped_at, created_at) VALUES (?,?,?,?,?,?)', [A, acct, a, status, stopped, ago(400)]);
-    await addr('old@d.test', 'stopped', ago(184)); await addr('new@d.test', 'stopped', ago(100)); await addr('live@d.test', 'active', null);
+    await addr('old@d.test', 'stopped', ago(731)); await addr('new@d.test', 'stopped', ago(729)); await addr('live@d.test', 'active', null);
     const log = await run1('disposable');
     expect(log.details.addresses).toBe(1);
     expect((await q<any>('SELECT address FROM disposable_addresses ORDER BY address')).map((r) => r.address)).toEqual(['live@d.test', 'new@d.test']);

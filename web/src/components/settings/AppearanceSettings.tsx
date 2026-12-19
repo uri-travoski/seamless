@@ -22,9 +22,9 @@ export default function AppearanceSettings() {
   return (
     <div>
       <h2>Appearance</h2>
-      <p className="settings-desc">Changes apply instantly and follow you to every device you sign in on.</p>
+      <p className="settings-desc">Changes apply immediately to your web workspace and follow you between browsers. Set the Android theme and text size in the app.</p>
 
-      <h3>Theme</h3>
+      <h3 id="theme" tabIndex={-1}>Theme</h3>
       <div className="theme-cards">
         {THEMES.map((t) => (
           <button key={t.id} className={`theme-card ${s.theme === t.id ? 'on' : ''}`} onClick={() => save({ theme: t.id })} aria-pressed={s.theme === t.id}>
@@ -36,6 +36,13 @@ export default function AppearanceSettings() {
           </button>
         ))}
       </div>
+
+      <details className="settings-card appearance-preview">
+        <summary>Preview message rows</summary>
+        <div className="msg-row table read"><strong>Read</strong><span>Workshop agenda</span></div>
+        <div className="msg-row table unread"><strong>Unread</strong><span>Invoice ready for review</span></div>
+        <div className="msg-row table selected"><strong>Selected</strong><span>Updated timetable</span></div>
+      </details>
 
       <h3>Mode</h3>
       <div className="seg" role="group" aria-label="Colour mode">

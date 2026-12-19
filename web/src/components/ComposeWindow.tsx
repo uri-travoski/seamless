@@ -95,6 +95,7 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
   const [sending, setSending] = useState(false);
   const [discarding, setDiscarding] = useState(false);
   const [savingDraft, setSavingDraft] = useState(false);
+  const [failedSnapshot, setFailedSnapshot] = useState<string | null>(null);
   const draftBusy = sending || discarding || savingDraft;
   const [uploading, setUploading] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(initialAction?.kind === 'emoji');
@@ -130,6 +131,7 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
 
   const editor = useEditor({
     editorProps: {
+      attributes: { role: 'textbox', 'aria-label': inline ? 'Reply body' : 'Message body', 'aria-multiline': 'true' },
       // ;shortcut + space / Tab / Enter expands the matching template
       handleKeyDown: (view, event) => {
         if (event.key !== ' ' && event.key !== 'Tab' && event.key !== 'Enter') return false;
@@ -252,6 +254,10 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
   const { draftId: _draftId, ...content } = payload();
   const snapshot = JSON.stringify(content);
   const dirty = draft.savedSnapshot !== undefined && draft.savedSnapshot !== snapshot;
+  const draftStatus = viewingMode ? '' : failedSnapshot === snapshot && dirty
+    ? 'Draft could not be saved. Your edits are still open.'
+    : dirty || savingDraft ? 'Saving draft…' : draft.draftId ? 'Draft saved' : '';
+  const draftStatusLine = <span className="compose-save-status" role="status">{draftStatus}</span>;
 
   useLayoutEffect(() => {
     if (editor && draft.savedSnapshot === undefined) update(draft.key, { savedSnapshot: snapshot });
@@ -265,6 +271,7 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
     const save = () => {
       void autosaveDraft(draft.key, payload(), snapshot).catch(() => {
         if (!stopped) {
+          setFailedSnapshot(snapshot);
           delay = Math.min(delay * 3, 15_000);
           timer = window.setTimeout(save, delay);
         }
@@ -350,6 +357,7 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
       }
       close(draft.key);
     } catch (error) {
+      setFailedSnapshot(snapshot);
       const reason = error instanceof Error ? error.message : 'Unknown error';
       toast(`Draft could not be saved. ${reason} Your edits are still open.`, 'error');
       setSavingDraft(false);
@@ -491,6 +499,7 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
             disabled={draftBusy} onClick={() => void doSaveDraft()}><CloseIcon /></button>
         </div>
         {draft.replyNotice && <p className="dim">{draft.replyNotice}</p>}
+        {draftStatusLine}
         {draft.attachments.length > 0 && <div className="compose-atts">{draft.attachments.map((file) => (
           <span className="addr-chip" key={file.id}>{file.filename}
             <button type="button" aria-label={`Remove ${file.filename}`} onClick={() => update(draft.key, { attachments: draft.attachments.filter((entry) => entry.id !== file.id) })}><CloseIcon /></button>
@@ -560,7 +569,7 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
             const biz = businesses.find((b) => b.id === draft.identity?.businessId);
             return biz ? <span className="biz-chip" title={biz.name} style={{ background: biz.brandColor }} /> : null;
           })()}
-          <select
+          <select aria-label="From"
             value={draft.identity ? `${draft.identity.accountId}|${draft.identity.email}` : ''}
             onChange={(e) => {
               const [accountId, email] = e.target.value.split('|');
@@ -586,8 +595,8 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
         {showCc && <AddressFieldWrapper draft={draft} field="cc" label="Cc" />}
         {showBcc && <AddressFieldWrapper draft={draft} field="bcc" label="Bcc" />}
         <div className="compose-row">
-          <span className="lbl">Subj</span>
-          <input value={draft.subject} onChange={(e) => update(draft.key, { subject: e.target.value })} placeholder="Subject" />
+          <span className="lbl">Subject</span>
+          <input value={draft.subject} onChange={(e) => update(draft.key, { subject: e.target.value })} placeholder="Subject" aria-label="Subject" />
         </div>
 
         <div className="editor-toolbar">
@@ -638,87 +647,93 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
 
         {viewingMode && <div className="viewing-compose-note">Viewing mode — this copy cannot send mail. You can still save a draft.</div>}
         <div className="compose-foot">
-          <div className="send-split">
-            <button className="btn primary" disabled={draftBusy || viewingMode} title={viewingMode ? 'Viewing mode: mail cannot be sent' : undefined} onClick={doSend}>{sending ? 'Sending…' : 'Send'}</button>
-            <button className="btn primary split-caret" disabled={draftBusy || viewingMode} title="Send later" onClick={() => setScheduleOpen((v) => !v)}><CaretDownIcon /></button>
-            {scheduleOpen && (
-              <div className="schedule-menu">
-                <div className="schedule-head"><ScheduledIcon /> Send later</div>
-                {quickScheduleTimes().map((q) => (
-                  <button key={q.label} className="side-item" disabled={draftBusy} onClick={() => void doSchedule(q.at)}>
-                    <span className="name">{q.label}</span>
-                  </button>
-                ))}
-                <div className="schedule-custom">
-                  <input type="datetime-local" className="text-input" value={customDt} onChange={(e) => setCustomDt(e.target.value)} />
-                  <button className="btn" disabled={draftBusy || !customDt} onClick={() => void doSchedule(new Date(customDt).getTime())}>Schedule</button>
-                </div>
-              </div>
-            )}
-          </div>
-          <button className="icon-btn" title="Attach files" onClick={() => fileRef.current?.click()}><AttachIcon /></button>
-          <input ref={fileRef} type="file" multiple hidden onChange={(e) => { void attach(e.target.files); e.target.value = ''; }} />
-          <div className="label-menu">
-            <button className={`icon-btn ${tplOpen ? 'active' : ''}`} title="Insert template (or type ;shortcut)"
-              onMouseDown={(e) => e.preventDefault()} onClick={() => setTplOpen((v) => !v)}><TemplateIcon /></button>
-            {tplOpen && (
-              <div className="dropdown up tpl-pop">
-                <input className="text-input compact" type="search" name="seamless-template-filter" {...NO_AUTOFILL} autoFocus placeholder="Find a template…" value={tplFilter} onChange={(e) => setTplFilter(e.target.value)} />
-                {templates.length === 0 && <div className="menu-empty">No templates yet — make one with “Save as template” or in Templates.</div>}
-                {Object.entries(templates
-                  .filter((t) => `${t.name} ${t.category} ${t.shortcut ?? ''}`.toLowerCase().includes(tplFilter.toLowerCase()))
-                  .reduce<Record<string, ApiTemplate[]>>((acc, t) => { (acc[t.category || 'General'] ??= []).push(t); return acc; }, {}))
-                  .map(([cat, list]) => (
-                    <div key={cat}>
-                      <div className="switch-head">{cat}</div>
-                      {list.map((t) => (
-                        <button key={t.id} className="side-item" onClick={() => { setTplOpen(false); setTplFilter(''); void insertTemplate(t); }}>
-                          <span className="name">{t.name}</span>{t.shortcut && <code className="tpl-key">{t.shortcut}</code>}
-                        </button>
-                      ))}
-                    </div>
+          <div className="compose-primary">
+            <div className="send-split">
+              <button className="btn primary" disabled={draftBusy || viewingMode} title={viewingMode ? 'Viewing mode: mail cannot be sent' : undefined} onClick={doSend}>{sending ? 'Sending…' : 'Send'}</button>
+              <button className="btn primary split-caret" disabled={draftBusy || viewingMode} title="Send later" aria-label="Send later" aria-expanded={scheduleOpen} onClick={() => setScheduleOpen((v) => !v)}><CaretDownIcon /></button>
+              {scheduleOpen && (
+                <div className="schedule-menu">
+                  <div className="schedule-head"><ScheduledIcon /> Send later</div>
+                  {quickScheduleTimes().map((q) => (
+                    <button key={q.label} className="side-item" disabled={draftBusy} onClick={() => void doSchedule(q.at)}>
+                      <span className="name">{q.label}</span>
+                    </button>
                   ))}
-              </div>
-            )}
-          </div>
-
-          {draft.replyToEmailId && (
-            <button className="btn ghost" disabled={aiBusy} onClick={aiDraft}><SparkleIcon /> {aiBusy ? 'Drafting…' : 'AI draft'}</button>
-          )}
-          <div className="grow" />
-          {draft.followupDays && <span className="track-state" title="You will be reminded if nobody replies"><AlarmIcon size={14} /> Remind in {draft.followupDays}d</span>}
-          {(draft.smimeSign || draft.smimeEncrypt) && <span className="track-state" title="S/MIME"><LockIcon weight="fill" size={14} /> S/MIME {draft.smimeEncrypt ? 'encrypted' : ''}{draft.smimeEncrypt && draft.smimeSign ? ' + ' : ''}{draft.smimeSign ? 'signed' : ''}</span>}
-          {(draft.pgpSign || draft.pgpEncrypt) && <span className="track-state" title="OpenPGP (PGP/MIME)"><LockIcon weight="fill" size={14} /> {draft.pgpEncrypt ? 'Encrypted' : ''}{draft.pgpEncrypt && draft.pgpSign ? ' + ' : ''}{draft.pgpSign ? 'Signed' : ''}</span>}
-          <button className={`track-btn ${tracked ? 'on' : 'off'}`} aria-pressed={tracked} disabled={cryptoActive}
-            title={cryptoActive ? 'Encrypted or signed messages are never tracked' : tracked ? `Open tracking is ON${draft.perRecipientTracking ? ' (each recipient separately)' : ''} — click to turn it off` : 'Open tracking is OFF — click to turn it on'}
-            onMouseDown={(e) => e.preventDefault()} onClick={() => update(draft.key, { track: !draft.track })}>
-            {tracked ? <EyeIcon weight="fill" size={15} /> : <EyeSlashIcon size={15} />}
-            <span>{tracked ? 'Tracked' : 'Not Tracked'}</span>
-          </button>
-          <div className="label-menu">
-            <button className={`icon-btn ${moreOpen ? 'active' : ''}`} title="More options" onClick={() => setMoreOpen((v) => !v)}><KebabIcon /></button>
-            {moreOpen && (
-              <div className="dropdown up">
-                <button className="side-item" onClick={() => { setMoreOpen(false); void saveAsTemplate(); }}><TemplateIcon size={15} /><span className="name">Save as template…</span></button>
-                <button className="side-item" onClick={() => setFuOpen((v) => !v)} aria-expanded={fuOpen}>
-                  <AlarmIcon size={15} /><span className="name">{draft.followupDays ? `Reminder: ${draft.followupDays}d if no reply` : 'Remind me if no reply…'}</span>
-                </button>
-                {fuOpen && (
-                  <div className="followup-choices">
-                    <FollowupChoices current={draft.followupDays} onPick={(days) => { update(draft.key, { followupDays: days }); setFuOpen(false); setMoreOpen(false); }} />
-                    {draft.followupDays && <button className="side-item" onClick={() => { update(draft.key, { followupDays: undefined }); setFuOpen(false); setMoreOpen(false); }}><span className="name">No reminder</span></button>}
+                  <div className="schedule-zone dim">{Intl.DateTimeFormat().resolvedOptions().timeZone.replaceAll('_', ' ')}</div>
+                  <div className="schedule-custom">
+                    <input type="datetime-local" className="text-input" aria-label="Send at in your local time zone" value={customDt} onChange={(e) => setCustomDt(e.target.value)} />
+                    <button className="btn" disabled={draftBusy || !customDt} onClick={() => void doSchedule(new Date(customDt).getTime())}>Schedule</button>
                   </div>
-                )}
-                <label className="side-item checkbox-line" title="Send each recipient their own copy with its own pixel, so the open report shows who opened">
-                  <input type="checkbox" checked={draft.perRecipientTracking} disabled={!draft.track}
-                    onChange={(e) => update(draft.key, { perRecipientTracking: e.target.checked })} />
-                  <span className="name">Track each recipient separately</span>
-                </label>
-              </div>
-            )}
+                </div>
+              )}
+            </div>
+            <button className="btn compose-discard" title="Discard draft" aria-label="Discard draft"
+              disabled={draftBusy} onClick={() => void doDiscard()}><TrashIcon /> Discard</button>
           </div>
-          <button className={draft.draftId ? 'btn' : 'icon-btn'} title="Discard draft" aria-label="Discard draft"
-            disabled={draftBusy} onClick={() => void doDiscard()}><TrashIcon />{draft.draftId && ' Discard'}</button>
+          <div className="compose-tools">
+            <button className="icon-btn" title="Attach files" onClick={() => fileRef.current?.click()}><AttachIcon /></button>
+            <input ref={fileRef} type="file" multiple hidden onChange={(e) => { void attach(e.target.files); e.target.value = ''; }} />
+            <div className="label-menu">
+              <button className={`icon-btn ${tplOpen ? 'active' : ''}`} title="Insert template (or type ;shortcut)"
+                onMouseDown={(e) => e.preventDefault()} onClick={() => { setTplOpen(!tplOpen); setMoreOpen(false); }}><TemplateIcon /></button>
+              {tplOpen && (
+                <div className="dropdown up tpl-pop">
+                  <input className="text-input compact" type="search" name="seamless-template-filter" {...NO_AUTOFILL} autoFocus placeholder="Find a template…" value={tplFilter} onChange={(e) => setTplFilter(e.target.value)} />
+                  {templates.length === 0 && <div className="menu-empty">No templates yet — make one with “Save as template” or in Templates.</div>}
+                  {Object.entries(templates
+                    .filter((t) => `${t.name} ${t.category} ${t.shortcut ?? ''}`.toLowerCase().includes(tplFilter.toLowerCase()))
+                    .reduce<Record<string, ApiTemplate[]>>((acc, t) => { (acc[t.category || 'General'] ??= []).push(t); return acc; }, {}))
+                    .map(([cat, list]) => (
+                      <div key={cat}>
+                        <div className="switch-head">{cat}</div>
+                        {list.map((t) => (
+                          <button key={t.id} className="side-item" onClick={() => { setTplOpen(false); setTplFilter(''); void insertTemplate(t); }}>
+                            <span className="name">{t.name}</span>{t.shortcut && <code className="tpl-key">{t.shortcut}</code>}
+                          </button>
+                        ))}
+                      </div>
+                    ))}
+                </div>
+              )}
+            </div>
+
+            {draft.replyToEmailId && (
+              <button className="btn ghost" disabled={aiBusy} onClick={aiDraft}><SparkleIcon /> {aiBusy ? 'Drafting…' : 'AI draft'}</button>
+            )}
+            <div className="grow" />
+            {draft.followupDays && <span className="track-state" title="You will be reminded if nobody replies"><AlarmIcon size={14} /> Remind in {draft.followupDays}d</span>}
+            {(draft.smimeSign || draft.smimeEncrypt) && <span className="track-state" title="S/MIME"><LockIcon weight="fill" size={14} /> S/MIME {draft.smimeEncrypt ? 'encrypted' : ''}{draft.smimeEncrypt && draft.smimeSign ? ' + ' : ''}{draft.smimeSign ? 'signed' : ''}</span>}
+            {(draft.pgpSign || draft.pgpEncrypt) && <span className="track-state" title="OpenPGP (PGP/MIME)"><LockIcon weight="fill" size={14} /> {draft.pgpEncrypt ? 'Encrypted' : ''}{draft.pgpEncrypt && draft.pgpSign ? ' + ' : ''}{draft.pgpSign ? 'Signed' : ''}</span>}
+            <button className={`track-btn ${tracked ? 'on' : 'off'}`} aria-pressed={tracked} disabled={cryptoActive}
+              title={cryptoActive ? 'Encrypted or signed messages are never tracked' : tracked ? `Open tracking is ON${draft.perRecipientTracking ? ' (each recipient separately)' : ''} — click to turn it off` : 'Open tracking is OFF — click to turn it on'}
+              onMouseDown={(e) => e.preventDefault()} onClick={() => update(draft.key, { track: !draft.track })}>
+              {tracked ? <EyeIcon weight="fill" size={15} /> : <EyeSlashIcon size={15} />}
+              <span>{tracked ? 'Tracked' : 'Not Tracked'}</span>
+            </button>
+            <div className="label-menu">
+              <button className={`icon-btn ${moreOpen ? 'active' : ''}`} title="More options" aria-expanded={moreOpen} onClick={() => { setMoreOpen(!moreOpen); setTplOpen(false); }}><KebabIcon /></button>
+              {moreOpen && (
+                <div className="dropdown up">
+                  <button className="side-item" onClick={() => { setMoreOpen(false); void saveAsTemplate(); }}><TemplateIcon size={15} /><span className="name">Save as template…</span></button>
+                  <button className="side-item" onClick={() => setFuOpen((v) => !v)} aria-expanded={fuOpen}>
+                    <AlarmIcon size={15} /><span className="name">{draft.followupDays ? `Reminder: ${draft.followupDays}d if no reply` : 'Remind me if no reply…'}</span>
+                  </button>
+                  {fuOpen && (
+                    <div className="followup-choices">
+                      <FollowupChoices current={draft.followupDays} onPick={(days) => { update(draft.key, { followupDays: days }); setFuOpen(false); setMoreOpen(false); }} />
+                      {draft.followupDays && <button className="side-item" onClick={() => { update(draft.key, { followupDays: undefined }); setFuOpen(false); setMoreOpen(false); }}><span className="name">No reminder</span></button>}
+                    </div>
+                  )}
+                  <label className="side-item checkbox-line" title="Send each recipient their own copy with its own pixel, so the open report shows who opened">
+                    <input type="checkbox" checked={draft.perRecipientTracking} disabled={!draft.track}
+                      onChange={(e) => update(draft.key, { perRecipientTracking: e.target.checked })} />
+                    <span className="name">Track each recipient separately</span>
+                  </label>
+                </div>
+              )}
+            </div>
+          </div>
+          {draftStatusLine}
         </div>
       </div>
     </div>

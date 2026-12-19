@@ -59,7 +59,7 @@ export default function EncryptionSettings() {
       <p className="hint">OpenPGP, server-side mode: your private key is stored encrypted on this server (and locked with a passphrase if you set one). Seamless signs, encrypts and decrypts for you.
         Messages are decrypted when you open them and are not stored decrypted, so encrypted mail is not searchable by its content.</p>
 
-      <h3>Your keys</h3>
+      <h3 id="encryption-keys" tabIndex={-1}>Your keys</h3>
       {own.length === 0 ? <p className="hint">No keys yet. Create one for an address you send from.</p> : (
         <div className="table-scroll">
           <table className="plain-table"><thead><tr><th>Address</th><th>Fingerprint</th><th /></tr></thead><tbody>{own.map((k) => <Row key={k.id} k={k} />)}</tbody></table>

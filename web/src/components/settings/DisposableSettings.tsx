@@ -74,8 +74,18 @@ const when = (t: number | null) => (t ? new Date(t).toLocaleString([], { dateSty
 
 interface Rules { stopBinDays: number; stopCap: number; expireDays: number; stoppedDeleteDays: number }
 
+const STOP_RECORD_RETENTION = [
+  { days: 91, label: '3 months' },
+  { days: 183, label: '6 months' },
+  { days: 365, label: '1 year' },
+  { days: 730, label: '2 years' },
+  { days: 1095, label: '3 years' },
+  { days: 0, label: 'Never' },
+];
+
 function RulesCard() {
   const [r, setR] = useState<Rules | null>(null);
+  const [savingRetention, setSavingRetention] = useState(false);
   useEffect(() => { void api.get<Rules>('/api/disposable/settings').then(setR).catch(() => {}); }, []);
   const save = async (patch: Partial<Rules>) => {
     try { setR(await api.put<Rules>('/api/disposable/settings', patch)); toast('Saved'); } catch (e: any) { toast(e?.message ?? 'Could not save', 'error'); }
@@ -90,8 +100,22 @@ function RulesCard() {
       <p className="settings-desc" style={{ margin: 0 }}>
         Mail on a disposable address is deleted after {num('expireDays', 1, 90)} days unless you press <b>Keep</b>. A stopped address keeps new mail in the Bin
         for {num('stopBinDays', 1, 365)} days or {num('stopCap', 1, 10000)} mails (whichever comes first), then deletes it on arrival.
-        Addresses stopped for more than {num('stoppedDeleteDays', 0, 3650)} days are removed automatically (0 = never).
       </p>
+      <div className="field" style={{ marginTop: 12 }}>
+        <label htmlFor="stop-record-retention">Keep stopped addresses for</label>
+        <select id="stop-record-retention" className="text-input compact" value={r.stoppedDeleteDays} disabled={savingRetention}
+          onChange={async (event) => {
+            const days = Number(event.target.value);
+            setSavingRetention(true);
+            try { await save({ stoppedDeleteDays: days }); }
+            finally { setSavingRetention(false); }
+          }}>
+          {STOP_RECORD_RETENTION.map(({ days, label }) => <option key={days} value={days}>{label}</option>)}
+          {!STOP_RECORD_RETENTION.some(({ days }) => days === r.stoppedDeleteDays) &&
+            <option value={r.stoppedDeleteDays}>{r.stoppedDeleteDays} days (current setting)</option>}
+        </select>
+        <span className="hint">Measured from when each address is stopped. This applies to existing stop records. After a record expires, new mail to that address follows the domain’s policy for unknown addresses. Mail in the Bin follows normal Bin retention.</span>
+      </div>
     </div>
   );
 }

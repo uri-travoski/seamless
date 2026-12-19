@@ -67,7 +67,7 @@ export default function SecuritySettings() {
       <h2>Security</h2>
       {mustEnrol && <div className="banner error"><div>Your administrator requires two-factor sign-in. Set it up below to continue.</div></div>}
 
-      <h3>Two-factor sign-in</h3>
+      <h3 id="two-factor" tabIndex={-1}>Two-factor sign-in</h3>
       {codes && <Codes codes={codes} onDone={() => setCodes(null)} />}
       {status?.totp ? (
         <div className="security-row">
@@ -105,11 +105,14 @@ export default function SecuritySettings() {
       <p className="hint">Passkeys arrive once this server is reached over HTTPS (browsers only allow them on secure sites).</p>
 
       {me?.role === 'admin' && status && (
+        <div className="settings-card">
+        <h3>Sign-in policy for all users</h3>
         <label className="checkbox-line">
           <input type="checkbox" checked={status.required}
             onChange={async (e) => { await api.put('/api/security/policy', { mfaRequired: e.target.checked }); load(); }} />
           Require two-factor sign-in for every user on this server
         </label>
+        </div>
       )}
 
       <h3>Where you're signed in</h3>
@@ -135,7 +138,7 @@ export default function SecuritySettings() {
       <h3>Password</h3>
       <ChangePassword />
 
-      <h3>Trusted senders</h3>
+      <h3 id="trusted-senders" tabIndex={-1}>Trusted senders</h3>
       <TrustedSenders />
     </div>
   );

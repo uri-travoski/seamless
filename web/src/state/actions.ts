@@ -3,7 +3,7 @@
  * pane toolbar, the bulk bar and keyboard shortcuts. Destructive ones show a 5 s Undo.
  */
 import type { ApiEmail } from '@seamless/shared';
-import { useMail, viewFilter, BULK_MAX } from './mail.ts';
+import { useMail, viewFilter, BULK_MAX, scopeName } from './mail.ts';
 import { finishDraftSave, useCompose } from './compose.ts';
 import { api, emailSet, fetchBody, jmap } from '../api/client.ts';
 import { toast, undoToast } from '../toast.ts';
@@ -184,7 +184,18 @@ export async function runBulk(action: BulkAction, value?: string | number): Prom
   const body = st.allMatching ? { filter: viewFilter(st.view, st.scope), action, value } : { ids, action, value };
   if (!st.allMatching && ids.length === 0) return;
   const n = st.allMatching ? Math.min(st.total, BULK_MAX) : ids.length;
-  if (action === 'delete' && st.allMatching && !window.confirm(`Delete ${st.total > BULK_MAX ? `the newest ${n.toLocaleString()} of ${st.total.toLocaleString()}` : `all ${n.toLocaleString()}`} matching messages?`)) return;
+  if (action === 'delete') {
+    const irreversible = new Set(['trash', 'junk', 'scheduled']);
+    const role = st.mailboxes.find((folder) => folder.id === st.view.mailboxId)?.role;
+    const permanent = irreversible.has(role ?? '') || ids.some((id) => irreversible.has(st.emails[id]?.mailboxRole ?? ''));
+    if (permanent || st.allMatching) {
+      const count = st.allMatching && st.total > BULK_MAX
+        ? `the newest ${n.toLocaleString()} of ${st.total.toLocaleString()}` : n.toLocaleString();
+      const scopeLabel = st.scope === 'unified' ? 'all mailboxes' : scopeName(st.scope, st.overview);
+      const actionLabel = permanent ? 'Delete (some or all permanently)' : 'Delete';
+      if (!window.confirm(`${actionLabel} ${count} selected messages in “${st.view.title}” across ${scopeLabel}?`)) return;
+    }
+  }
 
   // optimistic: rows that leave this view disappear now
   if (REMOVES.has(action) && !st.allMatching) {

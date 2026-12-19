@@ -232,7 +232,7 @@ export default function App() {
       <SaveViewDialog />
       <AppHeader onMenu={() => setSidebarOpen(!sidebarOpen)} connected={wsConnected} />
       <NoChannelBanner />
-      {viewingMode && <div className="viewing-bar" role="status">Viewer · Read-only IMAP backup and archive imports</div>}
+      {viewingMode && <div className="viewing-bar" role="status">Viewer · Source mail stays read-only. Notes, labels and read status are saved here.</div>}
       <div className={`main ${isMail && layout === 'table' ? 'table-mode' : ''} ${isMail && selectedId ? 'reading' : ''} ${isMail ? '' : 'page-mode'}`}>
         <Sidebar open={sidebarOpen} onNavigate={() => setSidebarOpen(false)} onAddLabel={addLabel} />
         <div className={`sidebar-scrim mobile-only${sidebarOpen ? ' open' : ''}`} aria-hidden="true" onClick={() => setSidebarOpen(false)} />
@@ -248,7 +248,7 @@ export default function App() {
       </div>
       {!viewingMode && isMail && !selectedId && <button className="mobile-compose-fab" aria-label="Compose" onClick={(e) => void useCompose.getState().openBlank(e.detail > 0)}><ComposeIcon size={24} /></button>}
       {!viewingMode && <ComposeDock />}
-      {!viewingMode && route.page !== 'settings' && route.page !== 'contacts' && <GettingStarted openSettings={(tab) => navigate({ page: 'settings', tab: tab === 'accounts' ? 'mailboxes' : tab })} />}
+      {!viewingMode && route.page === 'mail' && route.folder === 'inbox' && !selectedId && <GettingStarted openSettings={(tab) => navigate({ page: 'settings', tab: tab === 'accounts' ? 'mailboxes' : tab })} />}
       {!viewingMode && <SnoozePopup />}
       {shortcutsOpen && <ShortcutsHelp onClose={() => setShortcutsOpen(false)} />}
       <div className="toast-wrap" role="status" aria-live="polite">

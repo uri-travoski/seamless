@@ -150,7 +150,7 @@ export default function LeadsPage({ params }: { params: Record<string, string> }
           <div className="leads-layout">
             <div className="leads-table-wrap">
               {data && data.items.length === 0 ? (
-                <p className="dim">No leads yet. Add a lead source in Settings → Leads and form emails that match it will show up here.</p>
+                <p className="dim">No leads yet. <a href="/settings/leads#add-lead-source">Add a lead source</a> to capture matching form emails.</p>
               ) : (
                 <table className="tbl">
                   <thead><tr><th>Received</th><th>Name</th><th>Contact</th><th>Service</th><th>Business</th><th>Status</th><th /></tr></thead>

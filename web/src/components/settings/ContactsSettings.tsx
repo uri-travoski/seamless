@@ -265,7 +265,7 @@ export default function ContactsSettings({ standalone = false }: { standalone?: 
           <select className="text-input" value={exportFmt} onChange={(e) => setExportFmt(e.target.value)} aria-label="Export format">
             {FORMATS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
           </select>
-          <a className="btn" href={`/api/contacts/export?${exportParams}`}>{selected.length ? `Export ${selected.length} selected` : 'Export results'}</a>
+          <a className="btn" href={`/api/contacts/export?${exportParams}`}>{selected.length ? `Export ${selected.length} selected` : 'Export filtered results'}</a>
         </div>
       </div>
 
@@ -402,8 +402,8 @@ export default function ContactsSettings({ standalone = false }: { standalone?: 
         <button className="btn ghost" disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)}>Next</button>
       </nav>}
 
-      <details className="contact-drawer contacts-management">
-      <summary>Manage groups</summary>
+      <details className="contact-drawer contacts-management" id="contact-groups" tabIndex={-1}>
+        <summary>Manage groups</summary>
       <p className="settings-desc">Type a group name in To and it expands to everyone in it.</p>
       {groups.map((g) => (
         <div key={g.id} className="contact-row" style={{ border: 'none' }}>
@@ -426,7 +426,7 @@ export default function ContactsSettings({ standalone = false }: { standalone?: 
         }}>Add group</button>
       </div>
       </details>
-      {!viewing && <details className="contact-drawer contacts-management">
+      {!viewing && <details className="contact-drawer contacts-management" id="contact-auto-save" tabIndex={-1}>
         <summary>Auto-save settings</summary>
         <label className="checkbox-line">
           <input type="checkbox" checked={settings.autoSave} onChange={(e) => void saveSettings({ autoSave: e.target.checked })} />

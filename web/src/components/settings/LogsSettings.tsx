@@ -14,7 +14,7 @@ export default function LogsSettings() {
   useEffect(() => { void refresh(); }, [kind]);
 
   const clear = async () => {
-    if (!window.confirm('Clear all processing logs?')) return;
+    if (!window.confirm('Clear all processing logs, including entries outside the current filter?')) return;
     await api.del('/api/logs');
     await refresh();
   };
@@ -24,10 +24,10 @@ export default function LogsSettings() {
       <h2>Processing logs</h2>
       <p className="settings-desc">
         Everything the classifier and retention sweep did (or would do, in dry-run). Logs auto-clear after the
-        period set in Storage → Trash &amp; retention.
+        period set in <a href="/settings/storage#trash-retention">Storage → Trash &amp; retention</a>.
       </p>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10 }}>
-        <select className="text-input" style={{ width: 160 }} value={kind} onChange={(e) => setKind(e.target.value)}>
+        <select className="text-input" style={{ width: 160 }} aria-label="Processing log type" value={kind} onChange={(e) => setKind(e.target.value)}>
           {KINDS.map((k) => <option key={k} value={k}>{k === '' ? 'All kinds' : k}</option>)}
         </select>
         <button className="btn ghost" onClick={() => void refresh()}>Refresh</button>

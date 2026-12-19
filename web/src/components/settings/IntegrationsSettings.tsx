@@ -165,7 +165,7 @@ function ApiTokens() {
   if (!data) return null;
   return (
     <>
-      <h3>API tokens</h3>
+      <h3 id="api-tokens" tabIndex={-1}>API tokens</h3>
       <p className="settings-desc">Let your own scripts read mail, send, or follow events through the REST API at <code>/api/v1</code> (<a href="/api/v1/openapi.json" target="_blank" rel="noreferrer">OpenAPI</a>). Each token has only the scopes you give it.</p>
       {token && (
         <div className="dns-panel" role="status">
@@ -237,14 +237,17 @@ function MobilePush() {
   const test = async () => {
     try {
       const r = await api.post<{ devices: number; sent: number }>('/api/mobile/test-push');
-      toast(r.sent ? `Test push sent to ${r.sent} phone${r.sent === 1 ? '' : 's'}` : 'Google did not accept the test push — check the key and the app', r.sent ? undefined : 'error');
+      const status = r.devices === 0 ? 'No Android phones are registered for push on this sign-in.'
+        : r.sent > 0 ? `Firebase accepted the test for ${r.sent} of ${r.devices} registered phones. Look for the notification on the phone.`
+        : 'Firebase did not accept the test. Check the configuration and Android app.';
+      toast(status, r.sent ? undefined : 'error');
     } catch (e: any) { toast(e?.message ?? 'Test failed', 'error'); }
   };
-  if (!st) return null;
   return (
     <>
-      <h3>Mobile push (Firebase)</h3>
-      <p className="settings-desc">Lets the Seamless Android app get new-mail and critical-alert notifications instantly. Without it the app checks for new mail about every 15 minutes instead.</p>
+      <h3 id="mobile-push" tabIndex={-1}>Mobile push (Firebase)</h3>
+      <p className="settings-desc">Android can receive push when the server and the phone are registered. Without push, Android checks periodically. <a href="/settings/notifications#notification-delivery">View delivery status</a>.</p>
+      {!st ? <p className="dim">Mobile push configuration is unavailable.</p> : <>
       <details>
         <summary>How to set it up</summary>
         <ol className="dim">
@@ -265,6 +268,7 @@ function MobilePush() {
         <textarea className="text-input" rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder='{ "type": "service_account", … }' spellCheck={false} />
       </div>
       <button className="btn primary" disabled={!text.trim()} onClick={() => void save()}>Save key</button>
+      </>}
     </>
   );
 }
@@ -290,7 +294,7 @@ export default function IntegrationsSettings() {
   return (
     <>
       <h2>Integrations</h2>
-      <h3>Webhooks</h3>
+      <h3 id="webhooks" tabIndex={-1}>Webhooks</h3>
       <p className="settings-desc">Send an event to your own URL when something happens — new mail, a lead, a failed send. Every request is signed so you can check it came from Seamless.</p>
       {secret && <SecretNotice secret={secret} onClose={() => setSecret(null)} />}
       {listing.items.length === 0 && !editing && <p className="dim">No webhooks or connected apps yet.</p>}

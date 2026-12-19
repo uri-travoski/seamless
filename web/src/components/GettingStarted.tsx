@@ -8,7 +8,7 @@ interface WizardStatus { accounts: number; rules: number; aiReady: boolean; devi
 const DISMISS_KEY = 'seamless-wizard-dismissed';
 
 /** First-run checklist shown over the empty reading pane until the basics are wired up. */
-export default function GettingStarted({ openSettings }: { openSettings: (tab: string) => void }) {
+export default function GettingStarted({ openSettings, inline = false }: { openSettings: (tab: string) => void; inline?: boolean }) {
   const [status, setStatus] = useState<WizardStatus | null>(null);
   const [dismissed, setDismissed] = useState(() => localStorage.getItem(DISMISS_KEY) === '1');
 
@@ -17,7 +17,7 @@ export default function GettingStarted({ openSettings }: { openSettings: (tab: s
 
   // the card and the compose dock share the bottom-right corner: step aside while composing
   const composing = useCompose((st) => st.windows.length > 0);
-  if (dismissed || !status || composing) return null;
+  if (!status || (!inline && (dismissed || composing || status.accounts > 0))) return null;
   const steps = [
     { done: status.accounts > 0, label: 'Connect a mailbox', hint: 'Gmail/Microsoft via OAuth, or any IMAP server', tab: 'mailboxes' },
     { done: status.rules > 0, label: 'Import your rules spreadsheet', hint: 'labels + retention + rules in one go (or add rules by hand)', tab: 'automation' },
@@ -27,13 +27,13 @@ export default function GettingStarted({ openSettings }: { openSettings: (tab: s
   if (steps.every((s) => s.done)) return null;
 
   return (
-    <div className="wizard-card">
-      <button className="icon-btn wizard-close" title="Dismiss" onClick={() => { localStorage.setItem(DISMISS_KEY, '1'); setDismissed(true); }}>
+    <div className={inline ? "settings-card setup-progress" : "wizard-card"}>
+      {!inline && <button className="icon-btn wizard-close" title="Dismiss" onClick={() => { localStorage.setItem(DISMISS_KEY, '1'); setDismissed(true); }}>
         <CloseIcon size={16} />
-      </button>
-      <h3>Set up Seamless</h3>
+      </button>}
+      <h3>{status.accounts ? "Continue setup" : "Set up Seamless"}</h3>
       <p className="settings-desc" style={{ marginTop: 2 }}>
-        Four steps to a self-cleaning mailbox. The <a href="/help" target="_blank" rel="noopener noreferrer">manual</a> walks through each one.
+        Connect a mailbox first. Rules, AI and device setup are optional. The <a href="/help" target="_blank" rel="noopener noreferrer">manual</a> walks through each one.
       </p>
       {steps.map((s) => (
         <button key={s.tab} className={`wizard-step ${s.done ? 'done' : ''}`} onClick={() => openSettings(s.tab)}>

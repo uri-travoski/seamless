@@ -11,7 +11,7 @@ export const SETTING_DEFAULTS: Record<string, string> = {
   stop_bin_days: '15',          // T10.2: a stopped address keeps its mail in the Bin this long …
   stop_cap: '100',              // … or until this many mails, whichever comes first; then mail is deleted on arrival
   disposable_expire_days: '7',  // T10.2: mail on a disposable address is deleted after this many days unless kept
-  stopped_delete_days: '183',   // T10.2: addresses stopped this long are removed automatically (0 = never)
+  stopped_delete_days: '730',   // Remove stop records two years after stopping (0 = never)
   log_retention_days: '90',     // auto-clear processing logs
 };
 

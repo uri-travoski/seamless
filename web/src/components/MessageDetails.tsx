@@ -107,15 +107,16 @@ function OpenTracking({ email, focus }: { email: ApiEmail; focus: boolean }) {
     <section className="message-detail-block message-open-info">
       <h3 ref={heading} tabIndex={-1}><EyeIcon size={16} /> Message Open Info</h3>
       <dl className="open-totals">
-        <div><dt>Real opens</dt><dd>{email.openCount}</dd></div>
+        <div><dt>Estimated opens</dt><dd>{email.openCount}</dd></div>
         <div><dt title="Likely automatic opens">Auto opens</dt><dd>{email.autoOpenCount ?? 0}</dd></div>
       </dl>
       {email.lastOpenAt && (
         <p className="last-message-open">
-          <span>Last real open</span>
+          <span>Last estimated open</span>
           <time dateTime={email.lastOpenAt}>{formatOpenTime(email.lastOpenAt)}</time>
         </p>
       )}
+      <p className="dim">Image requests are estimates. They do not confirm that someone read the message.</p>
       {!hasOpens && <p className="dim">No opens recorded yet.</p>}
       {hasOpens && failed && <p role="status">Could not load opens. <button className="btn ghost small" onClick={() => setAttempt((n) => n + 1)}>Retry</button></p>}
       {hasOpens && !report && !failed && <p role="status">Loading opens…</p>}
@@ -186,12 +187,13 @@ function ParticipantList({ label, people, primaryAction, accountId }: {
 
 const addresses = (items: ApiEmail['from']) => items.map((a) => a.name ? `${a.name} <${a.email}>` : a.email).join(', ');
 
-export default function MessageDetails({ email, viewing, size, note, noteReady, onEditNote, onSaveNote, request, teamNotesRef }: {
+export default function MessageDetails({ email, viewing, size, note, noteReady, noteStatus, onEditNote, onSaveNote, request, teamNotesRef }: {
   email: ApiEmail;
   viewing: boolean;
   size: string;
   note: string;
   noteReady: boolean;
+  noteStatus: string;
   onEditNote: (value: string) => void;
   onSaveNote: () => void;
   request?: { section?: MessageDetailSection };
@@ -238,7 +240,7 @@ export default function MessageDetails({ email, viewing, size, note, noteReady, 
       <section className="message-detail-block personal-note-card">
         <div className="details-card-heading">
           <h3><NoteIcon size={16} /> Personal Note</h3>
-          <button className="icon-btn note-edit" title="Edit personal note" aria-label="Edit personal note" disabled={!noteReady}
+          <button className="icon-btn note-edit" title="Edit personal note" aria-label="Edit personal note" disabled={!noteReady || noteStatus === 'Saving note…'}
             onClick={() => setEditingNote(true)}><PencilIcon size={15} /></button>
         </div>
         <span className="note-privacy"><LockIcon size={12} /> Private · Only you</span>
@@ -246,14 +248,15 @@ export default function MessageDetails({ email, viewing, size, note, noteReady, 
           value={note} onChange={(event) => onEditNote(event.target.value)}
           onBlur={() => { onSaveNote(); setEditingNote(false); }} />
           : noteReady && !note
-            ? <button className="personal-note-preview add-private-note" onClick={() => setEditingNote(true)}>+ Add a private note about this email…</button>
+            ? <button className="personal-note-preview add-private-note" disabled={noteStatus === 'Saving note…'} onClick={() => setEditingNote(true)}>+ Add a private note about this email…</button>
             : <div className="personal-note-preview">{note || 'Loading note…'}</div>}
+        {noteStatus && <p className="dim" role="status">{noteStatus}</p>}
       </section>
       <div className="team-notes-slot" ref={teamNotesRef} />
       {!viewing && email.openCount >= 0 && <OpenTracking email={email} focus={request?.section === 'tracking'} />}
       <details ref={activity} className="message-detail-block message-detail-accordion" onToggle={(event) => setActivityOpen(event.currentTarget.open)}>
         <summary>Message Activity <CaretRightIcon size={14} aria-hidden="true" /></summary>
-        {activityOpen && <MessageActivity emailId={email.id} />}
+        {activityOpen && <><p className="dim">Changes made to this message, such as moves and labelling.</p><MessageActivity emailId={email.id} /></>}
       </details>
       <details ref={metadata} className="message-detail-block message-detail-accordion" onToggle={(event) => setMetadataOpen(event.currentTarget.open)}>
         <summary>Headers &amp; Technical Details <CaretRightIcon size={14} aria-hidden="true" /></summary>

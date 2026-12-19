@@ -71,10 +71,15 @@ interface Draft { id?: number; kind: TransportKind; name: string; config: Record
 
 export default function SendingSettings() {
   const [list, setList] = useState<ApiTransport[]>([]);
+  const [mailboxes, setMailboxes] = useState<{ id: number; email: string; outboundTransportId?: number }[] | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [results, setResults] = useState<Record<number, TransportTestResult | 'busy'>>({});
   const load = useCallback(() => { api.get<ApiTransport[]>('/api/transports').then(setList).catch(() => {}); }, []);
-  useEffect(load, [load]);
+  useEffect(() => {
+    load();
+    void api.get<{ id: number; email: string; outboundTransportId?: number }[]>('/api/accounts')
+      .then(setMailboxes).catch(() => {});
+  }, [load]);
 
   const test = async (id: number) => {
     setResults((r) => ({ ...r, [id]: 'busy' }));
@@ -145,16 +150,18 @@ export default function SendingSettings() {
       <h2>Sending</h2>
       <p className="settings-desc">
         By default each mailbox sends through its own SMTP server. Add a provider here (SendGrid, Brevo, Amazon SES, Mailgun, Postmark or an SMTP relay),
-        then pick it for a mailbox under Settings → Mailboxes → Edit → “Send through”. A fallback is tried once if the first one is down or rate-limited.
+        then <a href="/settings/mailboxes">open Accounts</a> and choose it under Edit → Send through. A fallback is tried once if the first provider is down or rate-limited.
       </p>
       {list.length === 0 && <p className="dim">No providers yet.</p>}
       <div className="mbx-cards">
         {list.map((t) => {
           const res = results[t.id];
+          const assigned = mailboxes?.filter((m) => m.outboundTransportId === t.id);
           return (
             <div key={t.id} className="mbx-card">
               <div className="mbx-main">
                 <strong>{t.name}</strong> <span className="dim">{KINDS.find((k) => k.kind === t.kind)?.name ?? t.kind}</span>
+                {assigned && <div className="dim">Used by {assigned.length ? assigned.map((m) => m.email).join(', ') : 'no mailboxes'}</div>}
                 {t.fallbackId && <div className="dim">Fallback: {list.find((x) => x.id === t.fallbackId)?.name ?? '—'}</div>}
                 {t.dailyLimit && <div className="dim">Limit: {t.dailyLimit} per day</div>}
                 {res && res !== 'busy' && (
@@ -165,7 +172,7 @@ export default function SendingSettings() {
               </div>
               <div className="mbx-actions">
                 <DnsCheck transportId={t.id} />
-                <button className="btn" disabled={res === 'busy'} onClick={() => void test(t.id)}>{res === 'busy' ? 'Testing…' : 'Test'}</button>
+                <button className="btn" disabled={res === 'busy'} onClick={() => void test(t.id)}>{res === 'busy' ? 'Testing…' : 'Test connection'}</button>
                 <button className="btn" onClick={() => setDraft({ id: t.id, kind: t.kind, name: t.name, config: { ...t.config }, fallbackId: t.fallbackId, dailyLimit: t.dailyLimit ? String(t.dailyLimit) : '', hadSecret: t.hasApiKey })}>Edit</button>
                 <button className="btn ghost" onClick={() => void remove(t)}>Delete</button>
               </div>

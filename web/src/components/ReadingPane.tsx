@@ -328,6 +328,7 @@ function MessageCard({ email, expanded, onToggle, onInspect, detailsHost, reques
   const [linksOn, setLinksOn] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [noteDraft, setNoteDraft] = useState<string>();
+  const [noteStatus, setNoteStatus] = useState('');
   const [discardingDraft, setDiscardingDraft] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -355,14 +356,17 @@ function MessageCard({ email, expanded, onToggle, onInspect, detailsHost, reques
   const persistNote = async () => {
     if (noteDraft === undefined || noteDraft === body?.note) return;
     const val = noteDraft;
+    setNoteStatus('Saving note…');
     try {
       await saveNote(email.id, val);
       const has = val.trim() !== '';
       patchEmail(email.id, { hasNote: has });
       setBody((current) => current ? { ...current, note: val } : current);
-      const cached = await cache.getBody(email.id);
-      if (cached) await cache.putBody(email.id, { ...cached, note: val });
-    } catch { toast('Could not save note', 'error'); }
+      setNoteStatus('Note saved');
+      void cache.getBody(email.id).then((cached) => {
+        if (cached) return cache.putBody(email.id, { ...cached, note: val });
+      }).catch(() => {});
+    } catch { setNoteStatus('Could not save note. Edit it and try again.'); }
   };
 
   const loadRemote = async () => {
@@ -434,7 +438,7 @@ function MessageCard({ email, expanded, onToggle, onInspect, detailsHost, reques
       {detailsHost && createPortal(
         <MessageDetails email={email} viewing={viewing} size={fmtSize(email.size)}
           note={noteDraft ?? body?.note ?? ''} noteReady={!!body} request={request} teamNotesRef={teamNotesRef}
-          onEditNote={setNoteDraft} onSaveNote={() => void persistNote()} />,
+          noteStatus={noteStatus} onEditNote={(value) => { setNoteStatus(''); setNoteDraft(value); }} onSaveNote={() => void persistNote()} />,
         detailsHost,
       )}
 

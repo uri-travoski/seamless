@@ -80,7 +80,7 @@ export default function LeadSettings() {
       <p className="settings-desc">Web-form notification emails (WordPress, Contact Form 7, Gravity Forms, Elementor, WPForms, Wix, Squarespace, Google Ads and Facebook lead forms) become leads. Each source is a search that picks out one website’s form emails.</p>
       {editing ? (
         <SourceForm initial={editing === 'new' ? undefined : editing} biz={biz} onSaved={() => { setEditing(null); void load(); }} onCancel={() => setEditing(null)} />
-      ) : <p><button className="btn primary" onClick={() => setEditing('new')}>Add lead source</button></p>}
+      ) : <p><button id="add-lead-source" className="btn primary" onClick={() => setEditing('new')}>Add lead source</button></p>}
       {items && items.length === 0 && !editing && <p className="dim">No lead sources yet.</p>}
       {items && items.length > 0 && (
         <div className="table-scroll">

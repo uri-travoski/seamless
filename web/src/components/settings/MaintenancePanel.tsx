@@ -47,7 +47,7 @@ export default function MaintenancePanel() {
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { void loadLog(); }, [loadLog]);
 
-  if (!data) return <section className="settings-section" id="database-maintenance" style={{ marginTop: 28 }}><h3 style={{ fontSize: 16 }}>Database maintenance</h3><p className="dim">Loading…</p></section>;
+  if (!data) return <section className="settings-section" id="database-maintenance" tabIndex={-1} style={{ marginTop: 28 }}><h3 style={{ fontSize: 16 }}>Database maintenance</h3><p className="dim">Loading…</p></section>;
 
   const refresh = async () => { await load(); await loadLog(); };
   const act = async (key: string, fn: () => Promise<void>) => {
@@ -87,7 +87,7 @@ export default function MaintenancePanel() {
   const pages = Math.max(1, Math.ceil((log?.total ?? 0) / 20));
 
   return (
-    <section className="settings-section" id="database-maintenance" style={{ marginTop: 28 }}>
+    <section className="settings-section" id="database-maintenance" tabIndex={-1} style={{ marginTop: 28 }}>
       <h3 style={{ fontSize: 16 }}>Database maintenance</h3>
       <p className="settings-desc">
         Seamless cleans up after itself: old logs, finished jobs, expired tokens and orphaned rows. Nothing here ever touches your mail, contacts, labels or rules.
