@@ -16,6 +16,18 @@ export async function resolveSendIdentity(userId: number, payload: ComposePayloa
   return { id: r.id, email: r.email, name: r.display_name, replyTo: r.reply_to, bccSelf: r.bcc_self, transportId: r.transport_id };
 }
 
+/** Older clients send only an address. Apply the same account restriction as identity IDs. */
+export async function validateLegacyFrom(userId: number, payload: ComposePayload): Promise<void> {
+  if (payload.identityId != null) return;
+  const account = await one<{ email: string; aliases: string }>(
+    'SELECT email, aliases FROM accounts WHERE id = ? AND user_id = ?', [payload.accountId, userId]);
+  const supplied = payload.fromEmail?.trim().toLowerCase();
+  const configured = account && [account.email, ...JSON.parse(account.aliases) as string[]];
+  if (!supplied || !configured || !configured.some((email) => email.trim().toLowerCase() === supplied)) {
+    throw Object.assign(new Error('Select a configured From address.'), { statusCode: 400 });
+  }
+}
+
 /** The payload as it is actually sent: From from the identity, own address Bcc'd when asked. */
 export function effectivePayload(payload: ComposePayload, ident: SendIdentity | null): ComposePayload {
   if (!ident) return payload;

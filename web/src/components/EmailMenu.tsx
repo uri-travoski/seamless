@@ -58,7 +58,7 @@ export function EmailMenuItems({ email, close, reader, onTeach }: { email: ApiEm
       {!viewing && item(pinned ? 'Unpin conversation' : 'Pin conversation', PushPin, () => toggleConversationPin(email))}
       {!reader && item(starred ? 'Remove star' : 'Star', StarIcon, () => actions.star(email.id))}
       {email.disposable && !email.disposable.kept && email.disposable.deleteAt && item('Keep (do not delete)', CheckIcon, () => void keepMessage(email.id, () => { void useMail.getState().refreshCurrent(); }))}
-      {!viewing && (email.disposable?.status === 'active' || email.catchAllStopAddress) && item(`Stop receiving at ${email.disposable?.address ?? email.catchAllStopAddress}`, BlockIcon, () => void stopReceivingMail(email, () => { void useMail.getState().refreshCurrent(); }))}
+      {!viewing && (email.disposable?.status === 'active' || email.catchAllStopAddress) && item(`Permanently stop receiving emails at ${email.disposable?.address ?? email.catchAllStopAddress}`, BlockIcon, () => void stopReceivingMail(email, () => { void useMail.getState().refreshCurrent(); }))}
       {!reader && !viewing && email.mailboxRole === 'inbox' && email.snoozeAllowed !== false && (
         <Sub label="Snooze" Icon={SnoozeIcon}>
           <SnoozeList onPick={(at) => { close(); void actions.snooze(email.id, at); }} />

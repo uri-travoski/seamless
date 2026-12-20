@@ -205,13 +205,13 @@ interface RowProps {
   onMenu: (event: React.MouseEvent, email: ApiEmail) => void;
 }
 
-function SenderAvatar({ email, who }: { email: ApiEmail; who: string }) {
+function SenderAvatar({ email, who, delivery }: { email: ApiEmail; who: string; delivery: string }) {
   const showMailbox = useMail((s) => !s.scope.startsWith('account:'));
   const initials = who.replace(/^To: /, '').trim().split(/\s+/).slice(0, 2)
     .map((part) => [...part][0]?.toLocaleUpperCase()).join('');
   return <span className="row-avatar">
     <span aria-hidden="true">{initials || '·'}</span>
-    {showMailbox && <span className="row-mailbox" style={{ background: email.accountColor }} title={email.accountEmail} role="img" aria-label={`Mailbox ${email.accountEmail}`} />}
+    {showMailbox && <span className="row-mailbox" style={{ background: email.accountColor }} title={delivery} role="img" aria-label={`Mailbox ${email.accountEmail}`} />}
   </span>;
 }
 
@@ -223,10 +223,24 @@ function RowLabels({ labels }: { labels: ApiLabel[] }) {
   </>;
 }
 
+function useRowDelivery(email: ApiEmail): string {
+  const mailbox = useMail((state) => state.mailboxes.find((folder) => folder.id === email.mailboxId)?.name);
+  const recipients = email.to.map(({ name, email: address }) =>
+    name && address && name !== address ? `${name} <${address}>` : address || name).filter(Boolean);
+  const delivery = email.deliveredTo || email.disposable?.address || email.catchAllStopAddress;
+  const showDelivery = delivery && !email.to.some((person) => person.email.toLowerCase() === delivery.toLowerCase());
+  return [
+    recipients.length ? `To: ${recipients.join(', ')}` : '',
+    showDelivery ? `Delivered to: ${delivery}` : '',
+    `Mailbox: ${email.accountEmail}${mailbox ? ` · ${mailbox}` : ''}`,
+  ].filter(Boolean).join('\n');
+}
+
 function Row({ email, selected, focused, onMenu }: RowProps) {
   const select = useMail((s) => s.select);
   const toggleChecked = useMail((s) => s.toggleChecked);
   const { isChecked, chips, preview, unread, from } = useRowBits(email);
+  const delivery = useRowDelivery(email);
   const swipe = useSwipe(email);
   const isSent = email.mailboxRole === 'sent';
   const who = isSent ? `To: ${email.to.map((a) => a.name || a.email).join(', ') || '—'}` : (from?.name || from?.email || '(unknown)');
@@ -236,7 +250,7 @@ function Row({ email, selected, focused, onMenu }: RowProps) {
       {swipe.dx !== 0 && <div className={`swipe-under ${swipe.dx < 0 ? 'left' : 'right'}`}>{swipe.dx < 0 ? <ArchiveIcon /> : <EnvelopeOpenIcon />}</div>}
       <div className={`msg-row ${unread ? 'unread' : 'read'} ${selected ? 'selected' : ''} ${focused ? 'keyboard-focused' : ''} ${isChecked ? 'checked' : ''}`}
         style={{ height: '100%', transform: swipe.dx ? `translateX(${swipe.dx}px)` : undefined }}
-        tabIndex={0} role="group" aria-label={`${who}, ${email.subject || 'No subject'}`}
+        tabIndex={0} role="group" title={delivery} aria-description={delivery} aria-label={`${who}, ${email.subject || 'No subject'}`}
         onKeyDown={(event) => {
           if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
             event.preventDefault();
@@ -244,7 +258,7 @@ function Row({ email, selected, focused, onMenu }: RowProps) {
           }
         }}
       onClick={() => void select(email.id, { preferUnread: true })} onContextMenu={(e) => onMenu(e, email)} {...swipe.handlers}>
-        <SenderAvatar email={email} who={who} />
+        <SenderAvatar email={email} who={who} delivery={delivery} />
         <div className="star-col">
           <input type="checkbox" className="row-check" checked={isChecked} title="Select (x)" aria-label="Select"
             onClick={(e) => e.stopPropagation()} onChange={(e) => toggleChecked(email.id, e.target.checked)} />
@@ -284,12 +298,13 @@ function TableRow({ email, selected, focused, onMenu }: RowProps) {
   const select = useMail((s) => s.select);
   const toggleChecked = useMail((s) => s.toggleChecked);
   const { isChecked, chips, preview, unread, from } = useRowBits(email);
+  const delivery = useRowDelivery(email);
   const isSent = email.mailboxRole === 'sent';
   const who = isSent ? `To: ${email.to.map((a) => a.name || a.email).join(', ') || '—'}` : (from?.name || from?.email || '(unknown)');
 
   return (
     <div className={`msg-row table ${unread ? 'unread' : 'read'} ${selected ? 'selected' : ''} ${focused ? 'keyboard-focused' : ''} ${isChecked ? 'checked' : ''}`} style={{ height: '100%' }}
-      tabIndex={0} role="group" aria-label={`${who}, ${email.subject || 'No subject'}`}
+      tabIndex={0} role="group" title={delivery} aria-description={delivery} aria-label={`${who}, ${email.subject || 'No subject'}`}
       onKeyDown={(event) => {
         if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
           event.preventDefault();
@@ -297,7 +312,7 @@ function TableRow({ email, selected, focused, onMenu }: RowProps) {
         }
       }}
       onClick={() => void select(email.id, { preferUnread: true })} onContextMenu={(e) => onMenu(e, email)}>
-      <SenderAvatar email={email} who={who} />
+      <SenderAvatar email={email} who={who} delivery={delivery} />
       <input type="checkbox" className="row-check" checked={isChecked} title="Select (x)" aria-label="Select"
         onClick={(e) => e.stopPropagation()} onChange={(e) => toggleChecked(email.id, e.target.checked)} />
       <button className={`star ${email.keywords.$flagged ? 'on' : ''}`} title="Star (s)" aria-label="Star" aria-pressed={!!email.keywords.$flagged}

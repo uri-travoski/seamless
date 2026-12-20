@@ -8,6 +8,7 @@ import type { ComposePayload } from '@seamless/shared';
 import { one, q } from '../db.ts';
 import { getUserSetting } from '../classify/settings.ts';
 import { registerJob, enqueueJob, wakeJobAt } from '../jobs/runner.ts';
+import { validateLegacyFrom } from '../business/sending.ts';
 import { sendEmail, actingUser } from './send.ts';
 import { emitEvent } from '../events/emit.ts';
 import { broadcast } from '../ws.ts';
@@ -29,7 +30,8 @@ export async function queueSend(userId: number, payload: ComposePayload): Promis
   if (!secs || payload.pgpPassphrase) return { queued: false, sent: await sendEmail(userId, payload) };
 
   // validate now so a bad message fails at once instead of 10 seconds later
-  await actingUser(userId, payload.accountId); // owner, or responder/manager on a shared mailbox (viewer → 403)
+  const senderUserId = await actingUser(userId, payload.accountId);
+  await validateLegacyFrom(senderUserId, payload);
   if (![...payload.to, ...payload.cc, ...payload.bcc].some((a) => a.email?.trim())) throw new Error('Add at least one recipient');
 
   const releaseAt = Date.now() + secs * 1000;

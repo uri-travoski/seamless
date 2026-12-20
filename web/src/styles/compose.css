@@ -29,3 +29,18 @@
   height: 4px;
   accent-color: var(--color-accent);
 }
+.inline-compose-from {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.inline-compose-from select {
+  min-width: 0;
+  max-width: 100%;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font: inherit;
+}

@@ -126,38 +126,12 @@
 .sidebar .side-section-toggle:hover {
   color: var(--color-text-strong);
 }
-.sidebar .side-config-row {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}
-.side-config-row .side-item {
-  flex: 1;
-  min-width: 0;
-}
-.side-config-row .icon-btn {
-  flex: 0 0 25px;
-  width: 25px;
-  padding: 0;
-}
-.side-config-row .smart-edit {
-  opacity: 0;
-}
-.side-config-row:is(:hover, :focus-within) .smart-edit {
-  opacity: 1;
-}
 .sidebar .hide-empty-folders {
   display: flex;
   align-items: center;
   gap: 6px;
   padding: 4px 8px;
   font-size: 12px;
-}
-.sidebar.collapsed .mailbox-account-list,
-.sidebar.collapsed .hide-empty-folders,
-.sidebar.collapsed .side-config-row > .icon-btn,
-.sidebar.collapsed .side-section > .side-section-toggle {
-  display: none;
 }
 .list-pane .inbox-quick-strip .quick-pill,
 .list-pane .inbox-quick-strip .view-pill-open {

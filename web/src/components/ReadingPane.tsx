@@ -151,7 +151,7 @@ function DisposableChip({ email }: { email: ApiEmail }) {
   if (!d) return !viewing && email.catchAllStopAddress ? (
     <div className="disposable-chip">
       <span className="chip">{email.catchAllStopAddress}</span>
-      <button className="btn ghost danger" onClick={() => void stopReceivingMail(email, after)}>Stop receiving</button>
+      <button className="btn ghost danger" onClick={() => void stopReceivingMail(email, after)}>Permanently stop receiving emails at this address</button>
     </div>
   ) : null;
   const days = d.deleteAt ? Math.max(0, Math.ceil((d.deleteAt - Date.now()) / 86_400_000)) : null;
@@ -160,7 +160,7 @@ function DisposableChip({ email }: { email: ApiEmail }) {
       <span className="chip">{d.label || d.address}</span>
       <span className="dim"> {d.status === 'active' ? d.address : `${d.address} (stopped)`}</span>{' '}
       {!viewing && (d.status === 'active'
-        ? <button className="btn ghost danger" onClick={() => void stopReceivingMail(email, after)}>Stop receiving</button>
+        ? <button className="btn ghost danger" onClick={() => void stopReceivingMail(email, after)}>Permanently stop receiving emails at this address</button>
         : <button className="btn ghost" onClick={() => void api.post(`/api/disposable/${d.id}/start`).then(after)}>Start</button>)}
       {days !== null && !d.kept && <>
         {' '}<span className="dim">Deleted in {days === 0 ? 'less than a day' : `${days} day${days === 1 ? '' : 's'}`}</span>{' '}

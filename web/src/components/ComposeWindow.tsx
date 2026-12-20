@@ -103,7 +103,8 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
   const [discarding, setDiscarding] = useState(false);
   const [savingDraft, setSavingDraft] = useState(false);
   const [failedSnapshot, setFailedSnapshot] = useState<string | null>(null);
-  const draftBusy = sending || discarding || savingDraft;
+  const [changingSender, setChangingSender] = useState(false);
+  const draftBusy = sending || discarding || savingDraft || changingSender;
   const [uploading, setUploading] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(initialAction?.kind === 'emoji');
   const [aiBusy, setAiBusy] = useState(false);
@@ -269,10 +270,19 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
   const changeIdentity = async (identity: ApiIdentity | null) => {
     update(draft.key, { identity });
     if (!editor || !identity?.id) return;
+    setChangingSender(true);
+    let signature = '';
     try {
-      const { html } = await fetchIdentitySignature(identity.id);
-      editor.commands.setContent(swapSignature(editor.getHTML(), html));
-    } catch { /* keep the old signature */ }
+      ({ html: signature } = await fetchIdentitySignature(identity.id));
+    } catch {
+      toast('Could not load the selected sender’s signature.', 'error');
+    } finally {
+      const current = useCompose.getState().windows.find((entry) => entry.key === draft.key);
+      if (current?.identity?.id === identity.id && !editor.isDestroyed) {
+        editor.commands.setContent(swapSignature(editor.getHTML(), signature), true);
+      }
+      setChangingSender(false);
+    }
   };
 
   const confirmDelivery = () => {
@@ -541,11 +551,33 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
     </>
   );
 
+  const fromSelector = (
+    <select aria-label="From" disabled={draftBusy}
+      value={draft.identity ? `${draft.identity.accountId}|${draft.identity.email}` : ''}
+      onChange={(e) => {
+        const [accountId, email] = e.target.value.split('|');
+        void changeIdentity(identities.find((i) => i.accountId === Number(accountId) && i.email === email) ?? null);
+      }}
+    >
+      {!draft.identity && <option value="">Choose a sender</option>}
+      {[...businesses.map((b) => ({ key: String(b.id), label: b.name, items: identities.filter((i) => i.businessId === b.id) })),
+        { key: 'none', label: '', items: identities.filter((i) => !i.businessId || !businesses.some((b) => b.id === i.businessId)) }]
+        .filter((g) => g.items.length > 0)
+        .map((g) => {
+          const opts = g.items.map((i) => (
+            <option key={`${i.accountId}|${i.email}`} value={`${i.accountId}|${i.email}`}>
+              {i.name ? `${i.name} <${i.email}>` : i.email}{i.isAlias ? ' (alias)' : ''}
+            </option>));
+          return g.label ? <optgroup key={g.key} label={g.label}>{opts}</optgroup> : <Fragment key={g.key}>{opts}</Fragment>;
+        })}
+    </select>
+  );
+
   if (inline) {
     return (
       <div className="inline-compose" aria-label="Quick reply" data-file-drop={draggingFiles || undefined} {...dropHandlers}>
         <div className="inline-compose-recipient">
-          <span>From <strong>{draft.identity?.email ?? 'Choose a sender'}</strong></span>
+          <label className="inline-compose-from">From {fromSelector}</label>
           <span>To <strong>{draft.to.map((person) => person.name || person.email).join(', ') || '—'}</strong></span>
           <button className="btn ghost small" disabled={draftBusy} onClick={() => update(draft.key, { inlineThread: undefined })}>Open in composer</button>
           <button className="icon-btn" aria-label="Close reply (saves draft)" title="Close reply (saves draft)"
@@ -614,24 +646,7 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
             const biz = businesses.find((b) => b.id === draft.identity?.businessId);
             return biz ? <span className="biz-chip" title={biz.name} style={{ background: biz.brandColor }} /> : null;
           })()}
-          <select aria-label="From"
-            value={draft.identity ? `${draft.identity.accountId}|${draft.identity.email}` : ''}
-            onChange={(e) => {
-              const [accountId, email] = e.target.value.split('|');
-              void changeIdentity(identities.find((i) => i.accountId === Number(accountId) && i.email === email) ?? null);
-            }}
-          >
-            {[...businesses.map((b) => ({ key: String(b.id), label: b.name, items: identities.filter((i) => i.businessId === b.id) })),
-              { key: 'none', label: '', items: identities.filter((i) => !i.businessId || !businesses.some((b) => b.id === i.businessId)) }]
-              .filter((g) => g.items.length > 0)
-              .map((g) => {
-                const opts = g.items.map((i) => (
-                  <option key={`${i.accountId}|${i.email}`} value={`${i.accountId}|${i.email}`}>
-                    {i.name ? `${i.name} <${i.email}>` : i.email}{i.isAlias ? ' (alias)' : ''}
-                  </option>));
-                return g.label ? <optgroup key={g.key} label={g.label}>{opts}</optgroup> : <Fragment key={g.key}>{opts}</Fragment>;
-              })}
-          </select>
+          {fromSelector}
           {!showCc && <button className="cc-toggle" onClick={() => setShowCc(true)}>Cc</button>}
           {!showBcc && <button className="cc-toggle" onClick={() => setShowBcc(true)}>Bcc</button>}
         </div>

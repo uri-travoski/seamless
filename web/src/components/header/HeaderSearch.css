@@ -10,6 +10,16 @@
 .topbar .header-search .search {
   max-width: none;
   position: relative;
+  left: auto;
+  transform: none;
+  width: auto;
+}
+.topbar .header-search .search .icon-btn {
+  height: var(--topbar-control-height);
+  flex-shrink: 0;
+}
+.topbar .header-search .search .adv-btn {
+  border-radius: var(--topbar-control-radius);
 }
 .topbar .header-search .search input {
   min-width: 0;
@@ -145,6 +155,14 @@
     grid-template-rows: var(--header-height) auto;
     height: auto;
     padding-bottom: 6px;
+  }
+  .app .topbar-actions {
+    min-width: 0;
+    gap: 4px;
+  }
+  .app .topbar .scope-btn {
+    max-width: clamp(78px, 34vw, 160px);
+    padding-inline: 8px;
   }
   .app .topbar .header-search {
     grid-column: 1 / 3;

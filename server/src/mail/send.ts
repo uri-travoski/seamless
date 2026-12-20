@@ -16,7 +16,7 @@ import { setKeywords } from './store.ts';
 import { createPendingFollowup } from './followups.ts';
 import { logoAttachments } from '../business/logo.ts';
 import { transportForAccount, sendWithFallback } from '../transport/registry.ts';
-import { resolveSendIdentity, effectivePayload, type SendIdentity } from '../business/sending.ts';
+import { resolveSendIdentity, validateLegacyFrom, effectivePayload, type SendIdentity } from '../business/sending.ts';
 import { markLeadReplies } from '../leads/leads.ts';
 import { autoSaveAfterSend } from '../contacts.ts';
 import { broadcast } from '../ws.ts';
@@ -209,6 +209,7 @@ export async function sendEmail(userId: number, original: ComposePayload): Promi
   assertLive('sending mail');
   userId = await actingUser(userId, original.accountId);
   const acct = await getAccount(userId, original.accountId);
+  await validateLegacyFrom(userId, original);
   const ident = await resolveSendIdentity(userId, original);
   const payload = effectivePayload(original, ident);
   const track = await trackingAllowed(userId, payload);
@@ -337,6 +338,7 @@ export async function scheduleEmail(userId: number, original: ComposePayload, se
   if (!Number.isFinite(sendAt) || sendAt <= Date.now()) throw new Error('Scheduled time must be in the future');
   userId = await actingUser(userId, original.accountId);
   const acct = await getAccount(userId, original.accountId);
+  await validateLegacyFrom(userId, original);
   const ident = await resolveSendIdentity(userId, original);
   const payload = effectivePayload(original, ident);
   const messageId = `<sched-${randomToken(10)}@${new URL(config.publicUrl).hostname}>`;

@@ -323,7 +323,7 @@ export function Wizard({ initial, categories, onDone }: { initial: Form; categor
           <>
             <div className="field"><label>Signature</label>
               <textarea className="text-input" rows={4} value={f.signature} placeholder="Sam Smith · Acme Pty Ltd · 0400 000 000" onChange={(e) => set('signature', e.target.value)} /></div>
-            <div className="field"><label>Aliases (other addresses that deliver here; replies go out from the one that received)</label>
+            <div className="field"><label>Aliases (comma-separated addresses your provider authorises for sending)</label>
               <input className="text-input" value={f.aliases} placeholder="info@acme.com, sales@acme.com" onChange={(e) => set('aliases', e.target.value)} /></div>
             {editing && (
               <div className="field"><label>Send through</label>

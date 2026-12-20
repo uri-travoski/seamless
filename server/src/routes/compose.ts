@@ -1,7 +1,7 @@
 /** Upload, send, draft, schedule, reply identity. */
 import type { FastifyInstance } from 'fastify';
 import type { ComposePayload } from '@seamless/shared';
-import { q } from '../db.ts';
+import { listIdentities } from '../jmap/api.ts';
 import { randomToken } from '../crypto.ts';
 import { queueSend, undoSend, pendingSends, releaseSendNow } from '../mail/undoSend.ts';
 import { saveDraft, saveUpload, scheduleEmail } from '../mail/send.ts';
@@ -45,6 +45,7 @@ export function register(app: FastifyInstance): void {
     } catch (err: any) {
       if (err?.statusCode === 403) return reply.code(403).send({ error: err.message });
       if (err instanceof PgpError || err instanceof SmimeError) return reply.code(err.status).send({ error: err.message });
+      if (err?.statusCode === 400) return reply.code(400).send({ error: err.message });
       const p = req.body as ComposePayload;
       await emitEvent(uid(req), 'send.failed', null, { subject: p?.subject ?? '', accountId: p?.accountId ?? null, error: err?.message ?? 'send failed' }).catch(() => {});
       return reply.code(502).send({ error: err?.message ?? 'send failed' });
@@ -115,31 +116,23 @@ export function register(app: FastifyInstance): void {
     const { emailId } = req.body as { emailId: string };
     const row = await getMsgRow(uid(req), emailId);
     if (!row) return reply.code(404).send({ error: 'not found' });
-    const accounts = (await q<any>('SELECT id, name, email, aliases FROM accounts WHERE user_id = ? AND enabled = true AND catchall = false', [uid(req)])).map((a) => ({
-      accountId: a.id, email: a.email, name: a.name,
-      aliases: JSON.parse(a.aliases) as string[],
-    }));
-    if (accounts.length === 0) return reply.code(400).send({ error: 'no accounts' });
-    // mail that arrived on a disposable address is answered from a normal identity (nothing is sent from a disposable address)
-    const viaDisposable = row.disposable_id ? await one<{ address: string }>('SELECT address FROM disposable_addresses WHERE id = ? AND user_id = ?', [row.disposable_id, uid(req)]) : null;
-    if (viaDisposable) {   // the hidden catch-all destination mailbox can't send: reply from one of the user's real mailboxes
-      const dest = new Set((await q<{ account_id: number }>('SELECT account_id FROM push_inboxes WHERE source_account_id IS NOT NULL')).map((r) => r.account_id));
-      const real = accounts.filter((a) => !dest.has(a.accountId));
-      if (real.length) accounts.splice(0, accounts.length, ...real);
-    }
+    const identities = await listIdentities(uid(req));
+    const viaDisposable = row.disposable_id ? await one<{ address: string }>(
+      'SELECT address FROM disposable_addresses WHERE id = ? AND user_id = ?', [row.disposable_id, uid(req)]) : null;
+    const source = row.inbound_kind === 'push' ? await one<{ source_account_id: number }>(`
+      SELECT p.source_account_id FROM push_inboxes p
+      JOIN accounts a ON a.id = p.source_account_id
+      WHERE p.account_id = ? AND a.user_id = ?
+    `, [row.account_id, uid(req)]) : null;
     const match = matchReplyIdentity({
       deliveredTo: viaDisposable ? null : row.delivered_to,
       to: viaDisposable ? [] : JSON.parse(row.to_json),
       cc: viaDisposable ? [] : JSON.parse(row.cc_json),
-      owningAccountId: row.account_id,
-      accounts,
+      owningAccountId: source?.source_account_id ?? row.account_id,
+      identities: viaDisposable ? identities.filter((identity) => identity.email.toLowerCase() !== viaDisposable.address.toLowerCase()) : identities,
     });
-    // attach the identity record (business, signature, reply-to …)
-    const ident = await one<any>('SELECT * FROM identities WHERE user_id = ? AND account_id = ? AND lower(email) = lower(?)', [uid(req), match.accountId, match.email]);
-    const via = viaDisposable ? { viaDisposable: viaDisposable.address } : {};
-    if (!ident) return { ...match, ...via };
-    return { ...match, ...via, name: ident.display_name, id: ident.id, businessId: ident.business_id, isDefault: ident.is_default,
-      signatureHtml: ident.signature_html, replyTo: ident.reply_to, bccSelf: ident.bcc_self, transportId: ident.transport_id };
+    if (!match) return reply.code(400).send({ error: 'No configured sending identities' });
+    return viaDisposable ? { ...match, viaDisposable: viaDisposable.address } : match;
   });
 
 }

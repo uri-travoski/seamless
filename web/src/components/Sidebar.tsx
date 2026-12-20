@@ -20,9 +20,7 @@ import {
 import { IconContext } from '@phosphor-icons/react';
 import { api } from '../api/client.ts';
 import { toast } from '../toast.ts';
-import { useViews } from '../state/views.ts';
-import { ViewGlyph } from './viewIcons.tsx';
-import { ArrowDown, ArrowUp, Paperclip, Newspaper, ChatCircle, PencilSimple, PushPin, SlidersHorizontal } from '@phosphor-icons/react';
+import { SlidersHorizontal } from '@phosphor-icons/react';
 import LabelColorPicker from './LabelColorPicker.tsx';
 import './Inbox.css';
 
@@ -66,7 +64,6 @@ export default function Sidebar({ open, onNavigate, onAddLabel }: { open: boolea
   const settings = useSession((s) => s.settings);
   const saveSettings = useSession((s) => s.saveSettings);
   const [organizing, setOrganizing] = useState(false);
-  const favorites = settings.inboxFavorites ?? [];
   const sectionOpen = (id: string, fallback = true) => settings.inboxSections?.[id] ?? fallback;
   const flipSection = (id: string, fallback = true) => saveSettings({
     inboxSections: { ...settings.inboxSections, [id]: !sectionOpen(id, fallback) },
@@ -76,24 +73,6 @@ export default function Sidebar({ open, onNavigate, onAddLabel }: { open: boolea
     <button className="side-section-toggle" title={title} aria-expanded={sectionOpen(id, fallback)} onClick={() => flipSection(id, fallback)}>
       {sectionOpen(id, fallback) ? <CaretDownIcon size={12} /> : <CaretRightIcon size={12} />}
       <span className="name">{title}</span>
-    </button>
-  );
-  const toggleFavorite = (id: string) => saveSettings({
-    inboxFavorites: favorites.includes(id) ? favorites.filter((entry) => entry !== id) : [...favorites, id],
-  });
-  const moveFavorite = (id: string, step: number) => {
-    const ordered = [...favorites];
-    const index = ordered.indexOf(id);
-    const to = index + step;
-    if (index < 0 || to < 0 || to >= ordered.length) return;
-    ordered.splice(index, 1);
-    ordered.splice(to, 0, id);
-    saveSettings({ inboxFavorites: ordered });
-  };
-  const favoriteControl = (id: string, name: string) => organizing && (
-    <button className="icon-btn" aria-label={`${favorites.includes(id) ? 'Remove from' : 'Add to'} favourites: ${name}`} aria-pressed={favorites.includes(id)}
-      title={favorites.includes(id) ? 'Remove from favourites' : 'Add to favourites'} onClick={() => toggleFavorite(id)}>
-      <PushPin size={15} weight={favorites.includes(id) ? 'fill' : 'regular'} />
     </button>
   );
   const [collapsedLabels, setCollapsedLabels] = useState<Set<number>>(new Set());
@@ -127,42 +106,15 @@ export default function Sidebar({ open, onNavigate, onAddLabel }: { open: boolea
     route.page === 'mail' && route.folder === folder && (arg === undefined || route.arg === arg);
 
 
-  const views = useViews((st) => st.views);
-  const counts = useViews((st) => st.counts);
-  useEffect(() => { void useViews.getState().load(); }, [overview]);
-  const builtIns = [
-    { name: 'Attachments', query: 'has:attachment', icon: Paperclip },
-    ...(!viewingMode ? [{ name: 'Newsletters', query: 'is:newsletter', icon: Newspaper }] : []),
-    ...(!viewingMode && settings.inboxNeedsReply ? [{ name: 'Needs reply', query: 'is:needs-reply', icon: ChatCircle }] : []),
-  ];
-  const smartViews = views.filter((v) => !builtIns.some((builtIn) => builtIn.query === v.query && v.scope === scope)
-    && !(v.query === 'is:waiting' && v.scope === scope));
-  const openView = (v: { query: string; scope: string }) => { goToMailList({ page: 'mail', scope: scopeToSlug(v.scope, overview), folder: 'search', q: v.query }); onNavigate(); };
-  const viewActive = (v: { query: string; scope: string }) =>
-    route.page === 'mail' && route.folder === 'search' && route.q === v.query && route.scope === scopeToSlug(v.scope, overview);
-
   const showFolder = (folder: string) => !viewingMode || !['templates', 'scheduled', 'review', 'assigned', 'unassigned', 'waiting', 'snoozed', 'readlater', 'leads'].includes(folder);
   const folderVisible = (folder: string) => {
     if (!showFolder(folder)) return false;
-    if (organizing || !settings.inboxHideEmptyFolders || favorites.includes(folder) || isActive(folder)
+    if (organizing || !settings.inboxHideEmptyFolders || isActive(folder)
       || !['scheduled', 'spam', 'bin', 'archive'].includes(folder)) return true;
     const mailbox = unifiedByRole.get(FOLDER_ROLE[folder] as any);
     return !mailbox || mailbox.totalEmails > 0;
   };
   const extraFolders = sidebar.more.filter(folderVisible);
-  const accountItems = [
-    ...(overview?.mailboxes ?? []).map((mailbox) => ({ id: `mb-${mailbox.id}`, name: mailbox.name || mailbox.email, unread: mailbox.unread })),
-    ...(overview?.shared ?? []).map((mailbox) => ({ id: `sh-${mailbox.id}`, name: mailbox.name || mailbox.email, unread: mailbox.unread })),
-  ];
-  const accountItem = (account: typeof accountItems[number]) => (
-    <button className={`side-item ${slug === account.id ? 'active' : ''}`} title={account.name} onClick={() => {
-      goToMailList({ page: 'mail', scope: account.id, folder: 'inbox' });
-      onNavigate();
-    }}>
-      <InboxIcon className="glyph" /><span className="name">{account.name}</span>
-      {!!account.unread && <span className="count muted">{account.unread}</span>}
-    </button>
-  );
   const folderItem = (folder: string, nested = false) => {
     const Icon = settings.theme === 'ansa' && folder === 'archive' ? ArchiveToolbarIcon : FOLDER_ICON[folder] ?? FolderIcon;
     const role = FOLDER_ROLE[folder];
@@ -280,35 +232,10 @@ export default function Sidebar({ open, onNavigate, onAddLabel }: { open: boolea
       </div>}
 
       <div className="side-sections">
-        {(favorites.length > 0 || organizing) && <div className="side-section">
-          {sectionToggle('favorites', 'Favourites')}
-          {(sectionOpen('favorites') || settings.sidebarCollapsed) && favorites.map((id, index) => {
-            const account = accountItems.find((item) => item.id === id);
-            if (!account && !SIDEBAR_FOLDERS.includes(id)) return null;
-            const title = account?.name ?? FOLDER_TITLE[id] ?? id;
-            return <div className="side-config-row" key={id}>
-              {account ? accountItem(account) : folderItem(id)}
-              {organizing && <>
-                <button className="icon-btn" title="Move up" aria-label={`Move ${title} up`} disabled={index === 0} onClick={() => moveFavorite(id, -1)}><ArrowUp size={15} /></button>
-                <button className="icon-btn" title="Move down" aria-label={`Move ${title} down`} disabled={index === favorites.length - 1} onClick={() => moveFavorite(id, 1)}><ArrowDown size={15} /></button>
-                {favoriteControl(id, title)}
-              </>}
-            </div>;
-          })}
-        </div>}
         <div className="side-section">
-          <div className="side-header inbox-side-header">
-            {sectionToggle('mailboxes', 'Mailboxes')}
-            <button className="icon-btn" title="Organise sidebar" aria-label="Organise sidebar" aria-pressed={organizing} onClick={() => setOrganizing((current) => !current)}><SlidersHorizontal size={15} /></button>
-          </div>
-          {organizing && <label className="hide-empty-folders"><input type="checkbox" checked={settings.inboxHideEmptyFolders ?? false}
-            onChange={(event) => saveSettings({ inboxHideEmptyFolders: event.target.checked })} /> Hide empty folders</label>}
-          {organizing && !viewingMode && <label className="hide-empty-folders"><input type="checkbox" checked={settings.inboxNeedsReply ?? false}
-            onChange={(event) => saveSettings({ inboxNeedsReply: event.target.checked })} /> Show AI Needs reply</label>}
-          {(sectionOpen('mailboxes') || settings.sidebarCollapsed) && <>
           {sidebar.order.filter(folderVisible).map((folder) => (
             <div key={folder}>
-              <div className="side-config-row">{folderItem(folder)}{favoriteControl(folder, FOLDER_TITLE[folder] ?? folder)}</div>
+              {folderItem(folder)}
               {!viewingMode && folder === 'inbox' && (reviewCount > 0 || isActive('review')) && folderItem('review', true)}
             </div>
           ))}
@@ -318,41 +245,9 @@ export default function Sidebar({ open, onNavigate, onAddLabel }: { open: boolea
                 {moreOpen ? <CaretDownIcon className="glyph" size={14} /> : <CaretRightIcon className="glyph" size={14} />}
                 <span className="name">{moreOpen ? 'Less' : 'More'}</span>
               </button>
-              {(moreOpen || organizing || extraFolders.some((f) => isActive(f))) && extraFolders.map((f) => (
-                <div className="side-config-row" key={f}>{folderItem(f, true)}{favoriteControl(f, FOLDER_TITLE[f] ?? f)}</div>
-              ))}
+              {(moreOpen || organizing || extraFolders.some((f) => isActive(f))) && extraFolders.map((folder) => folderItem(folder, true))}
             </>
           )}
-          {accountItems.length > 0 && <div className="mailbox-account-list">
-            {sectionToggle('accounts', 'Accounts', false)}
-            {(sectionOpen('accounts', false) || organizing) && accountItems.map((account) => <div className="side-config-row" key={account.id}>
-              {accountItem(account)}{favoriteControl(account.id, account.name)}
-            </div>)}
-          </div>}
-          </>}
-        </div>
-
-        <div className="side-section">
-          <div className="side-header inbox-side-header">
-            {sectionToggle('smart', 'Smart views')}
-            {!viewingMode && <button className="icon-btn side-add" title="New smart view" aria-label="New smart view"
-              onClick={() => useViews.getState().openSave('', scope)}>+</button>}
-          </div>
-          {(sectionOpen('smart') || settings.sidebarCollapsed) && <>
-            {!viewingMode && <>{folderItem('waiting')}{folderItem('readlater')}</>}
-            {builtIns.map(({ name, query, icon: Icon }) => (
-              <button className={`side-item ${viewActive({ query, scope }) ? 'active' : ''}`} key={query}
-                title={name} onClick={() => openView({ query, scope })}><Icon className="glyph" /><span className="name">{name}</span></button>
-            ))}
-            {smartViews.map((view) => <div className="side-config-row" key={view.id}>
-              <button className={`side-item ${viewActive(view) ? 'active' : ''}`} title={view.name} onClick={() => openView(view)}>
-                <ViewGlyph icon={view.icon} className="glyph" /><span className="name">{view.name}</span>
-                {view.showCount && !!counts[String(view.id)] && <span className="count muted">{counts[String(view.id)]}</span>}
-              </button>
-              {!viewingMode && !settings.sidebarCollapsed && <button className="icon-btn smart-edit" title={`Edit ${view.name}`} aria-label={`Edit ${view.name}`}
-                onClick={() => useViews.getState().openEdit(view)}><PencilSimple size={14} /></button>}
-            </div>)}
-          </>}
         </div>
 
         <div className={`side-section labels-section ${overId === 'top' ? 'drop-top' : ''}`}
@@ -388,6 +283,12 @@ export default function Sidebar({ open, onNavigate, onAddLabel }: { open: boolea
         )}
       </div>
 
+      {organizing && !settings.sidebarCollapsed && <div className="sidebar-options">
+        <label className="hide-empty-folders"><input type="checkbox" checked={settings.inboxHideEmptyFolders ?? false}
+          onChange={(event) => saveSettings({ inboxHideEmptyFolders: event.target.checked })} /> Hide empty folders</label>
+        {!viewingMode && <label className="hide-empty-folders"><input type="checkbox" checked={settings.inboxNeedsReply ?? false}
+          onChange={(event) => saveSettings({ inboxNeedsReply: event.target.checked })} /> Show AI Needs reply</label>}
+      </div>}
       <div className="side-foot">
         <div className="side-size" title={quota?.quotaBytes ? 'Storage for your own mailboxes' : sizeTitle}>
           {quota?.quotaBytes ? <>
@@ -395,6 +296,8 @@ export default function Sidebar({ open, onNavigate, onAddLabel }: { open: boolea
             <span>{formatBytes(quota.usedBytes)} of {formatBytes(quota.quotaBytes)} used</span>
           </> : sizeLabel}
         </div>
+        {!settings.sidebarCollapsed && <button className="icon-btn" title="Sidebar options" aria-label="Sidebar options"
+          aria-expanded={organizing} onClick={() => setOrganizing((current) => !current)}><SlidersHorizontal size={15} /></button>}
         <button className="icon-btn desktop-only" title={settings.sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           aria-label={settings.sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           onClick={() => saveSettings({ sidebarCollapsed: !settings.sidebarCollapsed })}><SidebarCollapseIcon size={17} weight="regular" /></button>

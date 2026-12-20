@@ -25,17 +25,18 @@ export async function jmapSession() {
 }
 
 export async function listIdentities(userId: number): Promise<ApiIdentity[]> {
-  const accounts = await q<{ id: number; name: string; email: string }>(
-    `SELECT id, name, email FROM accounts WHERE user_id = ? AND enabled = true AND catchall = false
-       AND (inbound_kind <> 'pop3' OR smtp_host <> '' OR outbound_transport_id IS NOT NULL
-         OR EXISTS (SELECT 1 FROM identities i WHERE i.account_id = accounts.id AND i.transport_id IS NOT NULL))
+  const accounts = await q<{ id: number; email: string; default_transport: boolean }>(
+    `SELECT id, email,
+       ((NOT catchall AND inbound_kind <> 'pop3') OR smtp_host <> '' OR outbound_transport_id IS NOT NULL) AS default_transport
+       FROM accounts WHERE user_id = ? AND enabled = true
+       AND NOT EXISTS (SELECT 1 FROM push_inboxes p WHERE p.account_id = accounts.id AND p.source_account_id IS NOT NULL)
        ORDER BY id`, [userId]);
   const rows = await q<any>('SELECT * FROM identities WHERE user_id = ? ORDER BY is_default DESC, id', [userId]);
   const out: ApiIdentity[] = [];
   for (const a of accounts) {
-    for (const r of rows.filter((x) => x.account_id === a.id)) {
+    for (const r of rows.filter((x) => x.account_id === a.id && (a.default_transport || x.transport_id != null))) {
       out.push({
-        accountId: a.id, email: r.email, name: r.display_name, isAlias: !r.is_default,
+        accountId: a.id, email: r.email, name: r.display_name, isAlias: r.email.toLowerCase() !== a.email.toLowerCase(),
         id: r.id, businessId: r.business_id, isDefault: r.is_default, signatureHtml: r.signature_html,
         replyTo: r.reply_to, bccSelf: r.bcc_self, transportId: r.transport_id,
       });

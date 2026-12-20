@@ -200,8 +200,14 @@ export const useCompose = create<ComposeState>((set, get) => ({
   openReply: async (email, mode, template, inlineThread) => {
     if (useSession.getState().mode === 'viewing') return;
     let identity: ApiIdentity | null = null;
-    let viaDisposable: string | undefined;
-    try { const m = await matchIdentity(email.id); identity = m; viaDisposable = m.viaDisposable; } catch { identity = get().identities[0] ?? null; }
+    let viaDisposable = email.disposable?.address;
+    try {
+      const match = await matchIdentity(email.id);
+      identity = match;
+      viaDisposable = match.viaDisposable ?? viaDisposable;
+    } catch {
+      identity = get().identities.find((sender) => sender.email.toLowerCase() !== viaDisposable?.toLowerCase()) ?? null;
+    }
     const own = new Set<string>();
     for (const i of get().identities) own.add(i.email.toLowerCase());
 
@@ -253,7 +259,7 @@ export const useCompose = create<ComposeState>((set, get) => ({
         replyToEmailId: mode === 'forward' ? undefined : email.id,
         draftAccountId: email.accountId,
         inlineThread,
-        replyNotice: viaDisposable && identity ? `This reply will come from ${identity.email}, not the disposable one (${viaDisposable}). Pick another identity above if you prefer.` : undefined,
+        replyNotice: viaDisposable ? `This message arrived at the disposable address ${viaDisposable}. Check From before sending your reply.` : undefined,
         attachments: [],
         track: useSession.getState().settings.trackByDefault,
         perRecipientTracking: useSession.getState().settings.perRecipientTracking,

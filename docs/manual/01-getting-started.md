@@ -19,7 +19,7 @@ Nothing shows up until you connect a mailbox. Open **Settings > Accounts > Add m
 ## The layout
 
 - **Top bar** — the app name, **search**, a **connection indicator** when the server or a mailbox needs attention, the **mailbox switcher** (Unified, Work, Personal, Disposable or a single mailbox) and the **notification bell** and, at the far right, the **menu**. The **magnifier bar** has a small **sliders** button at its right end that opens the search options (see [Searching](03-searching.md)).
-- **Sidebar** (left) — Compose, your folders and labels, and a footer bar (see below).
+- **Sidebar** (left) — Compose, your folders and labels, and a footer bar (see below). Switch accounts using the top bar.
 - **Message list** (middle) — the mail in the current view.
 - **Reading pane** (right) — the open conversation.
 
@@ -27,6 +27,44 @@ Two layouts are available (switch in **Settings > Appearance**, or with the layo
 
 - **Split view** — list beside the reading pane.
 - **Table view** — a full-width Gmail-style list; clicking a row opens the message.
+
+## Read the inbox and toolbar icons
+
+![Example Unified Inbox with mailbox selector, folders, inbox filters, and message badges](/manual/getting-started-inbox.png)
+
+| Inbox icon | What it means |
+| --- | --- |
+| Coloured dot | The mailbox that received the message. Hover a row to see the mailbox and the recipient, including the original address for catch-all delivery. |
+| Checkbox | Select a message or conversation. The checkbox above the list selects the current page. |
+| Star | Mark a message for quick access under **Starred**. |
+| Filled unread dot | The message is unread. An open envelope in a toolbar is the action to mark it read, and a closed envelope marks it unread. |
+| Eye with a count | Tracking recorded an open on sent mail. A reply arrow beside the eye means a sent reply in that conversation was opened. **Message Open Info** separates likely automatic hits from other opens. |
+| Paperclip | The message contains an attachment. |
+| Note | There’s a private note on the message or conversation. Select the note icon in the reader to open or edit it. |
+| Pushpin | The conversation is pinned. |
+| Exclamation or warning | Seamless flagged possible phishing or a lookalike sender. |
+| Number ending in **d** | Days until a retention rule moves the message to the Bin. |
+| Magnifier / sliders | Search mail, or open advanced search options. |
+| Bell | Open notifications. Its count indicates unread notifications. |
+| Inbox icon in the top bar | Switch between Unified Inbox, a category, and an individual mailbox. |
+
+![Example open conversation with message actions, message details, and open tracking](/manual/getting-started-reader.png)
+
+| Reader and selection toolbar icon | What it does |
+| --- | --- |
+| Left arrow | Returns to the current message list. |
+| Envelope | Changes read or unread status. |
+| Spam / shield action | Moves suspected spam to the Spam folder. |
+| Archive box | Removes the message from the Inbox and keeps it in Archive. |
+| Bin | Moves the message to the Bin. In the Bin, the delete action removes it permanently. |
+| Clock | Snoozes the message until the chosen time. |
+| Folder / tag | Moves the message to a folder or applies a label, respectively. |
+| Star / note | Stars the message or opens its personal note. |
+| Reply arrow / double reply arrow / forward arrow | Replies to the sender, replies to all eligible participants, or forwards the message. |
+| Panel icon | Opens or closes Message details. |
+| Three dots | Opens additional actions. |
+
+Hover a toolbar icon to see its action name. Actions depend on the folder and selected message. Viewer offers the controls available for your archive.
 
 ## Change the web theme
 

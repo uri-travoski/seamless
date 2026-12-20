@@ -142,7 +142,11 @@ describe('catch-all over IMAP (GreenMail)', () => {
     const messages = await q<{ id: number; subject: string }>('SELECT id, subject FROM messages WHERE account_id = ?', [destAccountId]);
     const { getMsgRow, rowToApi } = await import('../src/mail/store.ts');
     const email = async (subject: string) => rowToApi((await getMsgRow(TEST_USER, String(messages.find((m) => m.subject === subject)?.id)))!);
-    expect((await email('Alias')).catchAllStopAddress).toBe('special@demo.test');
+    expect(await email('Alias')).toMatchObject({
+      catchAllStopAddress: 'special@demo.test',
+      deliveredTo: 'special@demo.test',
+      accountEmail: 'catch-all@demo.test',
+    });
     expect((await email('Intake')).catchAllStopAddress).toBeUndefined();
     const stop = (subject: string) => app.inject({ method: 'POST',
       url: `/api/messages/m${messages.find((m) => m.subject === subject)?.id}/stop-catch-all`, headers: { cookie } });

@@ -35,6 +35,19 @@ If `Delivered-To` names the intake mailbox, Seamless checks the other delivery h
 For example, MXroute may put `catchall@mydomain.com` in `Delivered-To` and `123@mydomain.com` in `Envelope-to`.
 Seamless routes that message to `123@mydomain.com`, even if the visible To field is blank.
 
+## Regular IMAP versus disposable catch-all IMAP
+
+Both connections use IMAP to read mail from your provider. A regular connection imports the mailbox and its folders. A verified disposable catch-all connection also checks the original recipient, so one provider mailbox can receive mail for many addresses on the same domain. This lets you stop mail to one recipient while continuing to receive mail to the other recipients. You still need to enable catch-all delivery at your provider.
+
+### Try it with a new address
+
+1. In your provider’s control panel, route unmatched mail for `mydomain.com` to `catchall@mydomain.com`.
+2. In Seamless, add `catchall@mydomain.com` under **Settings → Accounts → Add mailbox** with its IMAP and SMTP details. Assign the **Disposable** category.
+3. On that mailbox card, open **Set up catch-all**, enter `mydomain.com`, and choose **Send test mail**. When the test is **Verified**, choose **Enable catch-all routing**.
+4. Under **Settings → Accounts → Disposable addresses → Where disposable mail arrives**, use **Deliver to the Inbox** so uncreated addresses appear in the inbox.
+5. Send a message from an external account to `123@mydomain.com`. Open it in Seamless. The recipient chip should show `123@mydomain.com`. Choose **Permanently stop receiving emails at this address** beside the chip or use the message’s **More** menu, then read the confirmation and confirm. Messages sent directly to `catchall@mydomain.com` have no stop action.
+6. Send again to both `123@mydomain.com` and a different alias, such as `orders@mydomain.com`. Only the stopped recipient’s mail bypasses the Inbox. The stop applies for the retention period configured below.
+
 ## Mail to an address you have not created
 Each domain has a policy (Settings → Accounts → Disposable addresses → *Where disposable mail arrives*; it applies to the Cloudflare route too):
 - **Keep out of sight for a week**: the message is held under *Unknown addresses*. **Create this address**
@@ -46,7 +59,7 @@ Each domain has a policy (Settings → Accounts → Disposable addresses → *Wh
 - **Settings → Accounts → Disposable addresses → + New address**, or **Disposable addresses… + New address** at the bottom of the top-right mailbox switcher.
 - Pick the domain, a style (random `k7f2q9`, two words `quiet.river`, or your own prefix `bunnings.x7`), a label, and an expiry
   (1 day / 7 days / 30 days / never). The address is copied for you.
-- Disposable addresses are for **receiving only**. There is no "send from a disposable address" any more (see *Replying*).
+- Creating a disposable address enables receiving. To send from an address, configure a separate send-as identity with an authorised SMTP provider.
 
 ## What happens to mail
 | Status | Mail sent to it |
@@ -64,7 +77,7 @@ Find an address's mail with the search `disposable:<address or part of it>` (or 
 
 ## Stop and Start
 
-Open a delivered message to the address and choose **Stop receiving**. You can use the action beside the address in the reading pane, in the message’s **More** menu, or from its right-click menu. The confirmation shows the destination address, current Bin window and message cap, and when the stop record expires. After expiry, new arrivals follow the domain’s policy for unknown addresses. For catch-all mail, the action works even if you never created the recipient as a disposable address. Seamless protects the main intake address, such as `catchall@mydomain.com`, from being stopped.
+Open a delivered message to the address and choose **Permanently stop receiving emails at this address**. You can use the action beside the address in the reading pane, in the message’s **More** menu, or from its right-click menu. The confirmation shows the destination address, current Bin window and message cap, and when the stop record expires. After expiry, new arrivals follow the domain’s policy for unknown addresses. For catch-all mail, the action works even if you never created the recipient as a disposable address. Seamless protects the main intake address, such as `catchall@mydomain.com`, from being stopped.
 
 **Settings → Accounts → Disposable addresses** lists stop records and provides **Start**, **Stop receiving**, and bulk controls. An address with an expiry is stopped automatically when its expiry arrives. When a domain holds unknown mail outside the Inbox, use **Unknown addresses** to create the address and open the held mail, or choose **Block** to discard future mail to it immediately.
 
@@ -99,7 +112,7 @@ addresses marked **Stopped**. The separate **Block** action under **Unknown addr
 
 ### Example using 123@mydomain.com
 
-1. You open an email sent to `123@mydomain.com`, choose **Stop receiving**, and confirm. Existing Inbox messages stay where they are. New messages to that address go
+1. You open an email sent to `123@mydomain.com`, choose **Permanently stop receiving emails at this address**, and confirm. Existing Inbox messages stay where they are. New messages to that address go
    straight to the **Bin**, marked read, with no Inbox entry or notification.
 2. Suppose the 100th message arrives on day 4. It can enter the Bin, and later arrivals are dropped. If only 20 messages
    arrive in the first 15 days, the 15-day limit ends the Bin window instead. Emptying the Bin does not reset the count.
@@ -117,8 +130,9 @@ The first sender's domain is remembered as the one you signed up with. When mail
 a "may have been leaked" notification, once per domain. The table shows ⚠ next to such addresses. Leak alerts only read incoming mail, so they are unaffected by Stop.
 
 ## Replying
-Seamless never sends *from* a disposable address. If you reply to mail that arrived on one, the reply uses your normal identity (your default mailbox) and a one-line
-warning shows above the message: "This reply will come from <your address>, not the disposable one". Use the From picker if you want a different identity.
+For a stable address such as `admin@mydomain.com` or `services@mydomain.com`, configure it as a sending alias in your provider’s control panel, then add it to **Aliases** when you edit the mailbox in **Settings → Accounts**. A separate provider mailbox is useful if you need separate storage or credentials. A provider-authorised alias works for sending and receiving through the same mailbox credentials.
+
+For ordinary catch-all mail, Seamless selects the configured identity that matches the delivered-to address when you reply. You can choose a different sender from **From** in a reply, forward, or new message. When a message is attached to a managed disposable address, Seamless defaults to a different sending identity and shows a notice. An address appears in **From** only when it is configured for sending.
 Stop, Start, Keep and Block are written to the [audit log](22-audit-log.md).
 
 ## Unknown addresses

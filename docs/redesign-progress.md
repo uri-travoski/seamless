@@ -33,4 +33,12 @@ Remaining verification opportunities
 ## Release checklist
 
 - [x] Set web, Viewer and Compose defaults to 2.12.0 and Android to 1.2.16 (21).
-- [ ] Publish the image and APK, push master and refresh both local installations.
+- [x] Published the 2.12.0 image and Android 1.2.16 APK, pushed master and refreshed both local installations.
+
+## 2.12.1 follow-up
+
+- [x] Simplify the sidebar and align inbox controls and theme headers.
+- [x] Refresh the open inbox on incoming mail and show the delivery address on hover.
+- [x] Verify catch-all reply identities and From selection.
+- [x] Add fixture screenshots and icon guidance to Getting started and expand the disposable walkthrough.
+- [ ] Build, deploy to the existing local instances, verify and push.

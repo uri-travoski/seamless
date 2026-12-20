@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { config } from './config.ts';
 import { loadMode, currentMode } from './mode.ts';
-import { migrate, currentState, one } from './db.ts';
+import { migrate, currentState, one, q } from './db.ts';
 import { checkStorageBuckets } from './s3.ts';
 import { registerRoutes, sessionUser } from './routes/index.ts';
 import { syncManager, type NewMailEvent } from './imap/sync.ts';
@@ -105,6 +105,10 @@ syncManager.on('newMail', (ev: NewMailEvent) => {
   void settleOnReply(ev.userId, ev.rowId).catch((err) => console.error('[followups] settle failed:', err?.message ?? err));
   void wakeOnReply(ev.userId, ev.rowId).catch((err) => console.error('[snooze] wake on reply failed:', err?.message ?? err));
   broadcast({ type: 'newMail', accountId: ev.accountId, from: ev.from, subject: ev.subject, mailboxRole: 'inbox' }, ev.userId);
+  void q<{ user_id: number }>('SELECT user_id FROM mailbox_shares WHERE account_id = ?', [ev.accountId])
+    .then((members) => {
+      for (const member of members) broadcast({ type: 'stateChange' }, member.user_id);
+    }).catch((err) => console.error('[shared mailbox] arrival refresh failed:', err?.message ?? err));
   void notifyViewMatches(ev.userId, ev.rowId).catch((err) => console.error('[views] notify failed:', err?.message ?? err));
   kickClassifier();
   // in-app notification + push (per the user's notification prefs) via the event bus

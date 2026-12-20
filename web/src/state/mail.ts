@@ -327,7 +327,9 @@ export const useMail = create<MailState>((set, get) => ({
     const state = get();
     const view = state.view;
     const key = viewKey(view, state.scope);
-    if (acceptNewMail) set({ newMailPending: false });
+    const isInbox = view.kind === 'mailbox' && (view.mailboxId === 'u:inbox' ||
+      state.mailboxes.some((mailbox) => mailbox.id === view.mailboxId && mailbox.role === 'inbox'));
+    if (acceptNewMail || isInbox) set({ newMailPending: false });
     const latestId = state.ids.reduce((latest, id) => Math.max(latest, Number(id.slice(1)) || 0), 0);
     const pages = state.loadedPages.size > 0 ? [...state.loadedPages] : [0];
     try {
@@ -335,7 +337,7 @@ export const useMail = create<MailState>((set, get) => ({
         const { query, emails } = await queryEmailPage(listFilter(view, state.scope), page * PAGE, PAGE);
         if (viewKey(get().view) !== key || get().pageIndex !== state.pageIndex) return;
         const cur = get();
-        if (!acceptNewMail && (cur.newMailPending || (deferNewMail && page === 0 && state.loadedPages.has(0) && query.ids.some((id) => Number(id.slice(1)) > latestId)))) {
+        if (!acceptNewMail && !isInbox && (cur.newMailPending || (deferNewMail && page === 0 && state.loadedPages.has(0) && query.ids.some((id) => Number(id.slice(1)) > latestId)))) {
           const cachedIds = new Set(state.ids.slice(page * PAGE, (page + 1) * PAGE).filter(Boolean));
           const refreshed = emails.filter((email) => cachedIds.has(email.id));
           const fetchedIds = new Set(refreshed.map((email) => email.id));

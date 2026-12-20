@@ -22,6 +22,8 @@ export interface ThemeDef {
   swatch: [string, string, string];              // preview chips in Settings → Appearance
 }
 
+const HEADER_HEIGHT = '50.4px';
+
 /** Every token every theme must define (the list the CSS reads). */
 export const TOKEN_NAMES = [
   '--color-bg', '--color-surface', '--color-surface-2', '--color-border', '--color-border-strong',
@@ -61,7 +63,7 @@ const seamlessLight: Tokens = {
   '--shadow-1': '0 1px 3px rgba(20, 30, 40, 0.10), 0 4px 14px rgba(20, 30, 40, 0.08)',
   '--shadow-2': '0 6px 18px rgba(20, 30, 40, 0.18), 0 18px 48px rgba(20, 30, 40, 0.16)',
   '--font-sans': SYSTEM_SANS, '--font-display': SYSTEM_SANS, '--font-mono': MONO, '--display-weight': '700',
-  '--header-height': '60px', '--sidebar-width': '232px',
+  '--header-height': HEADER_HEIGHT, '--sidebar-width': '232px',
 };
 
 const seamlessDark: Tokens = {
@@ -105,7 +107,7 @@ const rolltopLight: Tokens = {
   '--shadow-1': '0 1px 2px rgba(21, 31, 46, 0.13), 0 8px 20px rgba(21, 31, 46, 0.07)',
   '--shadow-2': '0 1px 2px rgba(21, 31, 46, 0.13), 0 14px 34px rgba(21, 31, 46, 0.14)',
   '--font-sans': `system-ui, ${SYSTEM_SANS}`, '--font-display': '"Fraunces", Georgia, "Times New Roman", serif', '--font-mono': MONO, '--display-weight': '700',
-  '--header-height': '64px', '--sidebar-width': '256px',
+  '--header-height': HEADER_HEIGHT, '--sidebar-width': '256px',
 };
 
 // Rolltop classic dark — design.md §4.3
@@ -165,7 +167,7 @@ const mistLight: Tokens = {
   '--color-unread': '#2469c4', '--color-focus': '#185bb5',
   '--color-login-bg': 'linear-gradient(145deg, #d7e6fa, #f2f5fa 60%, #dfeaf7)',
   '--radius-sm': '9px', '--radius-md': '14px', '--radius-lg': '20px',
-  '--header-height': '64px', '--sidebar-width': '232px', '--display-weight': '650',
+  '--sidebar-width': '232px', '--display-weight': '650',
   '--shadow-1': '0 1px 2px #172c5012, 0 7px 22px #172c5012',
   '--shadow-2': '0 5px 20px #172c5026, 0 20px 48px #172c5020',
 };
@@ -184,7 +186,7 @@ const mistDark: Tokens = {
   '--color-unread': '#9ac5ff', '--color-focus': '#9ac5ff',
   '--color-login-bg': 'linear-gradient(145deg, #233450, #121a28 60%, #18263d)',
   '--radius-sm': mistLight['--radius-sm'], '--radius-md': mistLight['--radius-md'], '--radius-lg': mistLight['--radius-lg'],
-  '--header-height': mistLight['--header-height'], '--sidebar-width': mistLight['--sidebar-width'], '--display-weight': mistLight['--display-weight'],
+  '--sidebar-width': mistLight['--sidebar-width'], '--display-weight': mistLight['--display-weight'],
 };
 
 const graphiteLight: Tokens = {
@@ -201,7 +203,7 @@ const graphiteLight: Tokens = {
   '--color-unread': '#694d9f', '--color-focus': '#604494',
   '--color-login-bg': 'linear-gradient(155deg, #e6e1ec, #f7f5f9)',
   '--radius-sm': '5px', '--radius-md': '8px', '--radius-lg': '12px',
-  '--header-height': '54px', '--sidebar-width': '216px', '--display-weight': '650',
+  '--sidebar-width': '216px', '--display-weight': '650',
   '--shadow-1': '0 1px 3px #352b401c, 0 5px 14px #352b400c',
 };
 
@@ -219,7 +221,7 @@ const graphiteDark: Tokens = {
   '--color-unread': '#c9aafe', '--color-focus': '#c9aafe',
   '--color-login-bg': 'linear-gradient(155deg, #2b2335, #19171c)',
   '--radius-sm': graphiteLight['--radius-sm'], '--radius-md': graphiteLight['--radius-md'], '--radius-lg': graphiteLight['--radius-lg'],
-  '--header-height': graphiteLight['--header-height'], '--sidebar-width': graphiteLight['--sidebar-width'], '--display-weight': graphiteLight['--display-weight'],
+  '--sidebar-width': graphiteLight['--sidebar-width'], '--display-weight': graphiteLight['--display-weight'],
 };
 
 const ansaSans = '"Inter Variable", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif';
@@ -245,7 +247,6 @@ const ansaLight: Tokens = {
   '--shadow-1': '0 1px 2px rgba(20, 20, 30, 0.06)',
   '--shadow-2': '0 8px 24px rgba(20, 20, 30, 0.16), 0 1px 3px rgba(20, 20, 30, 0.08)',
   '--font-sans': ansaSans, '--font-display': ansaSans, '--display-weight': '650',
-  '--header-height': '48px',
 };
 
 const ansaDark: Tokens = {
@@ -268,7 +269,6 @@ const ansaDark: Tokens = {
   '--color-login-bg': 'linear-gradient(150deg, #1a1938, #0f0f12)',
   '--radius-sm': ansaLight['--radius-sm'], '--radius-md': ansaLight['--radius-md'], '--radius-lg': ansaLight['--radius-lg'],
   '--font-sans': ansaSans, '--font-display': ansaSans, '--display-weight': ansaLight['--display-weight'],
-  '--header-height': ansaLight['--header-height'],
 };
 
 export const THEMES: ThemeDef[] = [

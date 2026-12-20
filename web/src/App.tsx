@@ -43,11 +43,35 @@ function useWebSocket(enabled: boolean): boolean {
     let ws: WebSocket | null = null;
     let closed = false;
     let retry = 1000;
+    let connectedBefore = false;
+    let refreshing = false;
+    let refreshRequested = false;
+
+    const refresh = async () => {
+      refreshRequested = true;
+      if (refreshing) return;
+      refreshing = true;
+      try {
+        while (refreshRequested && !closed) {
+          refreshRequested = false;
+          await useMail.getState().refreshCurrent({ deferNewMail: true });
+        }
+      } finally {
+        refreshing = false;
+      }
+    };
 
     const connect = () => {
+      if (closed) return;
       const proto = location.protocol === 'https:' ? 'wss' : 'ws';
       ws = new WebSocket(`${proto}://${location.host}/api/ws`);
-      ws.onopen = () => { setConnected(true); retry = 1000; setSocket(ws); };
+      ws.onopen = () => {
+        setConnected(true);
+        retry = 1000;
+        setSocket(ws);
+        if (connectedBefore) void refresh();
+        connectedBefore = true;
+      };
       ws.onmessage = (ev) => {
         try {
           const msg = JSON.parse(ev.data) as WsMessage;
@@ -60,7 +84,7 @@ function useWebSocket(enabled: boolean): boolean {
             return;
           }
           if (msg.type === 'stateChange' || msg.type === 'newMail') {
-            void useMail.getState().refreshCurrent({ deferNewMail: true });
+            void refresh();
             void useViews.getState().loadCounts();
           }
           if (msg.type === 'notifications' || msg.type === 'newMail') void useNotifs.getState().refresh();

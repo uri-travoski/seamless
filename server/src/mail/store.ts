@@ -163,6 +163,7 @@ export async function rowToApi(r: MsgRow, viewerId: number = r.user_id): Promise
     accountEmail: r.account_email,
     accountColor: r.account_color,
     mailboxId: `mb:${r.mailbox_id}`,
+    ...(r.delivered_to ? { deliveredTo: r.delivered_to } : {}),
     ...(r.inbound_kind === 'imap_backup' ? { imapBackup: true, sourceMissing: r.imap_backup_missing } : {}),
     ...(r.gmail_folder_roles ? { mailboxRoles: r.gmail_folder_roles as MailboxRole[] } : {}),
     mailboxRole: r.mailbox_role as MailboxRole,

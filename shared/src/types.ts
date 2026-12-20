@@ -122,6 +122,7 @@ export interface ApiEmail {
   accountEmail: string;
   accountColor: string;
   mailboxId: string;
+  deliveredTo?: string;     // delivery address, which may differ from the visible To header
   imapBackup?: boolean;
   sourceMissing?: boolean;
   mailboxRoles?: MailboxRole[]; // Gmail archive folder memberships

@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { matchReplyIdentity } from '../src/mail/replyfrom.ts';
 
-const accounts = [
-  { accountId: 1, email: 'personal@demo.test', name: 'Me', aliases: [] },
-  { accountId: 2, email: 'support@demo.test', name: 'Support', aliases: ['help@demo.test'] },
+const identities = [
+  { accountId: 1, email: 'personal@demo.test', name: 'Me', isAlias: false },
+  { accountId: 2, email: 'support@demo.test', name: 'Support', isAlias: false },
+  { accountId: 2, email: 'help@demo.test', name: 'Support', isAlias: true },
 ];
 
 describe('reply-from identity matching', () => {
@@ -13,10 +14,10 @@ describe('reply-from identity matching', () => {
       to: [{ name: '', email: 'personal@demo.test' }],
       cc: [],
       owningAccountId: 1,
-      accounts,
+      identities,
     });
-    expect(id.email).toBe('support@demo.test');
-    expect(id.accountId).toBe(2);
+    expect(id?.email).toBe('support@demo.test');
+    expect(id?.accountId).toBe(2);
   });
 
   it('falls back to To match, case-insensitive', () => {
@@ -25,9 +26,9 @@ describe('reply-from identity matching', () => {
       to: [{ name: '', email: 'SUPPORT@Demo.Test' }],
       cc: [],
       owningAccountId: 1,
-      accounts,
+      identities,
     });
-    expect(id.accountId).toBe(2);
+    expect(id?.accountId).toBe(2);
   });
 
   it('matches aliases and reports isAlias', () => {
@@ -36,11 +37,11 @@ describe('reply-from identity matching', () => {
       to: [{ name: '', email: 'help@demo.test' }],
       cc: [],
       owningAccountId: 1,
-      accounts,
+      identities,
     });
-    expect(id.email).toBe('help@demo.test');
-    expect(id.isAlias).toBe(true);
-    expect(id.accountId).toBe(2);
+    expect(id?.email).toBe('help@demo.test');
+    expect(id?.isAlias).toBe(true);
+    expect(id?.accountId).toBe(2);
   });
 
   it('matches Cc when To has no known address', () => {
@@ -49,9 +50,21 @@ describe('reply-from identity matching', () => {
       to: [{ name: '', email: 'other@x.test' }],
       cc: [{ name: '', email: 'support@demo.test' }],
       owningAccountId: 1,
-      accounts,
+      identities,
     });
-    expect(id.accountId).toBe(2);
+    expect(id?.accountId).toBe(2);
+  });
+
+  it('uses the source account when two accounts can send from the delivery address', () => {
+    const duplicate = { ...identities[2], accountId: 1 };
+    const id = matchReplyIdentity({
+      deliveredTo: 'help@demo.test',
+      to: [],
+      cc: [],
+      owningAccountId: 2,
+      identities: [duplicate, ...identities],
+    });
+    expect(id?.accountId).toBe(2);
   });
 
   it('falls back to the owning account when nothing matches', () => {
@@ -60,9 +73,9 @@ describe('reply-from identity matching', () => {
       to: [{ name: '', email: 'list@list.test' }],
       cc: [],
       owningAccountId: 2,
-      accounts,
+      identities,
     });
-    expect(id.accountId).toBe(2);
-    expect(id.email).toBe('support@demo.test');
+    expect(id?.accountId).toBe(2);
+    expect(id?.email).toBe('support@demo.test');
   });
 });

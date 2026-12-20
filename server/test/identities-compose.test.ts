@@ -112,6 +112,39 @@ describe('F-30 reply picks the delivered-to identity', () => {
     expect(m.signatureHtml).toContain('OCR');
   });
 
+  it('matches the preserved catch-all recipient to a configured alias on its SMTP account', async () => {
+    const { createInbox } = await import('../src/transport/inbound/push.ts');
+    const { destInboxFor, routeMessage } = await import('../src/transport/inbound/catchall.ts');
+    const otherAccount = await makeAccount('other@demo.test', { aliases: ['info@demo.test'] });
+    const destination = await makeAccount('catch-all@demo.test');
+    await run("UPDATE accounts SET inbound_kind = 'push', smtp_host = '' WHERE id = ?", [destination]);
+    await run('UPDATE accounts SET catchall = true, catchall_dest_account_id = ? WHERE id = ?', [destination, acct]);
+    const { token } = await createInbox(destination, ['demo.test']);
+    await run("UPDATE push_inboxes SET source_account_id = ?, unknown_policy = 'deliver' WHERE token = ?", [acct, token]);
+
+    const configuration = await destInboxFor(acct);
+    const original = rawEmail({ from: 'client@outside.test', to: 'other@demo.test', subject: 'Catch-all message', deliveredTo: 'alice@demo.test' });
+    const rawMessage = Buffer.concat([Buffer.from('X-Original-To: info@demo.test\r\n'), original]);
+    expect(await routeMessage(configuration!, rawMessage, 'alice@demo.test')).toMatchObject({ ok: true, outcome: 'delivered' });
+    const stored = await one<{ id: number; delivered_to: string }>('SELECT id, delivered_to FROM messages WHERE account_id = ?', [destination]);
+    expect(stored?.delivered_to).toBe('info@demo.test');
+    const matched = (await api('POST', '/api/identity/match', { emailId: `m${stored!.id}` })).json();
+    expect(matched).toMatchObject({ accountId: acct, id: infoId, email: 'info@demo.test' });
+    const identities = (await api('GET', '/api/identities')).json();
+    expect(identities).toContainEqual(expect.objectContaining({ id: infoId }));
+    expect(identities).toContainEqual(expect.objectContaining({ accountId: otherAccount }));
+    expect(identities).not.toContainEqual(expect.objectContaining({ accountId: destination }));
+  });
+
+  it('rejects unconfigured legacy From addresses before queuing or sending', async () => {
+    const { sendEmail } = await import('../src/mail/send.ts');
+    const unconfigured = payload({ fromEmail: 'random@demo.test' });
+    const queued = await api('POST', '/api/send', unconfigured);
+    expect(queued.statusCode).toBe(400);
+    await expect(sendEmail(TEST_USER, unconfigured)).rejects.toThrow(/configured From/);
+    expect(sent).toHaveLength(0);
+  });
+
   it('falls back to the account default when nothing matches', async () => {
     await ingest(acct, inbox, rawEmail({ from: 'c@client.com.au', to: 'list@elsewhere.test', subject: 'Hello' }));
     const id = (await q<any>('SELECT id FROM messages'))[0].id;

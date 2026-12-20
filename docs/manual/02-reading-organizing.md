@@ -4,7 +4,7 @@
 
 Open **Organise sidebar** to change favourites, reorder items, hide empty folders or turn on **Show AI Needs reply**. The Needs reply view uses confident AI classifications and excludes answered conversations. Older messages need reclassification before they can appear. **Waiting for reply** shows sent messages with a follow-up reminder.
 
-Hover over a row or use the keyboard to reveal its actions. **Pin conversation** keeps it near the top of the list. If new mail arrives while you read, use the new mail banner when you're ready to refresh the list. After changing a label you can use **Undo** in the confirmation.
+Hover over a row or use the keyboard to reveal its actions. **Pin conversation** keeps it near the top of the list. New mail appears automatically in the Inbox. In other views, a new mail banner may let you choose when to refresh the list. After changing a label you can use **Undo** in the confirmation.
 
 ## List views
 
@@ -33,7 +33,7 @@ Each row shows, left to right:
 
 ### Account color dots
 
-Each account you connect gets its own color, set in **Settings > Accounts** (the same dot appears next to the account in the sidebar). In the unified inbox — where every account's mail is merged together — the colored dot at the very start of each row tells you at a glance which account a message arrived on. Hover the dot to see the account's email address.
+Each account you connect gets its own color, set in **Settings > Accounts**. In the unified inbox — where every account's mail is merged together — the colored dot at the very start of each row tells you at a glance which account a message arrived on. Hover the row to see the mailbox and recipient. For catch-all mail, the tooltip shows the original delivery address when your provider supplies it.
 
 ![Blue and purple account color dots marking two accounts in the message list](/manual/account-color-dots.png)
 

@@ -40,6 +40,7 @@
 
 /* Mist uses translucency in the toolbar only, with opaque surfaces behind mail. */
 :root[data-theme="mist"] .topbar {
+  --topbar-control-radius: 999px;
   border-bottom: 1px solid var(--md-border);
   box-shadow: 0 1px 4px color-mix(in srgb, var(--color-text-strong) 7%, transparent);
 }
@@ -51,7 +52,6 @@
   }
 }
 
-:root[data-theme="mist"] .topbar .search,
 :root[data-theme="mist"] .topbar .icon-btn,
 :root[data-theme="mist"] .sidebar :is(.compose-btn, .fetch-btn) {
   border-radius: 999px;
@@ -137,8 +137,6 @@
 }
 
 :root[data-theme="ansa"] .topbar .brand-link { font-weight: 650; gap: 6px; }
-:root[data-theme="ansa"] .topbar .icon-btn { width: 32px; height: 32px; }
-:root[data-theme="ansa"] .scope-btn { min-height: 32px; height: auto; border-radius: var(--radius-sm); }
 :root[data-theme="ansa"] .sidebar { --ansa-nav-row: 32px; }
 :root[data-theme="ansa"][data-density="compact"] .sidebar { --ansa-nav-row: 29px; }
 :root[data-theme="ansa"] .sidebar:not(.collapsed) { padding: 10px 7px; }

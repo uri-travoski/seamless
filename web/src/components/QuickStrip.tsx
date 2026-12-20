@@ -6,15 +6,24 @@ import { useViews } from '../state/views.ts';
 import { useRouter, navigate } from '../router.ts';
 import { api } from '../api/client.ts';
 import { ViewGlyph } from './viewIcons.tsx';
-import { PencilSimple, UserPlus } from '@phosphor-icons/react';
+import { ChatCircle, BookmarkSimple, EnvelopeSimple, Hourglass, PencilSimple, UserPlus } from '@phosphor-icons/react';
 
 export default function QuickStrip({ view, unread }: { view: View; unread: number }) {
+  const showNeedsReply = useSession((s) => s.settings.inboxNeedsReply);
   const viewing = useSession((s) => s.mode === 'viewing');
   const route = useRouter((s) => s.route);
+  const scope = useMail((s) => s.scope);
   const overview = useMail((s) => s.overview);
   const views = useViews((s) => s.views);
   const counts = useViews((s) => s.counts);
   const pinned = views.filter((v) => v.pinned);
+  const currentSlug = scopeToSlug(scope, overview);
+  const builtIns = [
+    { name: 'Waiting for reply', folder: 'waiting', query: 'is:waiting', icon: Hourglass },
+    { name: 'Read later', folder: 'readlater', query: '', icon: BookmarkSimple },
+    { name: 'Newsletters', folder: 'search', query: 'is:newsletter', icon: EnvelopeSimple },
+    ...(showNeedsReply ? [{ name: 'Needs reply', folder: 'search', query: 'is:needs-reply', icon: ChatCircle }] : []),
+  ].filter(({ query }) => !query || !pinned.some((view) => view.query === query && view.scope === scope));
   const [newLeads, setNewLeads] = useState(0);
   useEffect(() => { void useViews.getState().load(); }, [overview]);
   useEffect(() => { if (!viewing) void api.get<{ total: number }>('/api/leads?status=new&limit=1').then((r) => setNewLeads(r.total)).catch(() => {}); }, [overview, viewing]);
@@ -39,6 +48,16 @@ export default function QuickStrip({ view, unread }: { view: View; unread: numbe
           {active(v) && <button className="view-pill-edit" aria-label={`Edit ${v.name}`} title="Edit this view" onClick={() => useViews.getState().openEdit(v)}><PencilSimple size={12} /></button>}
         </span>
       ))}
+      {!viewing && builtIns.length > 0 && <>
+        <span className="strip-sep" aria-hidden="true" />
+        {builtIns.map(({ name, folder, query, icon: Icon }) => {
+          const selected = route.page === 'mail' && route.folder === folder && (route.q ?? '') === (folder === 'search' ? query : '');
+          return <button key={name} className={`quick-pill ${selected ? 'on' : ''}`} aria-pressed={selected}
+            onClick={() => navigate({ page: 'mail', scope: currentSlug, folder, q: folder === 'search' ? query : undefined })}>
+            <Icon className="glyph" />{name}
+          </button>;
+        })}
+      </>}
       {!viewing && <><span className="strip-sep" aria-hidden="true" />
       <button className={`quick-pill ${route.page === 'leads' ? 'on' : ''}`} onClick={() => navigate({ page: 'leads', params: {} })} title="Leads captured from web forms" aria-pressed={route.page === 'leads'}>
         <UserPlus size={14} className="glyph" />Leads{newLeads > 0 && <span className="pill-count">{newLeads}</span>}
