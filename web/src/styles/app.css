@@ -1470,8 +1470,7 @@ kbd { font-family: var(--font-mono); font-size: 11.5px; padding: 1px 6px; border
 /* Label colours come from the label record on each row. */
 .msg-row .chip {
   background: var(--color-text-soft);
-  border: 1px solid transparent;
-  border-radius: 4px; font-size: 11px; font-weight: 600; padding: 1px 7px; line-height: 1.4;
+  border-radius: 4px; font-weight: 600; padding: 1px 7px; line-height: 1.4;
 }
 
 /* top-right cluster, sized and styled like the mock-up (all themes) */
@@ -1824,7 +1823,8 @@ mark[data-ai-pending], mark[data-unknown-var] { outline: 1px dashed var(--md-bor
 
 /* labels: drag & drop nesting, and +0.5px label text (sidebar + chips) */
 .sidebar .side-item.label-item { font-size: calc(0.8164em + 1px); }
-.chip, .msg-row .chip { font-size: 12px; }
+.chip { font-size: 12px; }
+.msg-row .chip, .thread-labels .chip { font-size: 11px; border: 0; }
 .disposable-chip .chip { font-size: 11px; }
 .side-item.label-item[draggable="true"] { cursor: grab; }
 .side-item.label-item.dragging { opacity: .45; }
