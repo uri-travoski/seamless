@@ -19,7 +19,7 @@ Each row shows, left to right:
 - **Star** — click to flag; starred mail also appears under **Starred**.
 - **Unread dot** — you have not marked the message as read.
 - **Sender**, then **subject** and a preview of the body.
-- **Label chips** — the colored labels applied to the mail.
+- **Label chips** — labels applied to the mail, shown in their configured colors. Hover a label in the sidebar to see its description.
 - **Badges** on the right:
   - **Eye + number** — open tracking. On your **sent** mail it means the recipient opened it. On an **inbox** row, a reply-arrow + eye means *your reply in that thread was opened*.
   - **Paperclip** — the message has attached files. Inline photos, signature images and externally loaded images are part of the email body.

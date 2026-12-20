@@ -205,12 +205,15 @@ interface RowProps {
   onMenu: (event: React.MouseEvent, email: ApiEmail) => void;
 }
 
-function SenderAvatar({ email, who, delivery }: { email: ApiEmail; who: string; delivery: string }) {
+function SenderAvatar({ email, who, delivery, checked }: { email: ApiEmail; who: string; delivery: string; checked: boolean }) {
+  const toggleChecked = useMail((s) => s.toggleChecked);
   const showMailbox = useMail((s) => !s.scope.startsWith('account:'));
   const initials = who.replace(/^To: /, '').trim().split(/\s+/).slice(0, 2)
     .map((part) => [...part][0]?.toLocaleUpperCase()).join('');
   return <span className="row-avatar">
-    <span aria-hidden="true">{initials || '·'}</span>
+    <span className="row-initials" aria-hidden="true">{initials || '·'}</span>
+    <input type="checkbox" className="row-check" checked={checked} title="Select (x)" aria-label="Select"
+      onClick={(e) => e.stopPropagation()} onChange={(e) => toggleChecked(email.id, e.target.checked)} />
     {showMailbox && <span className="row-mailbox" style={{ background: email.accountColor }} title={delivery} role="img" aria-label={`Mailbox ${email.accountEmail}`} />}
   </span>;
 }
@@ -238,7 +241,6 @@ function useRowDelivery(email: ApiEmail): string {
 
 function Row({ email, selected, focused, onMenu }: RowProps) {
   const select = useMail((s) => s.select);
-  const toggleChecked = useMail((s) => s.toggleChecked);
   const { isChecked, chips, preview, unread, from } = useRowBits(email);
   const delivery = useRowDelivery(email);
   const swipe = useSwipe(email);
@@ -258,10 +260,8 @@ function Row({ email, selected, focused, onMenu }: RowProps) {
           }
         }}
       onClick={() => void select(email.id, { preferUnread: true })} onContextMenu={(e) => onMenu(e, email)} {...swipe.handlers}>
-        <SenderAvatar email={email} who={who} delivery={delivery} />
+        <SenderAvatar email={email} who={who} delivery={delivery} checked={isChecked} />
         <div className="star-col">
-          <input type="checkbox" className="row-check" checked={isChecked} title="Select (x)" aria-label="Select"
-            onClick={(e) => e.stopPropagation()} onChange={(e) => toggleChecked(email.id, e.target.checked)} />
           <button className={`star ${email.keywords.$flagged ? 'on' : ''}`} title="Star (s)" aria-label="Star" aria-pressed={!!email.keywords.$flagged}
             onClick={(e) => { e.stopPropagation(); actions.star(email.id); }}><StarIcon weight={email.keywords.$flagged ? 'fill' : 'regular'} size={18} /></button>
           {unread && <span className="unread-dot" title="Unread" role="img" aria-label="Unread" />}
@@ -296,7 +296,6 @@ function Row({ email, selected, focused, onMenu }: RowProps) {
 /** Gmail-style dense single-line row. */
 function TableRow({ email, selected, focused, onMenu }: RowProps) {
   const select = useMail((s) => s.select);
-  const toggleChecked = useMail((s) => s.toggleChecked);
   const { isChecked, chips, preview, unread, from } = useRowBits(email);
   const delivery = useRowDelivery(email);
   const isSent = email.mailboxRole === 'sent';
@@ -312,9 +311,7 @@ function TableRow({ email, selected, focused, onMenu }: RowProps) {
         }
       }}
       onClick={() => void select(email.id, { preferUnread: true })} onContextMenu={(e) => onMenu(e, email)}>
-      <SenderAvatar email={email} who={who} delivery={delivery} />
-      <input type="checkbox" className="row-check" checked={isChecked} title="Select (x)" aria-label="Select"
-        onClick={(e) => e.stopPropagation()} onChange={(e) => toggleChecked(email.id, e.target.checked)} />
+      <SenderAvatar email={email} who={who} delivery={delivery} checked={isChecked} />
       <button className={`star ${email.keywords.$flagged ? 'on' : ''}`} title="Star (s)" aria-label="Star" aria-pressed={!!email.keywords.$flagged}
         onClick={(e) => { e.stopPropagation(); actions.star(email.id); }}><StarIcon weight={email.keywords.$flagged ? 'fill' : 'regular'} size={18} /></button>
       <span className="tbl-from">{who}</span>

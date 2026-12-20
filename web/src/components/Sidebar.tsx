@@ -153,10 +153,11 @@ export default function Sidebar({ open, onNavigate, onAddLabel }: { open: boolea
     const collapsed = collapsedLabels.has(l.id);
     const active = isActive('label', String(l.id));
     const count = active ? l.unread ?? 0 : l.total ?? 0;
+    const tooltip = l.description?.trim() || l.name;
     return (
       <div key={l.id}>
         <div className={`side-item label-item ${active ? 'active' : ''} ${dragId === l.id ? 'dragging' : ''} ${overId === l.id ? 'drop-ok' : ''}`} style={{ paddingLeft: depth * 14 }}
-          draggable
+          title={tooltip} draggable
           onDragStart={(e) => { setDragId(l.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(l.id)); }}
           onDragEnd={() => { setDragId(null); setOverId(null); }}
           onDragOver={(e) => { if (canDropOn(l)) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (overId !== l.id) setOverId(l.id); } }}
@@ -169,10 +170,10 @@ export default function Sidebar({ open, onNavigate, onAddLabel }: { open: boolea
             </button>
           ) : <span className="label-caret" />}
           <LabelColorPicker label={l} dotSize={8.91} stop />
-          <button className="label-name-btn" onClick={() => go('label', String(l.id))} title={l.name}>
+          <button className="label-name-btn" onClick={() => go('label', String(l.id))} aria-label={l.name} title={tooltip}>
             <span className="name">{displayName}</span>
             {count > 0 && (
-              <span className="count muted" title={`${l.total ?? 0} messages · ${l.unread ?? 0} unread`}>{count.toLocaleString()}</span>
+              <span className="count muted" title={[l.description?.trim(), `${l.total ?? 0} messages · ${l.unread ?? 0} unread`].filter(Boolean).join('\n')}>{count.toLocaleString()}</span>
             )}
           </button>
         </div>
@@ -262,7 +263,7 @@ export default function Sidebar({ open, onNavigate, onAddLabel }: { open: boolea
           {settings.sidebarCollapsed && labels.filter((label) => label.sidebarVisibility !== 'hidden'
             && (label.sidebarVisibility !== 'unread' || label.unread)).map((label) => (
             <button key={label.id} className={`side-item ${isActive('label', String(label.id)) ? 'active' : ''}`}
-              title={label.name} aria-label={label.name} onClick={() => go('label', String(label.id))}>
+              title={label.description?.trim() || label.name} aria-label={label.name} onClick={() => go('label', String(label.id))}>
               <span style={{ color: label.color }}><TagIcon className="glyph" /></span>
             </button>
           ))}

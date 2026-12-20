@@ -8,7 +8,8 @@ import { toast } from '../toast.ts';
 /** WCAG relative luminance → pick dark or white ink so label text stays readable
  *  on both pastel and saturated chips. */
 function luminance(hex: string): number {
-  const c = hex.replace('#', '');
+  const value = hex?.replace(/^#/, '') ?? '';
+  const c = value.length === 3 ? value.replace(/./g, (digit) => digit + digit) : value;
   const chan = [0, 2, 4].map((i) => {
     const v = parseInt(c.slice(i, i + 2), 16) / 255;
     return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
@@ -16,11 +17,7 @@ function luminance(hex: string): number {
   return 0.2126 * chan[0] + 0.7152 * chan[1] + 0.0722 * chan[2];
 }
 export function readableTextOn(hex: string): string {
-  try {
-    return luminance(hex) > 0.45 ? '#1f2430' : '#ffffff';
-  } catch {
-    return '#ffffff';
-  }
+  return luminance(hex) > 0.179 ? '#000000' : '#ffffff';
 }
 
 type LabelLike = ApiLabel & { sort?: number };

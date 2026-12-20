@@ -61,18 +61,26 @@ Two layouts are available (switch in **Settings > Appearance**, or with the layo
 | Inbox icon | What it means |
 | --- | --- |
 | Coloured dot | The mailbox that received the message. Hover a row to see the mailbox and the recipient, including the original address for catch-all delivery. |
-| Checkbox | Select a message or conversation. The checkbox above the list selects the current page. |
+| Checkbox | Hover a message to reveal its checkbox in the center of the sender’s initials circle. Use it to select the message for bulk actions. The checkbox above the list selects the current page. |
 | Star | Mark a message for quick access under **Starred**. |
 | Filled unread dot | The message is unread. An open envelope in a toolbar is the action to mark it read, and a closed envelope marks it unread. |
 | Eye with a count | Tracking recorded an open on sent mail. A reply arrow beside the eye means a sent reply in that conversation was opened. **Message Open Info** separates likely automatic hits from other opens. |
 | Paperclip | The message contains an attachment. |
 | Note | There’s a private note on the message or conversation. Select the note icon in the reader to open or edit it. |
 | Pushpin | The conversation is pinned. |
+| Hourglass · **Waiting for reply** | Shows sent messages with an open follow-up reminder, including reminders that are due. |
 | Exclamation or warning | Seamless flagged possible phishing or a lookalike sender. |
 | Number ending in **d** | Days until a retention rule moves the message to the Bin. |
 | Magnifier / sliders | Search mail, or open advanced search options. |
 | Bell | Open notifications. Its count indicates unread notifications. |
 | Inbox icon in the top bar | Switch between Unified Inbox, a category, and an individual mailbox. |
+
+
+### Follow up when nobody replies
+
+- **Remind me if no reply…** is in the **⋮** menu while composing. Set how many days Seamless should wait after you send.
+- **Remind if unanswered…** is in the message menu for an email you already sent. Open **Sent**, find the message, and choose how long to wait.
+- **Waiting for reply** is in the filter row above the inbox. It shows the messages you set a reminder for. A later reply in the same thread from an original recipient closes a pending reminder. If nobody replies by the deadline, Seamless notifies you. To stop tracking it, choose **Cancel reminder**. See [Follow-up reminders](04-composing.md#follow-up-reminders).
 
 ![Example open conversation with message actions, message details, and open tracking](/manual/getting-started-reader.png)
 

@@ -39,13 +39,13 @@ Ask to be told if nobody answers.
 
 - **While writing:** the **⋮** menu in the compose window > **Remind me if no reply…** > 1, 2, 3 days, 1 week or your own
   number of days. A small "Remind in 2d" tag shows in the footer.
-- **On something you already sent:** open the message in **Sent** (or right-click it) > **Follow up…**.
+- **On something you already sent:** open the message in **Sent** (or right-click it) > **Remind if unanswered…**.
 - When the time comes: if someone you wrote to has replied, nothing happens. Otherwise you get a **No reply from Bob**
   notification (or "Opened 3× but no reply from Bob" if you tracked it). The sent message shows a banner with
   **Follow up now** (opens a reply) and **Remind me again**.
-- **Waiting for reply** (the **Waiting for reply** smart view in the filter row above the message list) lists every sent message that still has a reminder.
-- Only a reply from one of the people you wrote to counts — a reply from someone else doesn't. **Cancel reminder** is in the
-  banner and the right-click menu.
+- **Waiting for reply** lists sent messages with an active or due follow-up reminder. Sending an ordinary email alone does not put it in this view.
+- Seamless matches a later message in the same thread from one of the original recipients. While the reminder is waiting, a matching reply closes it. At the deadline, Seamless checks for a reply before sending a notification. Use **Cancel reminder** in the banner or message menu to remove a reminder yourself.
+- **Needs reply** is a separate, optional AI view for incoming email that may need your response.
 
 ## Track opens
 

@@ -256,7 +256,7 @@ svg { flex: 0 0 auto; vertical-align: middle; }
 .msg-row.checked { background: var(--color-checked); }
 .msg-row.checked:hover { background: color-mix(in srgb, var(--color-checked) 88%, var(--color-text)); }
 .msg-row .acct-bar { width: 9px; height: 9px; border-radius: 50%; align-self: center; flex: 0 0 auto; }
-.msg-row .star-col { display: flex; flex-direction: column; align-items: center; gap: 3px; padding-top: 2px; }
+.msg-row .star-col { display: flex; flex-direction: column; align-items: center; gap: 3px; padding-top: 2px; margin-inline: -0.5px; }
 .msg-row .star { background: none; border: none; cursor: pointer; font-size: 15px; color: var(--md-border-strong); padding: 0; line-height: 1.3; }
 .msg-row .star.on { color: var(--color-star); }
 .msg-row .rest { flex: 1; min-width: 0; }
@@ -377,8 +377,7 @@ svg { flex: 0 0 auto; vertical-align: middle; }
 .msg-row.table.read { background: color-mix(in srgb, var(--color-surface-2) 93%, black); }
 .msg-row.table.selected { background: var(--md-selected); }
 .msg-row.table.checked { background: var(--color-checked); }
-.msg-row.table .star { display: inline-flex; align-items: center; }
-.msg-row.table .row-check { margin: 0 2px; }
+.msg-row.table .star { display: inline-flex; align-items: center; margin-inline: -0.6px; }
 .msg-row.table .tbl-from {
   width: 176px; flex: 0 0 auto; font-size: 0.96em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
@@ -1395,11 +1394,10 @@ kbd { font-family: var(--font-mono); font-size: 11.5px; padding: 1px 6px; border
 :root[data-theme="simply"] .msg-row.table.unread { background: #fff; }
 :root[data-theme="simply"] .msg-row.table:hover { background: #f1f5f9; }
 :root[data-theme="simply"] .msg-row.table.selected, :root[data-theme="simply"] .msg-row.table.checked { background: #eff6ff; }
-/* checkbox + star only on hover / selected / starred */
-:root[data-theme="simply"] .msg-row .row-check, :root[data-theme="simply"] .msg-row .star:not(.on) { opacity: 0; transition: opacity 120ms ease; }
-:root[data-theme="simply"] .msg-row:hover .row-check, :root[data-theme="simply"] .msg-row:hover .star,
-:root[data-theme="simply"] .msg-row.selected .row-check, :root[data-theme="simply"] .msg-row.selected .star,
-:root[data-theme="simply"] .msg-row .row-check:checked, :root[data-theme="simply"] .msg-row .row-check:focus-visible,
+/* star only on hover / selected / starred */
+:root[data-theme="simply"] .msg-row .star:not(.on) { opacity: 0; transition: opacity 120ms ease; }
+:root[data-theme="simply"] .msg-row:hover .star,
+:root[data-theme="simply"] .msg-row.selected .star,
 :root[data-theme="simply"] .msg-row .star:focus-visible { opacity: 1; }
 /* hover: quick actions replace the timestamp */
 :root[data-theme="simply"] .msg-row:hover .date, :root[data-theme="simply"] .msg-row.table:hover .tbl-date { visibility: hidden; }
@@ -1418,15 +1416,25 @@ kbd { font-family: var(--font-mono); font-size: 11.5px; padding: 1px 6px; border
    All themes (from the design mock-up): quiet rows, circle warnings, filter pills,
    top-bar menu, footer with the size on the far left.
    ====================================================================== */
-/* account dot at rest -> checkbox on hover; star only on hover (or when starred) */
-.msg-row .row-check { position: absolute; left: 4px; top: 50%; transform: translateY(-50%); margin: 0; opacity: 0; transition: opacity 120ms ease; z-index: 1; }
-.msg-row.table .row-check { margin: 0; }
+/* The avatar holds the initials and checkbox in the same position. */
+.msg-row .row-avatar .row-check { position: absolute; inset: 0; margin: auto; opacity: 0; pointer-events: none; transition: opacity 120ms ease; z-index: 1; }
+.msg-row:is(:hover, .checked) .row-avatar .row-check,
+.msg-row .row-avatar .row-check:focus-visible,
+:root[data-theme="simply"] .msg-row.selected .row-avatar .row-check { opacity: 1; pointer-events: auto; }
+.msg-row:is(:hover, .checked) .row-initials,
+.msg-row .row-avatar:has(.row-check:focus-visible) .row-initials,
+:root[data-theme="simply"] .msg-row.selected .row-initials { visibility: hidden; }
+
 .msg-row .acct-bar { transition: opacity 120ms ease, transform 120ms ease; }
 .msg-row:hover .acct-bar, .msg-row.checked .acct-bar, .msg-row:has(.row-check:checked) .acct-bar { opacity: 0; transform: scale(0.5); }
-.msg-row:hover .row-check, .msg-row.checked .row-check, .msg-row .row-check:checked, .msg-row .row-check:focus-visible { opacity: 1; }
 .msg-row .star:not(.on) { opacity: 0; transition: opacity 120ms ease; }
 .msg-row:hover .star, .msg-row .star:focus-visible { opacity: 1; }
-@media (hover: none) { .msg-row .row-check, .msg-row .star:not(.on) { opacity: 1; } .msg-row .acct-bar { opacity: 1 !important; transform: none !important; } .msg-row .row-check { display: none; } .msg-row.checked .row-check { display: block; } }
+@media (hover: none) {
+  .msg-row .star:not(.on) { opacity: 1; }
+  .msg-row .acct-bar { opacity: 1 !important; transform: none !important; }
+  .msg-row:not(.checked) .row-avatar .row-check:not(:focus-visible) { opacity: 0; pointer-events: none; }
+  .msg-row:not(.checked) .row-avatar:not(:has(.row-check:focus-visible)) .row-initials { visibility: visible; }
+}
 
 /* warnings: a small circle with "!" */
 .risk-flag { width: 15px; height: 15px; border-radius: 50%; color: #fff; font-size: 10px; font-weight: 700; justify-content: center; line-height: 1; flex: 0 0 auto; }
@@ -1459,11 +1467,10 @@ kbd { font-family: var(--font-mono); font-size: 11.5px; padding: 1px 6px; border
 :root[data-theme="seamless"] .topbar .brand-link { font-size: 18px; gap: 9px; }
 :root[data-theme="seamless"] .topbar .brand .app-name { font-weight: 700; letter-spacing: -0.02em; }
 
-/* label pills on emails — the mock-up's soft tinted style, derived from each label's colour (all themes) */
+/* Label colours come from the label record on each row. */
 .msg-row .chip {
-  background: color-mix(in srgb, var(--chip, #64748b) 18%, var(--color-surface)) !important;
-  color: color-mix(in srgb, var(--chip, #64748b) 38%, var(--color-text-strong)) !important;
-  border: 1px solid color-mix(in srgb, var(--chip, #64748b) 32%, var(--color-surface));
+  background: var(--color-text-soft);
+  border: 1px solid transparent;
   border-radius: 4px; font-size: 11px; font-weight: 600; padding: 1px 7px; line-height: 1.4;
 }
 
