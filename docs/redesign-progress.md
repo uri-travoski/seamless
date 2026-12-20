@@ -41,4 +41,6 @@ Remaining verification opportunities
 - [x] Refresh the open inbox on incoming mail and show the delivery address on hover.
 - [x] Verify catch-all reply identities and From selection.
 - [x] Add fixture screenshots and icon guidance to Getting started and expand the disposable walkthrough.
-- [ ] Build, deploy to the existing local instances, verify and push.
+- [x] Built and pushed 2.12.1 from commit `2d472f4`. The `2.12.1` and `latest` image tags share digest `sha256:154757260a2f83c459b95e5c2a848dd60434faae381aa5346eb251ba43d670c5`. Both existing local instances on 4900 and 4902 report 2.12.1 and serve the updated screenshots.
+
+Browser fixtures verified automatic arrivals, hover text, equal filter heights, header geometry across all six themes, and inline sender choice. Backend integration tests covered catch-all routing and sender validation. Live provider sending was not exercised.
