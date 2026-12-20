@@ -2,7 +2,7 @@
 
 ## The bell
 
-The bell in the top-right corner shows your unread count and the latest 20 notifications. Click a new-mail or email-open notification to go straight to the message. Opening a message or marking it as read also marks its new-mail and email-open notifications as read. **Mark all read** clears the badge, and the gear opens notification settings.
+The bell in the top-right corner shows your unread count and the latest 20 notifications. Click a new-mail or email-open notification to go straight to the message. Opening a message or marking it as read also clears its new-mail, saved-view, snooze, and email-open notifications from the unread count. In a conversation, opening an individual message clears the notifications linked to that message. **Mark all read** clears the badge, and the gear opens notification settings.
 
 ### Green eye notifications
 

@@ -345,6 +345,14 @@ function MessageCard({ email, expanded, onToggle, onInspect, detailsHost, reques
     return () => window.removeEventListener('mousedown', onDown);
   }, [menuOpen]);
 
+  const canAcknowledge = expanded && !email.keywords.$draft && email.mailboxRole !== 'drafts';
+  useEffect(() => {
+    if (!canAcknowledge) return;
+    const mail = useMail.getState();
+    if (mail.emails[email.id]?.keywords.$seen !== true) mail.markRead(email.id, true);
+    acknowledgeMessageNotifications(email.id);
+  }, [canAcknowledge, email.id]);
+
   const needsBody = expanded || !!detailsHost;
   useEffect(() => {
     if (!needsBody) return;
@@ -684,13 +692,8 @@ export default function ReadingPane() {
   const [inspection, setInspection] = useState<{ selectedId: string; emailId: string; section?: MessageDetailSection }>();
   const selected = selectedId ? emails[selectedId] : null;
   const detailsOpen = !detailsClosed;
-  const openedId = selected && !selected.keywords.$draft ? selected.id : null;
   const readingId = selectedId && (initialExpandedIds.includes(selectedId) ? selectedId : initialExpandedIds[0] ?? selectedId);
   const readingIndex = readingId ? threadIds.indexOf(readingId) : -1;
-
-  useEffect(() => {
-    if (openedId) acknowledgeMessageNotifications(openedId);
-  }, [openedId]);
 
   useEffect(() => {
     setSummary(null);
@@ -923,7 +926,6 @@ export default function ReadingPane() {
                   else {
                     next.add(e.id);
                     if (detailsOpen) setInspection({ selectedId: selected.id, emailId: e.id });
-                    if (!e.keywords.$draft) acknowledgeMessageNotifications(e.id);
                   }
                   setExpanded(next);
                 }}

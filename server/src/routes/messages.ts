@@ -52,6 +52,9 @@ export function register(app: FastifyInstance): void {
       const row = await getMsgRow(userId, req.params.id);
       if (!row) return reply.code(404).send({ error: 'Message not found.' });
       const notificationsChanged = !row.draft && row.mailbox_role !== 'drafts' && await readMessageNotifications(userId, row.id);
+      if (notificationsChanged && !row.unread && row.mailbox_role === 'inbox') {
+        void import('../push/mobile.ts').then(({ pushRead }) => pushRead(userId, row.id)).catch(() => {});
+      }
       return { recorded: false, notificationsChanged };
     });
   }

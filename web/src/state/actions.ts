@@ -2,6 +2,7 @@
  * Per-email actions (T1 F-16), shared by hover buttons, the right-click menu, the reading
  * pane toolbar, the bulk bar and keyboard shortcuts. Destructive ones show a 5 s Undo.
  */
+import { useNotifs } from './notifications.ts';
 import type { ApiEmail } from '@seamless/shared';
 import { useMail, viewFilter, BULK_MAX, scopeName } from './mail.ts';
 import { finishDraftSave, useCompose } from './compose.ts';
@@ -210,6 +211,7 @@ export async function runBulk(action: BulkAction, value?: string | number): Prom
   void busy;
   try {
     const r = await api.post<{ affected: number; undoToken: string; undoable: boolean }>('/api/bulk', body);
+    if (action === 'read') void useNotifs.getState().refresh();
     await mail().refreshCurrent();
     const text = `${VERB[action]} ${r.affected.toLocaleString()} message${r.affected === 1 ? '' : 's'}`;
     if (r.undoable) {

@@ -31,15 +31,19 @@ function chime(): void {
   } catch { /* no audio */ }
 }
 
+let refreshRequest = 0;
+
 export const useNotifs = create<NotifState>((set, get) => ({
   unread: 0,
   latest: [],
   sound: false,
 
   refresh: async () => {
+    const request = ++refreshRequest;
     try {
-      const prev = get().unread;
       const s = await api.get<{ unread: number; latest: ApiNotification[] }>('/api/notifications/summary');
+      if (request !== refreshRequest) return;
+      const prev = get().unread;
       set({ unread: s.unread, latest: s.latest });
       if (get().sound && s.unread > prev && prev >= 0) chime();
     } catch { /* offline */ }

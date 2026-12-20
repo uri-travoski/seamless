@@ -120,6 +120,34 @@ describe('F-04 event bus', () => {
     expect(await q("SELECT 1 FROM notifications WHERE type = 'mail.opened' AND read_at IS NULL")).toHaveLength(0);
   });
 
+  it('acknowledges older linkless notifications and saved-view and snooze alerts for the opened message', async () => {
+    const { msg } = await trackedSent('7'.repeat(32));
+    const link = `/mail/msg/m${msg.id}`;
+    const cookie = await login(app);
+    const event = await emitEvent(TEST_USER, 'mail.received', { type: 'message', id: msg.id }, { subject: 'Older notification' });
+    await run('UPDATE notifications SET link = NULL WHERE event_id = ?', [event]);
+    for (const type of ['view.match', 'snooze.woke'] as const) {
+      await emitEvent(TEST_USER, type, { type: 'message', id: msg.id }, { messageId: msg.id });
+    }
+    await emitEvent(TEST_USER, 'reminder.due', { type: 'message', id: msg.id }, { messageId: msg.id });
+    const result = await app.inject({ method: 'POST', url: `/api/message/m${msg.id}/notifications/read`, headers: { cookie } });
+    expect(result.json()).toMatchObject({ notificationsChanged: true });
+    expect(await q('SELECT type, link FROM notifications WHERE read_at IS NULL')).toEqual([{ type: 'reminder.due', link }]);
+  });
+
+  it('stores a delayed arrival notification as read when the message was already marked read', async () => {
+    const { msg } = await trackedSent('6'.repeat(32));
+    const cookie = await login(app);
+    const result = await app.inject({ method: 'POST', url: '/jmap/api', headers: { cookie },
+      payload: { methodCalls: [['Email/set', { update: { [`m${msg.id}`]: { 'keywords/$seen': true } } }, 'r']] } });
+    expect(result.json().methodResponses[0][1].updated).toHaveProperty(`m${msg.id}`);
+    await emitEvent(TEST_USER, 'mail.received', { type: 'message', id: msg.id }, { messageId: msg.id });
+    const inbox = (await app.inject({ method: 'GET', url: '/api/notifications/summary', headers: { cookie } })).json();
+    expect(inbox).toMatchObject({ unread: 0, latest: [{ type: 'mail.received', read: true }] });
+    await recordOpen('6'.repeat(32), '192.0.2.30', 'Thunderbird');
+    expect(await one("SELECT type FROM notifications WHERE read_at IS NULL")).toEqual({ type: 'mail.opened' });
+  });
+
   it('a read grouped notification starts a fresh one on the next open', async () => {
     const token = 'f'.repeat(32);
     await trackedSent(token);

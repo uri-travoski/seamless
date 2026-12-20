@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { ApiEmail, ApiLabel, ApiMailbox, EmailQueryFilter, ApiCategoryOverview, ScopeId } from '@seamless/shared';
 import { api, fetchMailboxes, queryEmailPage, getEmailsByIds, getThread, emailSet } from '../api/client.ts';
 import { navigate, type QuickFilter, type Route } from '../router.ts';
+import { useNotifs } from './notifications.ts';
 import { cache } from '../api/cache.ts';
 
 /** An explicit folder or saved-view selection always returns to the list. */
@@ -342,7 +343,6 @@ export const useMail = create<MailState>((set, get) => ({
     const openingIds = email && (!preferUnread || wasUnread) ? [id] : [];
     set({ selectedId: id, threadIds: email ? [id] : [], initialExpandedIds: openingIds });
     if (!email) return;
-    if (wasUnread) get().markRead(id, true);
 
     const stillOpening = () => get().selectedId === id && get().initialExpandedIds === openingIds;
     try {
@@ -383,7 +383,9 @@ export const useMail = create<MailState>((set, get) => ({
           ? { ...mb, unreadEmails: Math.max(0, mb.unreadEmails + (read ? -1 : 1)) }
           : mb),
     });
-    void emailSet({ [id]: { 'keywords/$seen': read } }).catch(() => get().refreshCurrent());
+    void emailSet({ [id]: { 'keywords/$seen': read } })
+      .then(() => { if (read) void useNotifs.getState().refresh(); })
+      .catch(() => get().refreshCurrent());
   },
 
   toggleStar: (id) => {
@@ -458,7 +460,9 @@ export const useMail = create<MailState>((set, get) => ({
       }),
       checked: new Set(),
     });
-    if (ids.length) void emailSet(update).catch(() => get().refreshCurrent());
+    if (ids.length) void emailSet(update)
+      .then(() => { if (read) void useNotifs.getState().refresh(); })
+      .catch(() => get().refreshCurrent());
   },
 
   bulkMove: (target) => {

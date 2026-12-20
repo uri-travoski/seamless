@@ -1,3 +1,4 @@
+import { readMessageNotifications } from '../events/read.ts';
 import type { PoolClient } from 'pg';
 import { sha256 } from '../crypto.ts';
 import { recordFolderCoverage } from './coverage.ts';
@@ -358,6 +359,7 @@ class AccountSyncer extends EventEmitter {
       }
 
       // flag updates
+      const readIds: number[] = [];
       for (const [uid, flags] of serverFlags) {
         const row = localByUid.get(uid);
         if (!row) continue;
@@ -366,7 +368,17 @@ class AccountSyncer extends EventEmitter {
         const answered = flags.has('\\Answered');
         if (unread !== row.unread || flagged !== row.flagged || answered !== row.answered) {
           await run('UPDATE messages SET unread = ?, flagged = ?, answered = ? WHERE id = ?', [unread, flagged, answered, row.id]);
+          if (row.unread && !unread && !row.draft) readIds.push(row.id);
           changed = true;
+        }
+      }
+
+      if (readIds.length) {
+        await readMessageNotifications(this.account.user_id, readIds);
+        if (box.role === 'inbox') {
+          void import('../push/mobile.ts').then(({ pushRead }) =>
+            Promise.all(readIds.slice(0, 30).map((id) => pushRead(this.account.user_id, id))),
+          ).catch(() => {});
         }
       }
 

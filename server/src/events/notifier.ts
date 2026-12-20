@@ -210,21 +210,34 @@ export async function notifyFromEvent(ev: EventRow): Promise<number | null> {
     if (muted) return null;
   }
 
+  const followsReadState = ['mail.received', 'disposable.received', 'snooze.woke', 'view.match'].includes(ev.type);
+  const subjectId = ev.subject_type === 'message' ? ev.subject_id : null;
+  const messageId = followsReadState ? Number(String(ev.payload?.messageId ?? subjectId ?? '').replace(/^m/, '')) : 0;
+  const readMessageId = Number.isSafeInteger(messageId) && messageId > 0 && messageId <= 2147483647 ? messageId : null;
+  const link = r.link ?? (readMessageId ? `/mail/msg/m${readMessageId}` : null);
+  let alreadyRead = false;
   let id: number | null = null;
   if (pref.inApp) {
     const now = Date.now();
-    const row = await one<{ id: number }>(`
-      INSERT INTO notifications(user_id, event_id, type, title, body, link, account_id, group_key, count, created_at, updated_at)
-      VALUES (?,?,?,?,?,?,?,?,1,?,?)
+    const row = await one<{ id: number; read_at: string | null }>(`
+      INSERT INTO notifications(user_id, event_id, type, title, body, link, account_id, group_key, count, created_at, updated_at, read_at)
+      VALUES (?,?,?,?,?,?,?,?,1,?,?, (
+        SELECT CASE WHEN NOT unread THEN ?::bigint END
+        FROM messages WHERE id = ? AND user_id = ? FOR SHARE
+      ))
       ON CONFLICT (user_id, group_key) WHERE read_at IS NULL AND group_key IS NOT NULL
       DO UPDATE SET count = notifications.count + 1, updated_at = excluded.updated_at,
                     event_id = excluded.event_id, body = excluded.body
-      RETURNING id`,
-      [ev.user_id, ev.id, ev.type, r.title, r.body, r.link, r.accountId, r.groupKey, now, now]);
+      RETURNING id, read_at`,
+      [ev.user_id, ev.id, ev.type, r.title, r.body, link, r.accountId, r.groupKey, now, now, now, readMessageId, ev.user_id]);
     id = row?.id ?? null;
+    alreadyRead = row?.read_at != null;
     broadcast({ type: 'notifications' }, ev.user_id);
   }
-  if (pref.push && ((vip && (await bypassQuiet(ev.user_id))) || !(await inQuietHours(ev.user_id, Date.now())))) {
+  if (!pref.inApp && pref.push && readMessageId) {
+    alreadyRead = !!(await one('SELECT 1 FROM messages WHERE id = ? AND user_id = ? AND NOT unread', [readMessageId, ev.user_id]));
+  }
+  if (!alreadyRead && pref.push && ((vip && (await bypassQuiet(ev.user_id))) || !(await inQuietHours(ev.user_id, Date.now())))) {
     void notifyUser(ev.user_id, r.title, r.body, r.groupKey ?? `${ev.type}-${ev.id}`).catch(() => {});
     // the Android app hears about new mail too (same rules: notify pref / VIP / quiet hours / mailbox mute all passed above)
     if (ev.type === 'mail.received' && typeof ev.payload?.messageId === 'number') {
