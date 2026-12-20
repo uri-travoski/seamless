@@ -1,3 +1,4 @@
+import { simpleParser } from 'mailparser';
 import { isViewing } from '../mode.ts';
 import { q, one, run, bumpState } from '../db.ts';
 import { getBlob, putBlob } from '../s3.ts';
@@ -56,7 +57,13 @@ async function deliverOne(row: SchedRow): Promise<void> {
   }
 
   const { autoSaveForSend } = await import('./send.ts');
-  await autoSaveForSend(acct.user_id, acct.id, envelopeTo.map((email) => ({ email })), row.reply_to_email_id);
+  const parsed = await simpleParser(raw, { skipImageLinks: true }).catch(() => null);
+  const recipients = [parsed?.to, parsed?.cc, parsed?.bcc].flatMap((field) =>
+    (Array.isArray(field) ? field : field ? [field] : []).flatMap((group) => group.value));
+  const names = new Map(recipients.map(({ address, name }) => [address?.toLowerCase(), name]));
+  await autoSaveForSend(acct.user_id, acct.id, envelopeTo.map((email) => ({
+    email, name: names.get(email.toLowerCase()),
+  })), row.reply_to_email_id);
   if (row.reply_to_email_id) {
     try { await setKeywords(acct.user_id, row.reply_to_email_id, { $answered: true }); } catch { /* original gone */ }
   }

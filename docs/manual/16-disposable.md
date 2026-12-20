@@ -130,6 +130,9 @@ The first sender's domain is remembered as the one you signed up with. When mail
 a "may have been leaked" notification, once per domain. The table shows ⚠ next to such addresses. Leak alerts only read incoming mail, so they are unaffected by Stop.
 
 ## Replying
+
+See [Sending from a catch-all alias](01-getting-started.md#sending-from-a-catch-all-alias) for a worked setup and screenshots of the From picker.
+
 For a stable address such as `admin@mydomain.com` or `services@mydomain.com`, configure it as a sending alias in your provider’s control panel, then add it to **Aliases** when you edit the mailbox in **Settings → Accounts**. A separate provider mailbox is useful if you need separate storage or credentials. A provider-authorised alias works for sending and receiving through the same mailbox credentials.
 
 For ordinary catch-all mail, Seamless selects the configured identity that matches the delivered-to address when you reply. You can choose a different sender from **From** in a reply, forward, or new message. When a message is attached to a managed disposable address, Seamless defaults to a different sending identity and shows a notice. An address appears in **From** only when it is configured for sending.

@@ -1,14 +1,12 @@
 import type { PoolClient } from 'pg';
-import { q, one, run, insertId, clientQuery } from './db.ts';
+import { q, one, run, clientQuery, withTransaction } from './db.ts';
 import { sha256 } from './crypto.ts';
 import { getUserSetting } from './classify/settings.ts';
 import { isViewing } from './mode.ts';
 import { cleanProfile, contactToVcard, parseVcards, type ParsedContact, type PhoneEntry, type EmailEntry } from './addressbook/formats.ts';
 
 /**
- * Auto-built addressbook (DESIGN.md §10): everyone the user wrote to, and every sender
- * the user replied to. Never auto-created from unsolicited mail. Manageable in Settings,
- * exposed to phones via CardDAV.
+ * Outgoing recipient history supplies autocomplete. Kept contacts form the address book.
  */
 
 const MACHINE_LOCAL = /(^|[._+-])(no-?reply|do-?not-?reply|donotreply|mailer-daemon|postmaster|bounce[s]?|notifications?)([._+-]|$)/;
@@ -39,46 +37,89 @@ export async function autoSaveRepliers(userId: number): Promise<boolean> {
 
 export interface UpsertResult { id: number; created: boolean }
 
-/**
- * Add one interaction to the addressbook, creating an auto-saved contact when needed.
- * `existing: 'touch'` (batch safety net) never bumps counts of a contact that already exists.
- */
-export async function upsertContact(userId: number, email: string, name: string, kind: 'sent' | 'received', when: number,
-  opts: { existing?: 'count' | 'touch'; own?: Set<string>; accountId?: number } = {}): Promise<UpsertResult | null> {
+/** Look up details only after an outgoing interaction, using the exact recipient address. */
+async function recipientDetails(userId: number, email: string, name: string, findPhone: boolean) {
+  const lead = await one<{ name: string | null; phone: string | null }>(
+    'SELECT name, phone FROM leads WHERE user_id = ? AND lower(email) = ? ORDER BY (phone IS NOT NULL) DESC, updated_at DESC LIMIT 1', [userId, email]);
+  const message = await one<{ from_name: string | null; s3_key: string | null; size: number }>(`
+    SELECT m.from_name, m.s3_key, m.size FROM messages m JOIN mailboxes mb ON mb.id = m.mailbox_id
+    WHERE m.user_id = ? AND m.from_addr = ? AND mb.role IS DISTINCT FROM 'junk'
+      AND mb.role IS DISTINCT FROM 'trash' AND NOT m.is_newsletter AND m.list_unsubscribe IS NULL
+    ORDER BY m.date DESC, m.id DESC LIMIT 1
+  `, [userId, email]);
+  let phone = findPhone ? lead?.phone ?? '' : '';
+  if (findPhone && !phone && message?.s3_key && message.size <= 1024 * 1024) {
+    try {
+      const { getBlob } = await import('./s3.ts');
+      const { simpleParser } = await import('mailparser');
+      const { normaliseAuPhone } = await import('./leads/parse.ts');
+      const parsed = await simpleParser(await getBlob(message.s3_key), { skipImageLinks: true });
+      const signature = (parsed.text ?? '').split(/^(?:>|On .+ wrote:|-----Original Message-----|---------- Forwarded message ---------)/mi)[0]
+        ?.split(/^-- *\r?$/m)[1] ?? '';
+      const numbers = [...signature.matchAll(/^\s*(?:phone|tel(?:ephone)?|mobile|cell):[ 	]*(\+?[\d(][\d(). 	-]*\d)[ 	]*$/gim)]
+        .map((match) => match[1].trim()).filter((value) => /^\d{8,15}$/.test(value.replace(/\D/g, '')))
+        .map(normaliseAuPhone);
+      if (new Set(numbers).size === 1) phone = numbers[0];
+    } catch { /* Mail may have been removed while looking up the contact. */ }
+  }
+  return { name: name.trim() || lead?.name?.trim() || message?.from_name?.trim() || '', phone };
+}
+
+/** Record an outgoing interaction. A manually kept contact retains its own details. */
+async function upsertSentContact(userId: number, email: string, name: string, when: number,
+  opts: { existing?: 'touch'; own: Set<string>; accountId?: number }): Promise<UpsertResult | null> {
   const lc = email.trim().toLowerCase();
   if (isMachineAddress(lc)) return null;
-  if ((opts.own ?? await ownAddresses(userId)).has(lc)) return null;
-  const existing = await one<{ id: number; display_name: string }>(`
-    SELECT c.id, c.display_name FROM contacts c JOIN contact_emails ce ON ce.contact_id = c.id
+  if (opts.own.has(lc)) return null;
+  const existing = await one<{ id: number; display_name: string; phones_json: string; auto_created: boolean }>(`
+    SELECT c.id, c.display_name, c.phones_json, c.auto_created FROM contacts c JOIN contact_emails ce ON ce.contact_id = c.id
     WHERE c.user_id = ? AND ce.email = ?
   `, [userId, lc]);
   const accountId = opts.accountId ?? null;
   if (existing) {
-    const bump = opts.existing === 'touch' ? '' : `${kind === 'sent' ? 'sent_count = sent_count + 1' : 'received_count = received_count + 1'},`;
+    const bump = opts.existing === 'touch' ? 'sent_count = GREATEST(sent_count, 1),' : 'sent_count = sent_count + 1,';
+    const missingPhone = existing.auto_created && existing.phones_json === '[]';
+    const details = existing.auto_created && ((!existing.display_name && !name) || missingPhone)
+      ? await recipientDetails(userId, lc, name, missingPhone) : { name, phone: '' };
     await run(`
       UPDATE contacts SET ${bump}
         last_interaction_at = GREATEST(COALESCE(last_interaction_at, 0), ?),
-        display_name = CASE WHEN display_name = '' THEN ? ELSE display_name END,
+        display_name = CASE WHEN auto_created AND display_name = '' THEN ? ELSE display_name END,
+        phones_json = CASE WHEN auto_created AND phones_json = '[]' AND ? <> '' THEN ? ELSE phones_json END,
         account_id = COALESCE(account_id, (SELECT id FROM accounts WHERE id = ? AND user_id = ?)),
         updated_at = ?
       WHERE id = ?
-    `, [when, name, accountId, userId, Date.now(), existing.id]);
+    `, [when, details.name, details.phone, JSON.stringify([{ label: '', value: details.phone }]), accountId, userId, Date.now(), existing.id]);
     return { id: existing.id, created: false };
   }
   if (await one('SELECT 1 FROM contact_suppressed WHERE user_id = ? AND email = ?', [userId, lc])) return null;
-  const id = await insertId(`
-    INSERT INTO contacts(user_id, display_name, sent_count, received_count, last_interaction_at, auto_created, created_at, updated_at, account_id)
-    VALUES (?,?,?,?,?,true,?,?,(SELECT id FROM accounts WHERE id = ? AND user_id = ?))
-  `, [userId, name, kind === 'sent' ? 1 : 0, kind === 'received' ? 1 : 0, when, Date.now(), Date.now(), accountId, userId]);
-  await run('INSERT INTO contact_emails(contact_id, email, is_primary) VALUES (?,?,true) ON CONFLICT DO NOTHING', [id, lc]);
-  return { id, created: true };
+  const details = await recipientDetails(userId, lc, name, true);
+  return withTransaction(async (client) => {
+    await clientQuery(client, 'SELECT pg_advisory_xact_lock(?, hashtext(?))', [userId, lc]);
+    const [raced] = await clientQuery<{ id: number }>(client, `
+      SELECT c.id FROM contacts c JOIN contact_emails ce ON ce.contact_id = c.id
+      WHERE c.user_id = ? AND ce.email = ?
+    `, [userId, lc]);
+    if (raced) {
+      if (!opts.existing) await clientQuery(client, 'UPDATE contacts SET sent_count = sent_count + 1, last_interaction_at = GREATEST(last_interaction_at, ?), updated_at = ? WHERE id = ?', [when, Date.now(), raced.id]);
+      return { id: raced.id, created: false };
+    }
+    if ((await clientQuery(client, 'SELECT 1 FROM contact_suppressed WHERE user_id = ? AND email = ?', [userId, lc])).length) return null;
+    const [contact] = await clientQuery<{ id: number }>(client, `
+      INSERT INTO contacts(user_id, display_name, sent_count, last_interaction_at, auto_created, created_at, updated_at, account_id, phones_json)
+      VALUES (?,?,1,?,true,?,?,(SELECT id FROM accounts WHERE id = ? AND user_id = ?),?) RETURNING id
+    `, [userId, details.name, when, Date.now(), Date.now(), accountId, userId,
+      JSON.stringify(details.phone ? [{ label: '', value: details.phone }] : [])]);
+    await clientQuery(client, 'INSERT INTO contact_emails(contact_id, email, is_primary) VALUES (?,?,true)', [contact.id, lc]);
+    return { id: contact.id, created: true };
+  });
 }
 
 export interface SavedContact { id: number; name: string; email: string }
 
 /**
- * Instant auto-save after a message was accepted for sending (T8.11): every To/Cc/Bcc recipient, and the sender of the
- * message being replied to. Returns only the contacts this call created (for the "Saved to contacts · Undo" toast).
+ * Instant auto-save after a message was accepted for sending (T8.11): actual To/Cc/Bcc recipients, including the sender of the
+ * message being replied to if it is an actual recipient. Returns only the contacts this call created (for the "Saved to contacts · Undo" toast).
  */
 export async function autoSaveAfterSend(userId: number, recipients: { name?: string; email: string }[], when: number,
   reply?: { fromEmail: string; fromName: string; listMail: boolean } | null, accountId?: number): Promise<SavedContact[]> {
@@ -94,12 +135,8 @@ export async function autoSaveAfterSend(userId: number, recipients: { name?: str
     seen.add(lc);
     // replying to a mailing list or "also save senders I reply to" switched off: the original sender is not saved
     if (reply && lc === replyFrom && (!repliers || reply.listMail)) continue;
-    const res = await upsertContact(userId, lc, r.name ?? '', 'sent', when, { own, accountId });
+    const res = await upsertSentContact(userId, lc, r.name || (lc === replyFrom ? reply?.fromName ?? '' : ''), when, { own, accountId });
     if (res?.created) created.push({ id: res.id, name: r.name ?? '', email: lc });
-  }
-  if (reply && repliers && !reply.listMail && replyFrom && !seen.has(replyFrom)) {
-    const res = await upsertContact(userId, replyFrom, reply.fromName, 'received', when, { own, accountId });
-    if (res?.created) created.push({ id: res.id, name: reply.fromName, email: replyFrom });
   }
   return created;
 }
@@ -115,7 +152,7 @@ export async function undoAutoSave(userId: number, contactId: number): Promise<b
 }
 
 /**
- * Safety net: recipients of mail sent from other clients, and senders the user replied to. Creates missing contacts only
+ * Safety net: recipients of mail sent from other clients. Creates missing contacts only
  * (the instant path already counted mail sent from Seamless). `userId` + `full` is the manual "Rebuild from mail".
  */
 export async function harvestContacts(opts: { userId?: number; full?: boolean } = {}): Promise<number> {
@@ -135,11 +172,11 @@ export async function harvestContacts(opts: { userId?: number; full?: boolean } 
     }
     return enabled.get(userId)!;
   };
-  const touch = async (userId: number, accountId: number, email: string, name: string, kind: 'sent' | 'received', date: number) => {
-    const r = await upsertContact(userId, email, name, kind, date, { existing: 'touch', own: owns.get(userId), accountId });
+  const touch = async (userId: number, accountId: number, email: string, name: string, date: number) => {
+    const r = await upsertSentContact(userId, email, name, date, { existing: 'touch', own: owns.get(userId)!, accountId });
     if (!r) return;
     if (r.created) mine.add(r.id);
-    else if (mine.has(r.id)) await run(`UPDATE contacts SET ${kind === 'sent' ? 'sent_count = sent_count + 1' : 'received_count = received_count + 1'} WHERE id = ?`, [r.id]);
+    else if (mine.has(r.id)) await run(`UPDATE contacts SET sent_count = sent_count + 1 WHERE id = ?`, [r.id]);
     n++;
   };
 
@@ -151,21 +188,8 @@ export async function harvestContacts(opts: { userId?: number; full?: boolean } 
   for (const s of sent) {
     if (!(await ok(s.user_id))) continue;
     for (const a of [...JSON.parse(s.to_json), ...JSON.parse(s.cc_json)] as { name: string; email: string }[]) {
-      await touch(s.user_id, s.account_id, a.email, a.name ?? '', 'sent', s.date);
+      await touch(s.user_id, s.account_id, a.email, a.name ?? '', s.date);
     }
-  }
-
-  // senders the user replied to (never mailing-list / bulk mail)
-  const answered = await q<any>(`
-    SELECT m.user_id, m.account_id, m.from_addr, m.from_name, m.date FROM messages m
-    JOIN mailboxes mb ON mb.id = m.mailbox_id
-    WHERE m.answered = true AND (mb.role IS NULL OR mb.role NOT IN ('sent','drafts','junk','trash'))
-      AND m.is_newsletter = false AND m.list_unsubscribe IS NULL
-      AND m.created_at > ? ${opts.userId ? 'AND m.user_id = ?' : ''} ORDER BY m.date LIMIT 2000
-  `, opts.userId ? [since, opts.userId] : [since]);
-  for (const a of answered) {
-    if (!(await ok(a.user_id)) || !(await autoSaveRepliers(a.user_id))) continue;
-    await touch(a.user_id, a.account_id, a.from_addr, a.from_name ?? '', 'received', a.date);
   }
 
   if (!opts.full) await run(`INSERT INTO settings(key, value) VALUES('contacts_harvested_to', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, [String(now)]);

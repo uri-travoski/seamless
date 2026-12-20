@@ -21,7 +21,7 @@ Add a **CardDAV** account on your phone pointing at the address shown on the Dev
 
 ## The addressbook
 
-Seamless builds an addressbook automatically, like Gmail: the moment you send, every recipient is saved, and so is every sender you reply to (never no-reply addresses, your own addresses or mailing-list mail). There is an **Undo** on the small "Saved to contacts" message and an on/off switch in **Menu > Contacts > Auto-save settings**. Open **Contacts** to manage the address book:
+After you send mail, Seamless can remember the recipients for autocomplete, including their names and any phone numbers it can match. Receiving mail leaves the directory unchanged. Open **Menu > Contacts** to manage **My contacts**, switch to **Auto-saved** to inspect recipient history, or use **Keep contact** to move an entry into the directory. Only kept contacts sync over CardDAV.
 
 - Add contacts with several emails and phones, edit, merge duplicates, set active or inactive, and filter or move contacts by mailbox.
 - Organise people into **groups** (they sync to phones as vCard categories, and a group name works in the To field).

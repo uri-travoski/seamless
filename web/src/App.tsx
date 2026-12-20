@@ -79,7 +79,7 @@ function useWebSocket(enabled: boolean): boolean {
           if (msg.type === 'contactsSaved') {
             // T8.11: a send just auto-saved someone — small toast with Undo (removes only that auto-created contact)
             for (const c of msg.contacts ?? []) {
-              undoToast(`Saved ${c.name || c.email} to contacts`, () => { void api.post(`/api/contacts/${c.id}/undo-save`).then(() => toast('Removed from contacts')); });
+              undoToast(`Saved ${c.name || c.email} for autocomplete`, () => { void api.post(`/api/contacts/${c.id}/undo-save`).then(() => toast('Removed from contacts')); });
             }
             return;
           }

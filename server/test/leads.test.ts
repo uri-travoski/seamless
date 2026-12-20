@@ -81,7 +81,7 @@ async function source(ck = cka, body: any = {}) {
 }
 
 describe('capture on ingest', () => {
-  it('creates a lead from a matching form email, a contact for the lead (not the robot), and a lead.captured event', async () => {
+  it('creates a lead from a matching form email, and a lead.captured event without saving a contact', async () => {
     const biz = await insertId("INSERT INTO businesses(user_id, name, created_at) VALUES (?, 'Office Cleaners', 0)", [A]);
     await source(cka, { businessId: biz });
     await form();
@@ -89,7 +89,7 @@ describe('capture on ingest', () => {
     expect(l.total).toBe(1);
     expect(l.items[0]).toMatchObject({ name: 'Jane Citizen', email: 'jane@example.com', phone: '+61412345678', suburb: 'Subiaco', service: 'Office cleaning', status: 'new', businessName: 'Office Cleaners', source: 'Office Cleaners site', repeatCount: 0 });
     const contacts = await q<any>("SELECT ce.email FROM contact_emails ce JOIN contacts c ON c.id = ce.contact_id WHERE c.user_id = ?", [A]);
-    expect(contacts.map((c) => c.email)).toEqual(['jane@example.com']);
+    expect(contacts).toEqual([]);
     const ev = events.find((e) => e.type === 'lead.captured');
     expect(ev.payload).toMatchObject({ email: 'jane@example.com', repeat: false, businessName: 'Office Cleaners' });
     const n = await q<any>("SELECT title FROM notifications WHERE user_id = ? AND type = 'lead.captured'", [A]);

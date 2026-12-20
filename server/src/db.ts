@@ -2009,6 +2009,10 @@ CREATE INDEX contacts_account ON contacts(account_id) WHERE account_id IS NOT NU
     sql: `ALTER TABLE messages ADD COLUMN ai_needs_reply BOOLEAN NOT NULL DEFAULT false;
 CREATE INDEX messages_ai_needs_reply ON messages (account_id, date DESC) WHERE ai_needs_reply;`,
   },
+  {
+    id: 72,
+    sql: `CREATE INDEX messages_contact_sender ON messages (user_id, from_addr, date DESC, id DESC);`,
+  },
 ];
 
 /** Run `fn` in one transaction. Events emitted through the client are only turned into

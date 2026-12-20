@@ -9,7 +9,7 @@ In live Seamless, use **Reply to …** at the bottom of the conversation to repl
 ## From, recipients, subject
 
 - **From** — pick which account and identity to send as. If the account has **aliases**, they appear here too.
-- When you **reply**, Seamless uses the configured sending identity matching the delivery address, then checks the visible To and Cc fields. For an unconfigured address or mail on a managed disposable address, it uses another configured sender when available. Use **From** in a reply, forward, or new message to choose a different sender. See [Disposable addresses](16-disposable.md#replying) to set up a provider-authorised catch-all alias.
+- When you **reply**, Seamless uses the configured sending identity matching the delivery address, then checks the visible To and Cc fields. For an unconfigured address or mail on a managed disposable address, it uses another configured sender when available. Use **From** in a reply, forward, or new message to choose a different sender. See [Sending from a catch-all alias](01-getting-started.md#sending-from-a-catch-all-alias) for the setup and screenshots.
 - **To / Cc / Bcc** — start typing to autocomplete from your addressbook: names, emails and organisations match, ranked by how often and how recently you have contacted someone. Press Tab, Enter or comma to take a suggestion, paste a whole list (`Name <a@b.com>, c@d.com`), or type a group name to add everyone in it. An address you have never used that looks like a known contact's (a typo) turns amber. People you send to are saved to your contacts automatically, with an Undo — see [Contacts](32-contacts.md). Click **Cc / Bcc** to reveal those fields.
 
 ## The editor

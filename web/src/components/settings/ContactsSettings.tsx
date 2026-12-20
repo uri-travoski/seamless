@@ -85,7 +85,7 @@ export default function ContactsSettings({ standalone = false, initialSearch = '
   const [contacts, setContacts] = useState<ApiContact[]>([]);
   const [groups, setGroups] = useState<ApiContactGroup[]>([]);
   const [settings, setSettings] = useState({ autoSave: true, saveRepliers: true });
-  const [filter, setFilter] = useState<Filter>('all');
+  const [filter, setFilter] = useState<Filter>('mine');
   const [sort, setSort] = useState<Sort>('name');
   const [groupId, setGroupId] = useState(0);
   const [term, setTerm] = useState(initialSearch);
@@ -430,16 +430,16 @@ export default function ContactsSettings({ standalone = false, initialSearch = '
         <summary>Auto-save settings</summary>
         <label className="checkbox-line">
           <input type="checkbox" checked={settings.autoSave} onChange={(e) => void saveSettings({ autoSave: e.target.checked })} />
-          Automatically save people I write to or reply to
+          Save recipients for autocomplete after I send mail
         </label>
         <label className="checkbox-line">
           <input type="checkbox" disabled={!settings.autoSave} checked={settings.saveRepliers} onChange={(e) => void saveSettings({ saveRepliers: e.target.checked })} />
-          Also save senders I reply to
+          Include the original sender when I reply to them
         </label>
         <div className="contacts-controls">
           <button className="btn ghost" disabled={busy} onClick={async () => {
             setBusy(true);
-            try { await api.post('/api/contacts/harvest'); refresh(); toast('Address book rebuilt from your mail'); }
+            try { await api.post('/api/contacts/harvest'); refresh(); toast('Autocomplete rebuilt from sent mail'); }
             catch (error) { failure(error); }
             finally { setBusy(false); }
           }}>Rebuild from mail</button>

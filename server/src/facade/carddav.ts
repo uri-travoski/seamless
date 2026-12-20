@@ -102,7 +102,7 @@ export function registerCardDav(app: FastifyInstance): void {
     else if (path === book || path === book.slice(0, -1)) {
       responses.push(bookProps);
       if (depth !== '0') {
-        for (const c of await listContacts(userId)) responses.push(cardResponse(book, c, false));
+        for (const c of (await listContacts(userId)).filter((contact) => !contact.auto_created)) responses.push(cardResponse(book, c, false));
       }
     } else if (path === home || path === home.slice(0, -1)) {
       responses.push(bookProps);
@@ -119,7 +119,7 @@ export function registerCardDav(app: FastifyInstance): void {
   route('REPORT', '/dav/*', async (req, reply, userId) => {
     const body = String(req.body ?? '');
     const book = `/dav/addressbooks/${userId}/default/`;
-    const contacts = await listContacts(userId);
+    const contacts = (await listContacts(userId)).filter((contact) => !contact.auto_created);
     let picked = contacts;
     if (/addressbook-multiget/i.test(body)) {
       const hrefs = [...body.matchAll(/<d?:?href[^>]*>([^<]+)<\/[^>]*href>/gi)].map((m) => m[1]);
@@ -133,7 +133,7 @@ export function registerCardDav(app: FastifyInstance): void {
 
   route('GET', '/dav/addressbooks/:uid/default/:file', async (req, reply, userId) => {
     const id = Number(String((req.params as any).file).replace(/\.vcf$/, ''));
-    const c = (await listContacts(userId, true)).find((x) => x.id === id);
+    const c = (await listContacts(userId, true)).find((x) => x.id === id && !x.auto_created);
     if (!c) return reply.code(404).send('not found');
     reply.header('Content-Type', 'text/vcard; charset=utf-8').header('ETag', `"${contactEtag(c)}"`).send(contactToVcf(c));
   });

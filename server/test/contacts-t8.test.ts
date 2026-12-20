@@ -55,6 +55,12 @@ describe('instant auto-save', () => {
     expect((await contacts())[0].sent_count).toBe(2);
   });
 
+  it('records overlapping sends in a single autocomplete entry', async () => {
+    const recipients = [{ name: 'Bob Builder', email: 'bob@client.test' }];
+    await Promise.all(Array.from({ length: 3 }, () => autoSaveAfterSend(TEST_USER, recipients, Date.now(), null, acct)));
+    expect(await contacts()).toEqual([expect.objectContaining({ emails: 'bob@client.test', sent_count: 3 })]);
+  });
+
   it('saves Cc and Bcc too; never own addresses, identities or no-reply', async () => {
     await sendEmail(TEST_USER, payload({
       to: [{ name: '', email: 'noreply@shop.test' }, { name: '', email: 'info@demo.test' }],
@@ -63,22 +69,37 @@ describe('instant auto-save', () => {
     expect((await contacts()).map((c) => c.emails).sort()).toEqual(['bcc@x.test', 'cy@x.test']);
   });
 
-  it('a reply saves the original sender; sub-option off or list mail does not', async () => {
-    const r = await ingest(acct, inbox, rawEmail({ from: 'Jane Doe <jane@client.test>', to: 'alice@demo.test', subject: 'Q', messageId: '<q@c>' }));
-    await sendEmail(TEST_USER, payload({ to: [{ name: 'Other', email: 'other@x.test' }], replyToEmailId: `m${r!.rowId}` }));
-    expect((await contacts()).map((c) => c.emails).sort()).toEqual(['jane@client.test', 'other@x.test']);
-    expect((await contacts()).find((c) => c.emails === 'jane@client.test')).toMatchObject({ received_count: 1, display_name: 'Jane Doe' });
+  it('keeps inbound-only senders out of autocomplete and learns name and phone after a reply to that sender', async () => {
+    const source = await ingest(acct, inbox, rawEmail({
+      from: 'Jane Doe <jane@client.test>', to: 'alice@demo.test', subject: 'Q',
+      body: 'Can we talk?\r\n-- \r\nJane Doe\r\nPhone: 0412 345 678',
+    }));
+    await harvestContacts();
+    expect(await contacts()).toEqual([]);
+    expect((await api('GET', '/api/contacts/suggest?q=jane')).json()).toEqual([]);
 
-    await run('DELETE FROM contacts');
-    await api('PUT', '/api/contacts/settings', { saveRepliers: false });
-    await sendEmail(TEST_USER, payload({ to: [{ name: 'Jane Doe', email: 'jane@client.test' }], replyToEmailId: `m${r!.rowId}` }));
-    expect(await contacts()).toHaveLength(0);
-    await api('PUT', '/api/contacts/settings', { saveRepliers: true });
-
-    const l = await ingest(acct, inbox, rawEmail({ from: 'News <news@list.test>', to: 'alice@demo.test', subject: 'Digest', messageId: '<l@c>' }));
-    await run('UPDATE messages SET list_unsubscribe = ? WHERE id = ?', ['<mailto:u@list.test>', l!.rowId]);
-    await sendEmail(TEST_USER, payload({ to: [{ name: 'Other', email: 'other@x.test' }], replyToEmailId: `m${l!.rowId}` }));
+    await sendEmail(TEST_USER, payload({ to: [{ name: 'Other', email: 'other@x.test' }], replyToEmailId: `m${source!.rowId}` }));
     expect((await contacts()).map((c) => c.emails)).toEqual(['other@x.test']);
+
+    await sendEmail(TEST_USER, payload({ to: [{ name: '', email: 'jane@client.test' }], replyToEmailId: `m${source!.rowId}` }));
+    const jane = (await contacts()).find((c) => c.emails === 'jane@client.test');
+    expect(jane).toMatchObject({ sent_count: 1, display_name: 'Jane Doe', auto_created: true });
+    expect(JSON.parse(jane.phones_json)).toEqual([{ label: '', value: '+61412345678' }]);
+    expect((await api('GET', '/api/contacts')).json()).toEqual([]);
+    expect((await api('GET', '/api/contacts/suggest?q=0412345678')).json()).toEqual([expect.objectContaining({ email: 'jane@client.test' })]);
+    expect((await api('GET', '/api/contacts/suggest?q=jane')).json()).toEqual([expect.objectContaining({ email: 'jane@client.test', other: true })]);
+  });
+
+  it('honours the reply preference and skips the mailing-list sender', async () => {
+    const source = await ingest(acct, inbox, rawEmail({ from: 'Jane <jane@client.test>', to: 'alice@demo.test', subject: 'Q' }));
+    await api('PUT', '/api/contacts/settings', { saveRepliers: false });
+    const reply = payload({ to: [{ name: '', email: 'jane@client.test' }], replyToEmailId: `m${source!.rowId}` });
+    await sendEmail(TEST_USER, reply);
+    expect(await contacts()).toEqual([]);
+    await api('PUT', '/api/contacts/settings', { saveRepliers: true });
+    await run('UPDATE messages SET list_unsubscribe = ? WHERE id = ?', ['<mailto:u@list.test>', source!.rowId]);
+    await sendEmail(TEST_USER, reply);
+    expect(await contacts()).toEqual([]);
   });
 
   it('switched off: nothing is saved by send, reply or harvest; old contacts stay', async () => {

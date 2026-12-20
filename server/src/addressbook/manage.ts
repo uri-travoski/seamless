@@ -347,7 +347,7 @@ export async function recentContacts(userId: number): Promise<ApiContactSuggesti
     SELECT 'contact' AS type, c.display_name AS name, ce.email
     FROM contacts c JOIN contact_emails ce ON ce.contact_id = c.id AND ce.is_primary
     WHERE c.user_id = ? AND NOT c.hidden AND c.last_interaction_at IS NOT NULL
-      AND (? OR NOT c.auto_created)
+      AND (NOT c.auto_created OR (? AND c.sent_count > 0))
     ORDER BY c.last_interaction_at DESC, c.id DESC LIMIT 4
   `, [userId, showOther]);
 }
@@ -357,13 +357,21 @@ export async function suggest(userId: number, term: string): Promise<ApiContactS
   if (!t) return [];
   const words = t.split(/\s+/).filter(Boolean);
   const showOther = await autoSaveEnabled(userId);
-  const conds = words.map(() => '(lower(c.display_name) LIKE ? OR ce.email LIKE ? OR lower(c.org) LIKE ?)').join(' AND ');
+  let conds = words.map(() => '(lower(c.display_name) LIKE ? OR ce.email LIKE ? OR lower(c.org) LIKE ?)').join(' AND ');
   const params: unknown[] = [userId];
   for (const w of words) params.push(`%${w}%`, `%${w}%`, `%${w}%`);
+  const digits = t.replace(/\D/g, '');
+  if (/^[+\d().\s-]+$/.test(t) && digits.length >= 4) {
+    conds = `(${conds}) OR EXISTS (
+      SELECT 1 FROM jsonb_array_elements(c.phones_json::jsonb) AS phone
+      WHERE regexp_replace(phone->>'value', '[^0-9]', '', 'g') LIKE ?
+    )`;
+    params.push(`%${digits.startsWith('0') ? digits.slice(1) : digits}%`);
+  }
   const rows = await q<any>(`
     SELECT c.id, c.display_name, c.org, c.sent_count, c.received_count, c.last_interaction_at, c.auto_created, ce.email, ce.is_primary
     FROM contacts c JOIN contact_emails ce ON ce.contact_id = c.id
-    WHERE c.user_id = ? AND c.hidden = false ${showOther ? '' : 'AND c.auto_created = false'} AND ${conds} LIMIT 60
+    WHERE c.user_id = ? AND c.hidden = false ${showOther ? 'AND (NOT c.auto_created OR c.sent_count > 0)' : 'AND NOT c.auto_created'} AND (${conds}) LIMIT 60
   `, params);
   const now = Date.now();
   const score = (r: any) => {

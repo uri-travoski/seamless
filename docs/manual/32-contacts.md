@@ -1,23 +1,27 @@
 # Contacts
 
-Seamless keeps an addressbook for you. It fills itself as you write to people, you can add and organise people by hand, and it syncs to your phone over CardDAV. Open **Menu > Contacts** in the upper-right corner of Seamless or Seamless Viewer. The same address book is available from **Settings > Contacts**.
+Seamless keeps a directory of contacts you add or choose to keep, plus an automatic recipient history for autocomplete. The kept directory can sync to your phone over CardDAV. Open **Menu > Contacts** in the upper-right corner of Seamless or Seamless Viewer. The same address book is available from **Settings > Contacts**.
 
 ## How autocomplete works
 
 Start typing in **To / Cc / Bcc** and Seamless suggests people as you type:
 
-- It matches **any word of the name**, the **email address** and the **organisation** ("plumb" finds Maria at Swan Plumbing).
+- It matches **any word of the name**, the **email address**, the **organisation** ("plumb" finds Maria at Swan Plumbing), or a **phone number** with at least four digits.
 - People you write to often and recently come first.
 - Each suggestion shows a small initial, the name, the email and the organisation.
 - Type a name and press **Tab, Enter or comma** to take the highlighted person.
 - **Paste** a list such as `Jane Doe <jane@x.com>, "Smith, Bob" <bob@y.com>, ann@z.com` and it is split into one chip per person.
 - Type or pick a **group name** and it expands into everyone in that group (see below).
-- **Other contacts** (people Seamless saved for you automatically) are listed under their own heading, and only while auto-save is on.
+- **Auto-saved** recipients appear in autocomplete while auto-save is on. The Contacts page opens on **My contacts**. Switch the source filter to **Auto-saved** to inspect recipient history.
 - **Typo guard:** if you type an address you have never used and the name matches someone you already know with a different address — or the address is one or two letters away from a known one — the chip turns amber with a `!`. Hover it to see who you probably meant.
 
-## Auto-save (like Gmail)
+## Auto-save after sending
 
-The moment you send, everyone in To, Cc and Bcc is saved. When you reply, the person you replied to is saved too. A small "Saved Jane to contacts" message with **Undo** appears — Undo removes only that automatically created contact, and Seamless will not re-add that address on its own afterwards.
+Receiving a message, including a lead form submission, does not add the sender to your contacts. You can still open the message to inspect the sender and use **Add to contacts** when you want a full entry.
+
+After sending, Seamless keeps the email address and available name for eligible To, Cc and Bcc recipients. When it has a phone number on a lead for that exact address, or can identify a single clearly labelled number in a previous message's signature, it saves the number too. A missing or ambiguous number is left blank.
+
+For example, when Jane first writes to you, her message appears in your inbox. Reply to `jane@example.com` and she can appear as a suggestion the next time you compose. To add her to **My contacts** and sync her over CardDAV, choose **Keep contact**. The **Saved for autocomplete** notification offers **Undo** if you want to remove the new suggestion and prevent it from being re-added automatically.
 
 Never saved automatically: `no-reply` / `do-not-reply` addresses, your own addresses and aliases, and senders of mailing-list or bulk mail. Automatic capture from mail runs in Seamless. Viewer can manage contacts locally and display contacts imported from archives.
 
@@ -25,7 +29,7 @@ Mail you send from another app (your phone, Thunderbird) is picked up within ten
 
 ### Turning it off
 
-In **Contacts > Auto-save settings**, turn off **Automatically save people I write to or reply to**. Off means *no new contacts are created* — the ones you already have stay. The sub-option **"Also save senders I reply to"** controls only the reply case (on by default). To clean up, use **Delete all auto-saved contacts** (it asks first; contacts you added, edited or kept with **Keep** are not touched).
+In **Contacts > Auto-save settings**, turn off **Save recipients for autocomplete after I send mail**. Off means *no new contacts are created* — the ones you already have stay. The sub-option **Include the original sender when I reply to them** controls only the reply case (on by default). To clean up, use **Delete all auto-saved contacts** (it asks first; contacts you added, edited or kept with **Keep** are not touched).
 
 ## Managing contacts
 
@@ -36,7 +40,7 @@ In **Contacts > Auto-save settings**, turn off **Automatically save people I wri
 - Select contacts to change their status, keep automatically saved entries, change group membership, delete, or export. **Keep contacts** turns auto-saved entries into manually kept contacts.
 - **Find duplicates** suggests pairs that share an email address or name. You can also select two contacts and choose **Merge selected**. Pick the contact to keep. Its mailbox takes priority, and the merge combines email addresses, phone numbers, notes, groups and interaction counts.
 - Click a name to open its details, then choose **Edit contact** to make changes. The detail view also shows recent conversations and links to search mail to or from the contact. Use the row’s three-dot menu to keep, activate, deactivate or delete an individual contact. In the message reader, use **Message details** to add or keep the sender or open a recipient’s contact card.
-- In Seamless, **Rebuild from mail** scans sent mail and replies. It can associate unassigned contacts with a mailbox when it finds an interaction.
+- In Seamless, **Rebuild from mail** scans sent mail. It can associate unassigned contacts with a mailbox when it finds an interaction.
 
 ## Editing a contact
 
@@ -78,7 +82,7 @@ Groups, labels or categories in the file become Seamless groups. After importing
 
 ## On your phone
 
-Add a CardDAV account (Settings > Devices explains how) and the same contacts — including their groups — appear in your phone's Contacts app. See [Devices & contacts](08-devices-contacts.md).
+Add a CardDAV account (Settings > Devices explains how) and your kept contacts and their groups appear in your phone’s Contacts app. See [Devices & contacts](08-devices-contacts.md).
 
 ## Good to know
 

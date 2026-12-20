@@ -46,8 +46,10 @@ export function register(app: FastifyInstance): void {
 
   // ---- list / create / edit ----
   app.get('/api/contacts/mailboxes', async (req) => contactMailboxes(uid(req)));
-  app.get('/api/contacts', async (req) =>
-    (await queryContacts(uid(req), contactQuery(req.query as Record<string, string>))).map(toApi));
+  app.get('/api/contacts', async (req) => {
+    const query = contactQuery(req.query as Record<string, string>);
+    return (await queryContacts(uid(req), { ...query, filter: query.filter || 'mine' })).map(toApi);
+  });
 
   app.post('/api/contacts', async (req, reply) => guard(reply, async () => {
     const id = await createContact(uid(req), (req.body ?? {}) as any);

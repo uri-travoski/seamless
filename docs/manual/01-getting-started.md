@@ -16,6 +16,32 @@ The very first account you create becomes the **admin**. Pick an email and passw
 
 Nothing shows up until you connect a mailbox. Open **Settings > Accounts > Add mailbox** and enter your IMAP/SMTP details, or connect **Gmail** or **Microsoft** with OAuth. Choose **Import Gmail Takeout** to open a Gmail archive, or **Add POP3 mailbox** to download mail from a POP3 provider. See [Accounts & providers](05-accounts-providers.md) for the full walkthrough. Once connected, Seamless syncs in the background and mail appears within seconds.
 
+## Sending from a catch-all alias
+
+Suppose your provider delivers unmatched addresses on `mydomain.com` to `catchall@mydomain.com`. You want to reply as `admin@mydomain.com` when customers write to Admin, and send new mail as `services@mydomain.com` when you contact them about a booking.
+
+### Set up the mailbox and aliases
+
+1. At your mail provider, enable catch-all delivery to `catchall@mydomain.com`. Ask the provider to authorise `admin@mydomain.com` and `services@mydomain.com` as **send-as aliases** for the SMTP login you will use. Receiving mail through the catch-all and having permission to send from an alias are separate settings. Choose a separate mailbox if you need its own login or storage.
+2. In Seamless, add the catch-all mailbox under **Settings → Accounts** with its IMAP and SMTP details. Assign the **Disposable** category, then use **Set up catch-all → Send test mail → Enable catch-all routing** after verification. Use **Deliver to the Inbox** for unknown addresses if you want to receive mail for aliases you have never created as disposable addresses. See [Disposable addresses](16-disposable.md#set-up-a-catch-all-mailbox-from-accounts) for the full receiving setup.
+3. In **Settings → Accounts**, click **Edit** on the sending mailbox. On the **Identity** step, enter `admin@mydomain.com, services@mydomain.com` in **Aliases**. Check that **Send through** uses the mailbox's own SMTP server or a configured transport that permits both aliases. Click **Save changes**.
+
+![Mailbox Identity settings with Admin and Services entered in the Aliases field](/manual/catch-all-alias-settings.png)
+
+### Reply from the original address
+
+Send a test from an external mailbox to `admin@mydomain.com`. Open it in Seamless and click **Reply**. If the provider preserved the original recipient and Seamless finds that address among your configured sending identities, **From** is set to `admin@mydomain.com`. Check **From** before sending. To reply as Services instead, select `services@mydomain.com` in the same picker.
+
+![Quick reply with Admin selected automatically in the From picker](/manual/catch-all-alias-reply.png)
+
+If Seamless can identify only the receiving mailbox, or the original recipient has no matching sending identity, choose the sender manually. Messages on managed disposable addresses default to a different configured sender and show a notice. Creating a disposable address alone only sets up receiving.
+
+### Send a new message as an alias
+
+Click **Compose** and select `services@mydomain.com` from **From** before filling in the recipient and message. Send a test to an external mailbox you control and check the address shown in its **From** header. If the provider rejects the send or rewrites the sender, check that it has authorised the alias for the SMTP login or transport selected in Seamless.
+
+![New message composer with Services selected in the From picker](/manual/catch-all-alias-compose.png)
+
 ## The layout
 
 - **Top bar** — the app name, **search**, a **connection indicator** when the server or a mailbox needs attention, the **mailbox switcher** (Unified, Work, Personal, Disposable or a single mailbox) and the **notification bell** and, at the far right, the **menu**. The **magnifier bar** has a small **sliders** button at its right end that opens the search options (see [Searching](03-searching.md)).
