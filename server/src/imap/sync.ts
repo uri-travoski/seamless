@@ -7,6 +7,8 @@ import { ImapFlow } from 'imapflow';
 import { EventEmitter } from 'node:events';
 import { q, one, run, bumpState, clientQuery } from '../db.ts';
 import { getBlob } from '../s3.ts';
+import { removeVerifiedProviderCopy } from '../classify/safedelete.ts';
+import { plog } from '../classify/settings.ts';
 import { detectRole } from './roles.ts';
 import { ingestMessage, deleteMessageRow, setFlagOpEnqueuer } from '../mail/ingest.ts';
 import { firstFilterMove } from '../mail/filters.ts';
@@ -61,11 +63,15 @@ class AccountSyncer extends EventEmitter {
   private running = false;
   status: SyncStatus = { state: 'connecting', lastSyncAt: null, lastError: '', failures: 0 };
   private waker: (() => void) | null = null;
+  private wakePending = false;
   private client: ImapFlow | null = null;
 
   constructor(public account: AccountRow) { super(); }
 
-  kick(): void { this.waker?.(); }
+  kick(): void {
+    if (this.waker) this.waker();
+    else this.wakePending = true;
+  }
 
   stop(): void {
     this.running = false;
@@ -95,16 +101,17 @@ class AccountSyncer extends EventEmitter {
           logger: false,
         });
         const client = this.client;
-        client.on('exists', () => this.kick());
-        client.on('expunge', () => this.kick());
-        client.on('flags', () => this.kick());
-        client.on('error', () => this.kick());
+        client.on('exists', () => this.waker?.());
+        client.on('expunge', () => this.waker?.());
+        client.on('flags', () => this.waker?.());
+        client.on('error', () => this.waker?.());
         await client.connect();
         this.log('connected');
         backoff = 2000;
 
         while (this.running && client.usable) {
           const monitored = await isMonitored(this.account.id);
+          this.wakePending = false;
           if (!monitored) await this.flushOps(client);
           const inboxPath = await this.syncAllMailboxes(client, monitored);
           this.status = { state: 'ok', lastSyncAt: Date.now(), lastError: '', failures: 0 };
@@ -114,6 +121,7 @@ class AccountSyncer extends EventEmitter {
             const lock = await client.getMailboxLock(inboxPath);
             try {
               await new Promise<void>((resolve) => {
+                if (this.wakePending || !this.running) { resolve(); return; }
                 const t = setTimeout(resolve, POLL_MS);
                 this.waker = () => { clearTimeout(t); this.waker = null; resolve(); };
               });
@@ -196,7 +204,18 @@ class AccountSyncer extends EventEmitter {
         const rows = await q<{ id: number }>("SELECT id FROM messages WHERE mailbox_id = ? AND uid > 0 AND origin_state = 'present'", [s.id]);
         await evictMonitorRows(this.account.id, s.id, rows.map((row) => row.id));
       }
-      await run('DELETE FROM mailboxes WHERE id = ?', [s.id]);
+      // A provider folder can be removed after being drained. Keep its local archive browsable.
+      const kept = await run(`
+        UPDATE messages SET origin_state = 'removed', origin_deleted_at = COALESCE(origin_deleted_at, ?), uid = -id
+        WHERE mailbox_id = ? AND origin_state IN ('removed','safe_delete_pending')
+      `, [Date.now(), s.id]);
+      if (kept) {
+        const rows = await q<{ id: number }>("SELECT id FROM messages WHERE mailbox_id = ? AND origin_state = 'present' AND uid > 0", [s.id]);
+        for (const row of rows) await deleteMessageRow(row.id);
+        await run('UPDATE mailboxes SET uidvalidity = 0 WHERE id = ?', [s.id]);
+      } else {
+        await run('DELETE FROM mailboxes WHERE id = ?', [s.id]);
+      }
     }
 
     const boxes = await q<SyncFolder>(
@@ -223,6 +242,7 @@ class AccountSyncer extends EventEmitter {
     }
     for (const box of boxes) {
       if (!this.running || !client.usable) break;
+      if (!seenPaths.has(box.path)) continue;
       try {
         await this.syncMailbox(client, box, monitored);
       } catch (err: any) {
@@ -270,6 +290,10 @@ class AccountSyncer extends EventEmitter {
       if (uidvalidity !== box.uidvalidity) {
         if (box.uidvalidity !== 0) {
           this.log(`uidvalidity changed for ${box.path}; resyncing`);
+          await run(`
+            UPDATE messages SET origin_state = 'removed', origin_deleted_at = ?, uid = -id
+            WHERE mailbox_id = ? AND origin_state = 'safe_delete_pending'
+          `, [Date.now(), box.id]);
           const rows = await q<{ id: number }>("SELECT id FROM messages WHERE mailbox_id = ? AND uid > 0 AND origin_state = 'present'", [box.id]);
           if (monitored) {
             await evictMonitorRows(this.account.id, box.id, rows.map((row) => row.id));
@@ -314,6 +338,15 @@ class AccountSyncer extends EventEmitter {
 
       let changed = false;
       const awaitingMove = localRows.some((row) => row.awaiting_move);
+
+      const completed = localRows.filter((row) =>
+        row.origin_state === 'safe_delete_pending' && row.uid > 0 && !serverFlags.has(row.uid));
+      if (completed.length && !monitored) {
+        changed = !!(await run(`
+          UPDATE messages SET origin_state = 'removed', origin_deleted_at = ?, uid = -id
+          WHERE id = ANY(?::int[]) AND origin_state = 'safe_delete_pending' AND uid > 0
+        `, [Date.now(), completed.map(({ id }) => id)]));
+      }
 
       // deletions — never for messages Seamless itself removed at the origin (safe delete):
       // the local copy is the record now
@@ -424,6 +457,9 @@ class AccountSyncer extends EventEmitter {
       } catch (err: any) {
         this.log(`op ${op.op} failed: ${err?.message ?? err}`);
         if (op.attempts >= 4) {
+          if (op.op === 'safeDelete') {
+            await plog(this.account.user_id, 'safe_delete', `Provider cleanup could not finish: ${err?.message ?? err}`, { level: 'warn' });
+          }
           await run('DELETE FROM op_queue WHERE id = ?', [op.id]);
         } else {
           await run('UPDATE op_queue SET attempts = attempts + 1 WHERE id = ?', [op.id]);
@@ -475,6 +511,7 @@ class AccountSyncer extends EventEmitter {
 
   private async execOp(client: ImapFlow, op: string, p: any): Promise<void> {
     switch (op) {
+      case 'safeDelete': return removeVerifiedProviderCopy(client, this.account.id, p);
       case 'setFlags': {
         const path = await this.mailboxPath(p.mailboxId);
         if (!path) return;

@@ -2,7 +2,7 @@ import { createPortal } from 'react-dom';
 import interLatin from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url';
 import MessageDetails, { type MessageDetailSection } from './MessageDetails.tsx';
 import { Suspense, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { stopWithUndo, keepMessage, keepAllFrom } from './settings/DisposableSettings.tsx';
+import { stopReceivingMail, keepMessage, keepAllFrom } from './settings/DisposableSettings.tsx';
 import type { ApiEmail, ApiEmailBody } from '@seamless/shared';
 import { useMail } from '../state/mail.ts';
 import { useNotifs } from '../state/notifications.ts';
@@ -120,17 +120,23 @@ function HtmlBody({ html, fontSize, fontFamily, bundledInter, blockLinks = false
 /** Which disposable address this mail came in on: Stop / Start, and the one-week countdown with Keep. */
 function DisposableChip({ email }: { email: ApiEmail }) {
   const refreshCurrent = useMail((s) => s.refreshCurrent);
+  const viewing = useSession((s) => s.mode === 'viewing');
   const d = email.disposable;
-  if (!d) return null;
   const after = () => { void refreshCurrent(); };
+  if (!d) return !viewing && email.catchAllStopAddress ? (
+    <div className="disposable-chip">
+      <span className="chip">{email.catchAllStopAddress}</span>
+      <button className="btn ghost danger" onClick={() => void stopReceivingMail(email, after)}>Stop receiving emails on this email address</button>
+    </div>
+  ) : null;
   const days = d.deleteAt ? Math.max(0, Math.ceil((d.deleteAt - Date.now()) / 86_400_000)) : null;
   return (
     <div className="disposable-chip" title={d.address}>
       <span className="chip">{d.label || d.address}</span>
       <span className="dim"> {d.status === 'active' ? d.address : `${d.address} (stopped)`}</span>{' '}
-      {d.status === 'active'
-        ? <button className="btn ghost danger" onClick={() => void stopWithUndo(d.id, after)}>Stop this address</button>
-        : <button className="btn ghost" onClick={() => void api.post(`/api/disposable/${d.id}/start`).then(after)}>Start</button>}
+      {!viewing && (d.status === 'active'
+        ? <button className="btn ghost danger" onClick={() => void stopReceivingMail(email, after)}>Stop receiving emails on this email address</button>
+        : <button className="btn ghost" onClick={() => void api.post(`/api/disposable/${d.id}/start`).then(after)}>Start</button>)}
       {days !== null && !d.kept && <>
         {' '}<span className="dim">Deleted in {days === 0 ? 'less than a day' : `${days} day${days === 1 ? '' : 's'}`}</span>{' '}
         <button className="btn ghost" onClick={() => void keepMessage(email.id, after)}>Keep</button>

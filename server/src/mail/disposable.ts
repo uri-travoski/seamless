@@ -52,6 +52,39 @@ export function generateLocalPart(kind: Generator, prefix = ''): string {
 
 export const clean = (addr: string) => addr.trim().toLowerCase().replace(/^.*</, '').replace(/>.*$/, '').trim();
 
+export async function protectedCatchAllAddress(accountId: number, address: string): Promise<boolean> {
+  return !!(await one(`
+    SELECT 1 FROM push_inboxes p JOIN accounts source ON source.id = p.source_account_id
+    WHERE p.account_id = ? AND source.catchall AND lower(source.email) = ?
+  `, [accountId, clean(address)]));
+}
+
+/** The action uses the routed envelope recipient of this message, never an address supplied by the browser. */
+export async function stoppableCatchAllRecipient(accountId: number, address: string | null): Promise<string | null> {
+  if (!address) return null;
+  const normalized = clean(address);
+  const domain = normalized.split('@')[1];
+  if (!domain) return null;
+  const eligible = await one(`
+    SELECT 1 FROM push_inboxes p
+    JOIN accounts source ON source.id = p.source_account_id
+    JOIN accounts dest ON dest.id = p.account_id
+    WHERE p.account_id = ? AND source.catchall AND ? = ANY(p.domains)
+      AND lower(source.email) <> ? AND lower(dest.email) <> ?
+  `, [accountId, domain, normalized, normalized]);
+  return eligible ? normalized : null;
+}
+
+export async function stopCatchAllRecipient(userId: number, accountId: number, address: string): Promise<DisposableRow | null | undefined> {
+  if (!(await stoppableCatchAllRecipient(accountId, address))) return null;
+  await run(`
+    INSERT INTO disposable_addresses(user_id, account_id, address, label, purpose, notify, created_at)
+    VALUES (?,?,?,'','',false,?) ON CONFLICT (address) DO NOTHING
+  `, [userId, accountId, address, Date.now()]);
+  const row = await one<{ id: number }>('SELECT id FROM disposable_addresses WHERE user_id = ? AND account_id = ? AND address = ?', [userId, accountId, address]);
+  return row ? stopAddress(userId, row.id) : null;
+}
+
 /** Domains of the user's push inboxes (the ones that can host disposable addresses). */
 export async function listDomains(userId: number): Promise<{ accountId: number; domain: string }[]> {
   const rows = await q<{ account_id: number; domains: string[] }>(
@@ -79,6 +112,7 @@ export async function createDisposable(userId: number, o: CreateOpts): Promise<D
     }
     if (!address) throw new Error('Could not find a free address, try again');
   }
+  if (await protectedCatchAllAddress(host.accountId, address)) throw new Error('The main catch-all address is protected.');
   if (await one('SELECT 1 FROM disposable_addresses WHERE address = ?', [address])) throw new Error('That address already exists');
   const now = Date.now();
   const expires = o.expiresInDays ? now + o.expiresInDays * 86_400_000 : null;
@@ -117,7 +151,7 @@ export async function updateDisposable(userId: number, id: number, p: { label?: 
 /** Stop: new mail goes to the Bin for `stop_bin_days` / `stop_cap`, then is deleted on arrival. Starts a fresh window. */
 export async function stopAddress(userId: number, id: number): Promise<DisposableRow | null | undefined> {
   const row = await getDisposable(userId, id);
-  if (!row) return null;
+  if (!row || await protectedCatchAllAddress(row.account_id, row.address)) return null;
   if (row.status !== 'stopped') {
     await run("UPDATE disposable_addresses SET status = 'stopped', stopped_at = ?, stopped_stored = 0 WHERE id = ?", [Date.now(), id]);
   }

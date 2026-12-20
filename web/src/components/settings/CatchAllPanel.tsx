@@ -1,4 +1,4 @@
-/** Settings → Disposable: where disposable mail arrives (domains, unknown-address policy), catch-all mailboxes (IMAP / POP3), unknown addresses (T10.1). */
+/** Settings → Accounts → Disposable addresses: where disposable mail arrives (domains, unknown-address policy), catch-all mailboxes (IMAP / POP3), unknown addresses (T10.1). */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../api/client.ts';
 import { toast } from '../../toast.ts';
@@ -6,7 +6,7 @@ import { toast } from '../../toast.ts';
 type Policy = 'quarantine' | 'deliver' | 'drop';
 interface Domain { domain: string; token: string; via: 'catchall' | 'cloudflare'; policy: Policy; rejectStopped?: boolean }
 interface Mailbox {
-  accountId: number; email: string; kind: 'imap' | 'pop3'; after: 'move' | 'delete' | 'leave'; cleanDays: number;
+  accountId: number; email: string; kind: 'imap' | 'pop3';
   domains: { domain: string; policy: Policy }[]; state: string; lastSyncAt: number | null; lastError: string; failures: number;
 }
 interface Unknown { id: number; address: string; domain: string; status: 'quarantine' | 'blocked'; receivedCount: number; droppedCount: number; held: number; lastFrom: string; lastSubject: string; lastAt: number }
@@ -41,14 +41,13 @@ function Setup({ data, onDone, onCancel }: { data: Data; onDone: () => void; onC
   const choices = [...data.mailboxes.map((m) => ({ accountId: m.accountId, email: m.email, kind: m.kind })), ...data.candidates];
   const [accountId, setAccountId] = useState<number>(choices[0]?.accountId ?? 0);
   const [domain, setDomain] = useState('');
-  const [after, setAfter] = useState<'move' | 'delete' | 'leave'>('move');
   const [busy, setBusy] = useState(false);
   const chosen = choices.find((c) => c.accountId === accountId);
   const steps = PROVIDERS.find((p) => p.id === provider)!.steps;
   const save = async () => {
     setBusy(true);
     try {
-      await api.post('/api/catchall', { accountId, domains: [domain.trim().toLowerCase()], after: chosen?.kind === 'pop3' && after === 'move' ? 'leave' : after });
+      await api.post('/api/catchall', { accountId, domains: [domain.trim().toLowerCase()] });
       toast('Catch-all domain added'); onDone();
     } catch (e: any) { toast(e?.message ?? 'Could not add the domain', 'error'); }
     setBusy(false);
@@ -67,14 +66,7 @@ function Setup({ data, onDone, onCancel }: { data: Data; onDone: () => void; onC
         <p className="settings-desc">Seamless reads this mailbox and routes each message; it is not shown in your mailbox list. Use one that holds nothing else.</p>
       </div>
       <div className="field"><label>3 · Domain</label><input className="text-input" value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="burn.example.com" /></div>
-      <div className="field"><label>4 · After a message is saved in Seamless</label>
-        <select value={after} onChange={(e) => setAfter(e.target.value as any)}>
-          {chosen?.kind !== 'pop3' && <option value="move">Move it to “Seamless processed” (cleaned after 14 days)</option>}
-          <option value="leave">Leave it on the provider</option>
-          <option value="delete">Delete it from the provider</option>
-        </select>
-        <p className="settings-desc">After Seamless verifies the save, this choice applies to the provider’s copy. On IMAP, “Seamless processed” keeps that copy for 14 days by default. Change the period on the mailbox card.</p>
-      </div>
+      <p className="settings-desc">Manage provider copies with Safe delete on the account card.</p>
       <button className="btn primary" disabled={busy || !chosen || !domain.trim()} onClick={() => void save()}>Add domain</button>{' '}
       <button className="btn ghost" onClick={onCancel}>Cancel</button>
     </div>
@@ -85,7 +77,6 @@ function MailboxCard({ m, onChange }: { m: Mailbox; onChange: () => void }) {
   const [probe, setProbe] = useState<string | null>(null);
   const timer = useRef<number | null>(null);
   useEffect(() => () => { if (timer.current) window.clearInterval(timer.current); }, []);
-  const put = async (body: object) => { try { await api.put(`/api/catchall/${m.accountId}`, body); onChange(); } catch (e: any) { toast(e?.message ?? 'Failed', 'error'); } };
   const check = async () => {
     try {
       const r = await api.post<{ ok: boolean; routed: number; error: string | null }>(`/api/catchall/${m.accountId}/check`);
@@ -115,12 +106,6 @@ function MailboxCard({ m, onChange }: { m: Mailbox; onChange: () => void }) {
       <p><strong>{m.email}</strong> <span className="dim">({m.kind.toUpperCase()}) · {m.domains.map((d) => d.domain).join(', ') || 'no domains'}</span></p>
       <p><Health m={m} /></p>
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-        <label>After saving: <select value={m.after} onChange={(e) => void put({ after: e.target.value })}>
-          {m.kind === 'imap' && <option value="move">move to “Seamless processed”</option>}
-          <option value="leave">leave on the provider</option>
-          <option value="delete">delete from the provider</option>
-        </select></label>
-        {m.kind === 'imap' && m.after === 'move' && <label>Remove provider copy after <input className="text-input" style={{ width: 60 }} type="number" min={1} max={365} defaultValue={m.cleanDays} onBlur={(e) => void put({ cleanDays: Number(e.target.value) })} /> days</label>}
         <button className="btn" onClick={() => void check()}>Check now</button>
         <button className="btn" onClick={() => void test()}>Send a test mail</button>
         <button className="btn ghost danger" onClick={() => void remove()}>Remove</button>

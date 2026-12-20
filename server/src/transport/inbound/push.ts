@@ -53,23 +53,24 @@ export const inboxSecret = (row: PushInboxRow) => decrypt(row.secret_enc);
 export type IngestOutcome = { status: 202; id: number } | { status: 200; dropped: true; reason: 'disposed' | 'unknown' } | { status: 200; quarantined: true } | { status: 200; id: number | null; duplicate: true } | { status: 500; error: string };
 
 /** Store one pushed message (already authenticated). Duplicate = same Message-ID + same bytes. */
-export async function ingestPush(inbox: PushInboxRow, raw: Buffer, rcpt: string | null): Promise<IngestOutcome> {
+export async function ingestPush(inbox: PushInboxRow, raw: Buffer, rcpt: string | null, opts?: { intake: string }): Promise<IngestOutcome> {
   assertLive('receiving mail');   // nothing is stored in Viewing mode
   // disposable addresses: a stopped one past its Bin window / cap is deleted on arrival (nothing stored, nothing counted)
+  const directIntake = !!(rcpt && opts && clean(rcpt) === opts.intake);
   const candidates = [rcpt];
-  if (!rcpt) {
+  if (!rcpt && !opts) {
     const p = await simpleParser(raw.subarray(0, 65536)).catch(() => null);
     const h = (n: string) => { const v = p?.headers.get(n) as any; return typeof v === 'string' ? v : v?.text ?? null; };
     candidates.push(h('delivered-to'), h('x-original-to'), ...((Array.isArray(p?.to) ? p!.to : p?.to ? [p.to] : []).flatMap((a: any) => a.value.map((v: any) => v.address))));
   }
-  if (await dropIfStopped(inbox.account_id, candidates)) return { status: 200, dropped: true, reason: 'disposed' };
+  if (!directIntake && await dropIfStopped(inbox.account_id, candidates)) return { status: 200, dropped: true, reason: 'disposed' };
   // an address on one of this inbox's domains that is neither the mailbox nor a disposable address: per-domain policy
   const viaCatchAll = inbox.source_account_id != null;
   const addr = rcpt ? clean(rcpt) : '';
   const domain = addr.split('@')[1] ?? '';
   if ((rcpt && inbox.domains.includes(domain)) || (viaCatchAll && !rcpt)) {
     const own = await one<{ email: string; aliases: string }>('SELECT email, aliases FROM accounts WHERE id = ?', [inbox.account_id]);
-    const mine = !!rcpt && !!own && (own.email.toLowerCase() === addr || (JSON.parse(own.aliases) as string[]).some((a) => a.toLowerCase() === addr));
+    const mine = directIntake || !!rcpt && !!own && (own.email.toLowerCase() === addr || (JSON.parse(own.aliases) as string[]).some((a) => a.toLowerCase() === addr));
     if (!mine && !(rcpt && await matchAddress(inbox.account_id, [addr]))) {
       if (rcpt && await isBlockedAddress(inbox.account_id, addr)) { await countDropped(inbox.account_id, addr); return { status: 200, dropped: true, reason: 'unknown' }; }
       const policy = normalizePolicy(inbox.domain_policies?.[domain] ?? inbox.unknown_policy);
@@ -91,7 +92,7 @@ export async function ingestPush(inbox: PushInboxRow, raw: Buffer, rcpt: string 
     return { status: 200, id: seen?.message_row_id ?? null, duplicate: true };
   }
   try {
-    const result = await ingestLocal(inbox.account_id, 'inbox', raw, { isLive: true, deliveredTo: rcpt });
+    const result = await ingestLocal(inbox.account_id, 'inbox', raw, { isLive: true, deliveredTo: rcpt, ignoreDisposable: directIntake, exactDisposableRecipient: !!opts });
     if (!result) throw new Error('message was not stored');
     await run('UPDATE push_seen SET message_row_id = ? WHERE account_id = ? AND dedupe_key = ?', [result.rowId, inbox.account_id, key]);
     const acct = await one<{ ai_categorize: boolean }>('SELECT ai_categorize FROM accounts WHERE id = ?', [inbox.account_id]);

@@ -9,8 +9,10 @@ import { assertLive } from '../../mode.ts';
  */
 import { ImapFlow } from 'imapflow';
 import { q, one, run } from '../../db.ts';
-import { decrypt } from '../../crypto.ts';
-import { getBlob } from '../../s3.ts';
+import { decrypt, sha256 } from '../../crypto.ts';
+import { removeVerifiedProviderCopy, SAFE_DELETE_ALL, verifyBlob } from '../../classify/safedelete.ts';
+import { detectRole } from '../../imap/roles.ts';
+import { ingestMessage } from '../../mail/ingest.ts';
 import { accountAuth } from '../../oauth.ts';
 import { observeCatchAllProbe } from './catchallVerification.ts';
 import { detectRecipient, headerValues } from '../../mail/recipient.ts';
@@ -38,16 +40,16 @@ async function verifiedStored(rowId: number | null | undefined): Promise<boolean
   if (!rowId) return false;
   const row = await one<{ s3_key: string | null }>('SELECT s3_key FROM messages WHERE id = ?', [rowId]);
   if (!row?.s3_key) return false;
-  try { await getBlob(row.s3_key); return true; } catch { return false; }
+  return verifyBlob(row.s3_key);
 }
 
 export interface RouteResult { ok: boolean; outcome: string }
 
 /** Route one raw message from the catch-all mailbox. ok=false → leave it at the provider and retry later. */
-export async function routeMessage(dest: PushInboxRow, raw: Buffer): Promise<RouteResult> {
+export async function routeMessage(dest: PushInboxRow, raw: Buffer, intakeEmail: string): Promise<RouteResult> {
   try {
     const known = (await q<{ address: string }>('SELECT address FROM disposable_addresses WHERE account_id = ?', [dest.account_id])).map((r) => r.address);
-    const rec = detectRecipient(raw, known, dest.domains);
+    const rec = detectRecipient(raw, known, dest.domains, intakeEmail);
     if (dest.source_account_id != null && rec?.address.startsWith('seamless-check-')
       && observeCatchAllProbe(dest.source_account_id, headerValues(raw).get('subject')?.[0], raw)) {
       return { ok: true, outcome: 'test' };
@@ -57,10 +59,11 @@ export async function routeMessage(dest: PushInboxRow, raw: Buffer): Promise<Rou
       testResults.set(probe, { accountId: dest.account_id, address: rec.address, source: rec.source, at: Date.now() });
       return { ok: true, outcome: 'test' };
     }
-    const out = await ingestPush(dest, raw, rec?.address ?? null);
+    const intake = intakeEmail.trim().toLowerCase();
+    const out = await ingestPush(dest, raw, rec?.address ?? null, { intake });
     if (out.status === 500) return { ok: false, outcome: out.error };
     if ('dropped' in out) return { ok: true, outcome: `dropped:${out.reason}` };
-    if ('quarantined' in out) return { ok: true, outcome: 'quarantined' };
+    if ('quarantined' in out) return { ok: await verifyBlob(`quarantine/${dest.account_id}/${sha256(raw)}.eml`), outcome: 'quarantined' };
     if (out.status === 202 || 'duplicate' in out) {
       const id = out.status === 202 ? out.id : out.id;
       if (!(await verifiedStored(id))) return { ok: false, outcome: 'stored message could not be verified' };
@@ -93,28 +96,118 @@ export function imapPass(client: ImapFlow, acct: AccountRow, dest: PushInboxRow)
   return serialized(acct.id, () => imapPassNow(client, acct, dest));
 }
 
+const usesSafeDelete = (acct: AccountRow) => acct.safe_delete_enabled && acct.safe_delete_mode === SAFE_DELETE_ALL;
+const safeDeleteStillEnabled = (accountId: number) => one(`
+  SELECT 1 FROM accounts a JOIN users u ON u.id = a.user_id
+  WHERE a.id = ? AND a.catchall AND a.enabled AND NOT u.disabled AND a.safe_delete_enabled AND a.safe_delete_mode = ?
+`, [accountId, SAFE_DELETE_ALL]);
+
+async function verifiedRoutedCopy(dest: PushInboxRow, raw: Buffer, outcome: string): Promise<boolean> {
+  if (outcome === 'test' || outcome.startsWith('dropped:')) return true;
+  const digest = sha256(raw);
+  if (outcome === 'quarantined') {
+    const key = `quarantine/${dest.account_id}/${digest}.eml`;
+    if (await verifyBlob(key)) return true;
+    // The user may have promoted the held message to a disposable address.
+  }
+  return verifyBlob(`msg/${dest.account_id}/${digest}.eml`);
+}
+
+/** Sent, Drafts, Trash and other folders are archived in their original folders. Only Inbox is routed by recipient. */
+async function archiveOtherFolders(client: ImapFlow, acct: AccountRow, res: PassResult) {
+  for (const folder of await client.list()) {
+    const role = detectRole(folder.path, folder.name, folder.specialUse);
+    if (role === 'inbox' || folder.flags.has('\\Noselect') || folder.flags.has('\\NonExistent')) continue;
+    try {
+      const jobs: { id: number; mailboxId: number; uid: number; uidValidity: number }[] = [];
+      const lock = await client.getMailboxLock(folder.path);
+      try {
+        if (!client.mailbox || !client.mailbox.exists) continue;
+        const uidValidity = Number(client.mailbox.uidValidity);
+        if (!uidValidity) continue;
+        const box = await one<{ id: number; uidvalidity: number }>(`
+          INSERT INTO mailboxes(account_id,path,delimiter,role,name,uidvalidity) VALUES(?,?,?,?,?,?)
+          ON CONFLICT(account_id,path) DO UPDATE SET role=excluded.role, name=excluded.name
+          RETURNING id, uidvalidity
+        `, [acct.id, folder.path, folder.delimiter, role, folder.name, uidValidity]);
+        if (!box) continue;
+        if (Number(box.uidvalidity) !== uidValidity) {
+          // The positive UIDs belong to an earlier generation. Keep those local copies.
+          await run("UPDATE messages SET uid = -id, origin_state = 'removed' WHERE mailbox_id = ? AND uid > 0", [box.id]);
+          await run('UPDATE mailboxes SET uidvalidity = ? WHERE id = ?', [uidValidity, box.id]);
+        }
+        const uids = (await client.search({ all: true }, { uid: true })) || [];
+        for (const uid of uids) {
+          let row = await one<{ id: number; date: number }>('SELECT id, date FROM messages WHERE mailbox_id = ? AND uid = ?', [box.id, uid]);
+          if (!row) {
+            const msg = await client.fetchOne(String(uid), { source: true, flags: true, internalDate: true }, { uid: true });
+            if (!msg || !msg.source) continue;
+            await ingestMessage({ accountId: acct.id, mailboxId: box.id, uid, raw: msg.source,
+              flags: msg.flags ?? new Set(), internalDate: msg.internalDate ? new Date(msg.internalDate) : null, isLive: false });
+            row = await one<{ id: number; date: number }>('SELECT id, date FROM messages WHERE mailbox_id = ? AND uid = ?', [box.id, uid]);
+            if (row) res.routed++;
+          }
+          if (row && Number(row.date) <= Date.now() - acct.safe_delete_grace_days * DAY) {
+            jobs.push({ id: row.id, mailboxId: box.id, uid, uidValidity });
+          }
+        }
+        await run(`
+          UPDATE messages SET uid = -id, origin_state = 'removed', origin_deleted_at = ?
+          WHERE mailbox_id = ? AND uid > 0 AND origin_state = 'safe_delete_pending' AND NOT (uid = ANY(?::bigint[]))
+        `, [Date.now(), box.id, uids]);
+      } finally { lock.release(); }
+      for (const job of jobs) {
+        try {
+          await removeVerifiedProviderCopy(client, acct.id, job, true);
+          if (await one("SELECT id FROM messages WHERE id = ? AND origin_state = 'removed'", [job.id])) res.finished++;
+        } catch (error) {
+          res.failed++;
+          console.error(`[catchall:${acct.email}] cleanup of ${folder.path} UID ${job.uid}: ${(error as Error).message}`);
+        }
+      }
+    } catch (error) {
+      res.failed++;
+      console.error(`[catchall:${acct.email}] could not archive ${folder.path}: ${(error as Error).message}`);
+    }
+  }
+}
+
 async function imapPassNow(client: ImapFlow, acct: AccountRow, dest: PushInboxRow): Promise<PassResult> {
   const res: PassResult = { routed: 0, finished: 0, failed: 0 };
-  const after = acct.catchall_after ?? 'move';
+  const safe = usesSafeDelete(acct);
+  const after = safe ? 'delete' : acct.catchall_after ?? 'move';
   const lock = await client.getMailboxLock('INBOX');
   try {
     const mbox = client.mailbox;
     const validity = mbox && typeof mbox !== 'boolean' ? String(mbox.uidValidity ?? 0) : '0';
     const uids = (await client.search({ all: true }, { uid: true })) || [];
-    const seen = new Map((await q<{ source_key: string; handled: boolean }>('SELECT source_key, handled FROM catchall_seen WHERE account_id = ?', [acct.id])).map((r) => [r.source_key, r.handled]));
+    const seen = new Map((await q<{ source_key: string; handled: boolean; outcome: string }>(
+      'SELECT source_key, handled, outcome FROM catchall_seen WHERE account_id = ?', [acct.id],
+    )).map((r) => [r.source_key, r]));
     let processedFolderReady = false;
     for (const uid of uids) {
       const key = `imap:${validity}:${uid}`;
       const done = seen.get(key);
-      if (done === true) continue;
-      if (done === undefined) {   // not routed yet
-        const msg = await client.fetchOne(String(uid), { source: true }, { uid: true });
+      if (done?.handled && !safe) continue;
+      if (done?.handled && safe && done.outcome === 'safe-deleted') continue;
+      let outcome = done?.outcome;
+      if (!done || safe) {
+        const msg = await client.fetchOne(String(uid), { source: true, internalDate: true }, { uid: true });
         if (!msg || !msg.source) continue;
-        const r = await routeMessage(dest, Buffer.from(msg.source));
-        if (!r.ok) { res.failed++; console.error(`[catchall:${acct.email}] uid ${uid} not routed: ${r.outcome}`); continue; }
-        await markSeen(acct.id, key, after === 'leave', r.outcome);
-        res.routed++;
-        if (after === 'leave') continue;
+        if (!done) {
+          const r = await routeMessage(dest, msg.source, acct.email);
+          if (!r.ok) { res.failed++; console.error(`[catchall:${acct.email}] uid ${uid} not routed: ${r.outcome}`); continue; }
+          outcome = r.outcome;
+          await markSeen(acct.id, key, after === 'leave', outcome);
+          res.routed++;
+          if (after === 'leave') continue;
+        }
+        if (safe) {
+          if (!(await safeDeleteStillEnabled(acct.id))) break;
+          const date = msg.internalDate ? new Date(msg.internalDate).getTime() : NaN;
+          if (acct.safe_delete_grace_days && (!Number.isFinite(date) || date > Date.now() - acct.safe_delete_grace_days * DAY)) continue;
+          if (!(await verifiedRoutedCopy(dest, msg.source, outcome!))) { res.failed++; continue; }
+        }
       }
       // saved and verified: now (and only now) touch the provider copy
       try {
@@ -123,9 +216,10 @@ async function imapPassNow(client: ImapFlow, acct: AccountRow, dest: PushInboxRo
           if (!processedFolderReady) { await client.mailboxCreate(PROCESSED_FOLDER).catch(() => {}); processedFolderReady = true; }
           await client.messageMove(String(uid), PROCESSED_FOLDER, { uid: true });
         } else {
-          await client.messageDelete(String(uid), { uid: true });
+          if (safe && !client.capabilities.has('UIDPLUS')) throw new Error('Provider does not support targeted expunge (UIDPLUS).');
+          if (!(await client.messageDelete(String(uid), { uid: true }))) throw new Error('Provider rejected targeted delete.');
         }
-        await run('UPDATE catchall_seen SET handled = true WHERE account_id = ? AND source_key = ?', [acct.id, key]);
+        await markSeen(acct.id, key, true, safe ? 'safe-deleted' : outcome!);
         res.finished++;
       } catch (err: any) {
         res.failed++;
@@ -133,6 +227,7 @@ async function imapPassNow(client: ImapFlow, acct: AccountRow, dest: PushInboxRo
       }
     }
   } finally { lock.release(); }
+  if (safe) await archiveOtherFolders(client, acct, res);
   return res;
 }
 
@@ -163,32 +258,51 @@ async function pop3PassNow(accountId: number): Promise<PassResult & { error: str
   const dest = acct ? await destInboxFor(accountId) : null;
   const res = { routed: 0, finished: 0, failed: 0, error: null as string | null };
   if (!acct || !dest) return { ...res, error: 'not a POP3 catch-all mailbox' };
-  const del = acct.catchall_after === 'delete';   // POP3 has no folders: `move` is `leave`
+  const safe = usesSafeDelete(acct);
+  const del = safe || acct.catchall_after === 'delete';
   const client = pop3ClientFor(acct);
   try {
     await client.connect();
     await client.auth(acct.pop3_user ?? '', decrypt(acct.pop3_pass_enc ?? ''));
     const ids = await client.uidl();
-    const seen = new Map((await q<{ source_key: string; handled: boolean }>('SELECT source_key, handled FROM catchall_seen WHERE account_id = ?', [accountId])).map((r) => [r.source_key, r.handled]));
+    const seen = new Map((await q<{ source_key: string; handled: boolean; outcome: string; created_at: string }>(
+      'SELECT source_key, handled, outcome, created_at FROM catchall_seen WHERE account_id = ?', [acct.id],
+    )).map((r) => [r.source_key, r]));
+    const deleted: string[] = [];
     for (const [n, uidl] of [...ids.entries()].sort((a, b) => a[0] - b[0])) {
       const key = `pop3:${uidl}`;
       const done = seen.get(key);
-      if (done === true) continue;
-      if (done === undefined) {
-        const r = await routeMessage(dest, await client.retr(n));
-        if (!r.ok) { res.failed++; continue; }
-        await markSeen(accountId, key, !del, r.outcome);
-        res.routed++;
-        if (!del) continue;
+      if (done?.handled && (!safe || done.outcome === 'safe-deleted')) continue;
+      let outcome = done?.outcome;
+      if (!done || safe) {
+        const raw = await client.retr(n);
+        if (!done) {
+          const r = await routeMessage(dest, raw, acct.email);
+          if (!r.ok) { res.failed++; continue; }
+          outcome = r.outcome;
+          await markSeen(accountId, key, !del, outcome);
+          res.routed++;
+          if (!del) continue;
+        }
+        if (safe) {
+          if (!(await safeDeleteStillEnabled(accountId))) break;
+          const age = Date.now() - Number(done?.created_at ?? Date.now());
+          if (age < acct.safe_delete_grace_days * DAY) continue;
+          if (!(await verifiedRoutedCopy(dest, raw, outcome!))) { res.failed++; continue; }
+        }
       }
       try {
         hooks.beforeFinish?.();
         await client.dele(n);
-        await run('UPDATE catchall_seen SET handled = true WHERE account_id = ? AND source_key = ?', [accountId, key]);
-        res.finished++;
+        deleted.push(key);
       } catch { res.failed++; }
     }
     await client.quit();
+    for (const key of deleted) {
+      if (safe) await markSeen(accountId, key, true, 'safe-deleted');
+      else await run('UPDATE catchall_seen SET handled = true WHERE account_id = ? AND source_key = ?', [accountId, key]);
+      res.finished++;
+    }
     syncManager.setStatus(accountId, { state: 'ok', lastSyncAt: Date.now(), lastError: '', failures: 0 });
     if (res.routed > 0) syncManager.emit('changed', acct.user_id);
   } catch (err: any) {
@@ -246,7 +360,7 @@ async function imapLoop(acct: AccountRow, r: Runner): Promise<void> {
       backoff = 2000;
       while (r.running && client.usable) {
         await imapPass(client, acct, dest);
-        if (acct.catchall_after === 'move' && Date.now() - lastClean > 3_600_000) {
+        if (!usesSafeDelete(acct) && acct.catchall_after === 'move' && Date.now() - lastClean > 3_600_000) {
           lastClean = Date.now();
           await cleanProcessed(client, acct.catchall_clean_days ?? 14).catch(() => 0);
         }

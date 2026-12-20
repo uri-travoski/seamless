@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react';
 import { navigate } from '../../router.ts';
 
-export interface SettingsEntry { label: string; tab: string; tabName: string; target?: string; words?: string; admin?: boolean; liveOnly?: boolean }
+export interface SettingsEntry { label: string; tab: string; section?: 'disposable'; tabName: string; target?: string; words?: string; admin?: boolean; liveOnly?: boolean }
 
 /** One row per option people look for. `words` are extra search terms. */
 const ENTRIES: Omit<SettingsEntry, 'tabName'>[] = [
@@ -21,8 +21,8 @@ const ENTRIES: Omit<SettingsEntry, 'tabName'>[] = [
   { label: 'Share a mailbox', tab: 'mailboxes', liveOnly: true, words: 'shared inbox team role' },
   { label: 'Safe delete at the mail provider', tab: 'mailboxes', liveOnly: true, words: 'origin delete archive grace period space retention' },
   { label: 'Businesses, identities, signatures', tab: 'businesses', words: 'brand logo disclaimer from address' },
-  { label: 'Keep stopped addresses for', tab: 'disposable', target: 'stop-record-retention', words: 'retention cleanup clear list stop records expired years months catch-all' },
-  { label: 'Disposable addresses', tab: 'disposable', words: 'alias burner disposable stop start keep catch-all catchall leak expire week unknown address' },
+  { label: 'Keep stopped addresses for', tab: 'mailboxes', section: 'disposable', liveOnly: true, target: 'stop-record-retention', words: 'retention cleanup clear list stop records expired years months catch-all' },
+  { label: 'Disposable addresses', tab: 'mailboxes', section: 'disposable', liveOnly: true, words: 'alias burner disposable stop start keep catch-all catchall leak expire week unknown address' },
   { label: 'Sending providers (SendGrid, Brevo, SES, Mailgun, Postmark)', tab: 'sending', words: 'smtp api bounce dns spf dkim dmarc' },
   { label: 'Labels and colours', tab: 'labels', words: 'tags categories' },
   { label: 'Templates / quick replies', tab: 'templates', words: 'canned replies snippets' },
@@ -74,7 +74,7 @@ export default function SettingsSearch({ tabs, isAdmin, viewing }: { tabs: { id:
       .filter((e) => { const k = e.tab + e.label; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 8);
   }, [q, names, tabs, isAdmin, viewing]);
 
-  const pick = (e: SettingsEntry) => { setQ(''); navigate(`/settings/${e.tab}${e.target ? `#${e.target}` : ''}`); };
+  const pick = (e: SettingsEntry) => { setQ(''); navigate(`/settings/${e.tab}${e.section ? `?section=${e.section}` : ''}${e.target ? `#${e.target}` : ''}`); };
   return (
     <div className="settings-search">
       <input className="text-input" type="search" placeholder="Search settings…" aria-label="Search settings" value={q}

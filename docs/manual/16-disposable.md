@@ -16,37 +16,34 @@ stop it without touching your real address. Mail reaches Seamless by one of two 
 2. In **Settings → Accounts**, add the dedicated mailbox as an IMAP account, or use POP3 if your provider requires it.
    Assign the **Disposable** category and save. If the mailbox is already in that category, choose **Set up catch-all**
    on its account card. You can also start the setup by dropping a mailbox into **Disposable** on the Categories tab.
-3. Confirm **Catch-all domain**. Seamless suggests the part after `@` in your mailbox address. Choose what to do with
-   the provider’s copy when Seamless has finished processing each message:
-   - **Move to Seamless processed** (the IMAP default). Seamless removes copies from that folder after 14 days by
-     default. Change the period on the catch-all mailbox card in **Settings → Disposable**.
-   - **Leave at the provider**. This is the default for POP3.
-   - **Delete from the provider after processing**.
+3. Confirm **Catch-all domain**. Seamless suggests the part after `@` in the mailbox address.
 4. Press **Send test mail**. Seamless sends to a unique address on the chosen domain, watches the selected mailbox,
    and checks that it can identify that original recipient. For example, a test to
    `seamless-check-…@mydomain.com` must arrive through `catchall@mydomain.com`. If the test expires, check the provider’s
    routing and send another test. If the test arrives with the wrong recipient, check how the provider forwards it.
 5. When you see **Verified**, press **Enable catch-all routing**. Seamless uses the source mailbox to process mail and
    removes its ordinary inbox from the switcher. Routed messages can be found in the **Disposable** category.
-   Mail from before activation may still be in the provider’s Inbox and be processed by catch-all routing.
+   Mail already in the provider’s Inbox is processed by catch-all routing too.
+6. To free provider space, open **Safe delete** on the same account card. On IMAP, Seamless also saves and clears mail in Sent, Drafts, Spam, Trash, and other accessible folders. POP3 cleanup covers the mail the provider exposes over POP3. Choose **0 days** for no waiting period, or enter a grace period. Leave Safe delete off if you want to keep provider copies.
 
 A **Disposable** category selection starts the setup. Enabling routing requires the successful test and the final
-confirmation. You can leave the setup and reopen it later from the account card. Manage unknown addresses, provider-copy
-cleanup, and stopped-address retention in **Settings → Disposable**. Existing catch-alls can still be managed there.
+confirmation. You can leave the setup and reopen it later from the account card. Manage domains, unknown addresses, and stopped-address retention in **Settings → Accounts → Disposable addresses**. Manage provider cleanup under **Safe delete** on the mailbox card.
 
 How Seamless finds the address a message was sent to: it reads `Delivered-To`, `X-Original-To`, `Envelope-To` and `X-Envelope-To`
 (in that order), then the To and Cc lines. The first address that is one of your disposable addresses, or is on a catch-all domain, wins.
-That works for Bcc, mailing-list mail and forwarded mail.
+If `Delivered-To` names the intake mailbox, Seamless checks the other delivery headers for the original address.
+For example, MXroute may put `catchall@mydomain.com` in `Delivered-To` and `123@mydomain.com` in `Envelope-to`.
+Seamless routes that message to `123@mydomain.com`, even if the visible To field is blank.
 
 ## Mail to an address you have not created
-Each domain has a policy (Settings → Disposable → *Where disposable mail arrives*; it applies to the Cloudflare route too):
-- **Keep out of sight for a week** (default for a catch-all domain): the message is held under *Unknown addresses*. **Create this address**
+Each domain has a policy (Settings → Accounts → Disposable addresses → *Where disposable mail arrives*; it applies to the Cloudflare route too):
+- **Keep out of sight for a week**: the message is held under *Unknown addresses*. **Create this address**
   turns it into a real disposable address and delivers what was held; **Block** drops everything sent to it. Held mail is discarded after 7 days.
-- **Deliver to the Inbox**: it arrives like any other mail (the default for the Cloudflare route, as before).
+- **Deliver to the Inbox**: it arrives like any other mail. This is the default when setting up catch-all delivery from the account card and on the Cloudflare route.
 - **Drop it**: discarded; nothing is stored.
 
 ## Create one
-- **Settings → Disposable → + New address**, or **Disposable addresses… + New address** at the bottom of the top-right mailbox switcher.
+- **Settings → Accounts → Disposable addresses → + New address**, or **Disposable addresses… + New address** at the bottom of the top-right mailbox switcher.
 - Pick the domain, a style (random `k7f2q9`, two words `quiet.river`, or your own prefix `bunnings.x7`), a label, and an expiry
   (1 day / 7 days / 30 days / never). The address is copied for you.
 - Disposable addresses are for **receiving only**. There is no "send from a disposable address" any more (see *Replying*).
@@ -59,7 +56,7 @@ Each domain has a policy (Settings → Disposable → *Where disposable mail arr
 
 Stop and Start replace the old Pause, Resume, Dispose and Undo. **Start** delivers to the Inbox again but does not bring old Bin mail back by
 itself (restore it from the Bin if you want it). **Stop** again later begins a fresh 15 days and a fresh 100. If the domain is on the Cloudflare route
-you can tick **Reject at the door** (Settings → Disposable → *Where disposable mail arrives*): the Worker then refuses mail to a stopped address at SMTP
+you can tick **Reject at the door** (Settings → Accounts → Disposable addresses → *Where disposable mail arrives*): the Worker then refuses mail to a stopped address at SMTP
 time and nothing is stored at all (off by default).
 
 Find an address's mail with the search `disposable:<address or part of it>` (or `disposable:<id>`; the **Mail** button in the table), all of it with
@@ -67,15 +64,12 @@ Find an address's mail with the search `disposable:<address or part of it>` (or 
 
 ## Stop and Start
 
-To keep mail to one address out of the Inbox, **Stop** an address you created, or **Block** it under **Unknown addresses** if it is held there. The domain-level catch-all policy controls all uncreated addresses on that domain. Existing Inbox messages are handled separately.
+Open a delivered message to the address and choose **Stop receiving emails on this email address**. You can use the action beside the address in the reading pane, in the message’s **More** menu, or from its right-click menu. The confirmation shows the current Bin window and message cap. For catch-all mail, the action works even if you never created the recipient as a disposable address. Seamless protects the main intake address, such as `catchall@mydomain.com`, from being stopped.
 
-- In the reading pane, next to the address chip: **Stop this address** (an *Undo* toast starts it again). A stopped address shows **Start**.
-- Right-click a message in the list (or ⋮ → More): **Stop this address**.
-- **Settings → Disposable**: a Stop / Start button per row; tick several rows to stop or start in bulk. An address with an expiry is stopped automatically
-  when the time comes.
+**Settings → Accounts → Disposable addresses** lists stop records and provides **Start**, **Stop**, and bulk controls. An address with an expiry is stopped automatically when its expiry arrives. When a domain holds unknown mail outside the Inbox, use **Unknown addresses** to create the address and open the held mail, or choose **Block** to discard future mail to it immediately.
 
 ## The one-week rule and Keep
-Every message that arrives on an active disposable address is **deleted after 7 days** (change it in Settings → Disposable, 1–90 days): the daily
+Every message that arrives on an active disposable address is **deleted after 7 days** (change it in Settings → Accounts → Disposable addresses, 1–90 days): the daily
 sweep moves it to the Bin, and the Bin empties as usual. The message shows **Deleted in 3 days** with a **Keep** button, in the reading pane and in the
 list row; right-click → **Keep** works too. **Keep** protects that one message for good. **Keep all from this address** (reading pane, or the table) keeps everything
 already received and everything that arrives later. This rule is not affected by *Dry run* in the Trash settings. There is no digest or reminder
@@ -83,7 +77,7 @@ email about expiring mail — only the countdown on the message.
 
 ## When a stopped address is forgotten
 
-Go to **Settings → Disposable → Keep stopped addresses for**. Choose **3 months** (91 days), **6 months** (183 days),
+Go to **Settings → Accounts → Disposable addresses → Keep stopped addresses for**. Choose **3 months** (91 days), **6 months** (183 days),
 **1 year** (365 days), **2 years** (730 days, the default), **3 years** (1,095 days), or **Never**.
 
 Seamless measures the period from the day you stopped each address. The background cleanup removes eligible records individually.
@@ -105,7 +99,7 @@ addresses marked **Stopped**. The separate **Block** action under **Unknown addr
 
 ### Example using 123@mydomain.com
 
-1. You stop `123@mydomain.com` today. Existing Inbox messages stay where they are. New messages to that address go
+1. You open an email sent to `123@mydomain.com`, choose **Stop receiving emails on this email address**, and confirm. Existing Inbox messages stay where they are. New messages to that address go
    straight to the **Bin**, marked read, with no Inbox entry or notification.
 2. Suppose the 100th message arrives on day 4. It can enter the Bin, and later arrivals are dropped. If only 20 messages
    arrive in the first 15 days, the 15-day limit ends the Bin window instead. Emptying the Bin does not reset the count.
@@ -116,9 +110,7 @@ addresses marked **Stopped**. The separate **Block** action under **Unknown addr
    `123@mydomain.com` can appear in your Inbox again. If your policy is **Keep out of sight for a week**, look under
    **Unknown addresses** instead. Use **Never** if you want the stop record to stay indefinitely.
 
-The IMAP **Seamless processed** setting has a separate job. It controls when Seamless removes a processed copy from the
-mail provider’s folder, usually after 14 days. The Bin window controls how Seamless handles incoming mail while an address
-is stopped, and the stop record period controls how long Seamless remembers that instruction.
+With **Safe delete** on, Seamless clears the provider copy after it verifies saved mail or applies a rule that intentionally discards the message. The Bin window and the stop-record period still apply in Seamless.
 
 ## Leak alerts
 The first sender's domain is remembered as the one you signed up with. When mail arrives from a **different** company's domain you get

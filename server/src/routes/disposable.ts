@@ -3,9 +3,11 @@ import type { FastifyInstance } from 'fastify';
 import type { ApiDisposable } from '@seamless/shared';
 import { uid } from './util.ts';
 import {
-  createDisposable, listDisposable, listDomains, getDisposable, updateDisposable, stopAddress, startAddress, keepMessage, keepAllFrom, stats,
+  createDisposable, listDisposable, listDomains, getDisposable, updateDisposable, stopAddress, startAddress, keepMessage, keepAllFrom, stats, clean, stoppableCatchAllRecipient, stopCatchAllRecipient,
   type DisposableRow, type Generator,
 } from '../mail/disposable.ts';
+import { getMsgRow } from '../mail/store.ts';
+import { assertLive } from '../mode.ts';
 import { getUserSetting, setUserSetting } from '../classify/settings.ts';
 
 export function view(r: DisposableRow): ApiDisposable {
@@ -48,6 +50,19 @@ export function register(app: FastifyInstance): void {
       notify: b.notify !== undefined ? !!b.notify : undefined, expiresAt: b.expiresAt === undefined ? undefined : b.expiresAt === null ? null : Number(b.expiresAt),
     });
     return row ? view(row) : reply.code(404).send({ error: 'not found' });
+  });
+
+  app.post('/api/messages/:id/stop-catch-all', async (req, reply) => {
+    assertLive('stopping a catch-all address');
+    const userId = uid(req);
+    const message = await getMsgRow(userId, String((req.params as any).id));
+    if (!message || message.user_id !== userId || message.inbound_kind !== 'push' || !message.delivered_to) {
+      return reply.code(404).send({ error: 'Catch-all message not found.' });
+    }
+    const address = await stoppableCatchAllRecipient(message.account_id, message.delivered_to);
+    if (!address) return reply.code(409).send({ error: 'This address cannot be stopped.' });
+    const row = await stopCatchAllRecipient(userId, message.account_id, clean(address));
+    return row ? view(row) : reply.code(409).send({ error: 'This address could not be stopped.' });
   });
 
   app.post('/api/disposable/:id/stop', async (req, reply) => {

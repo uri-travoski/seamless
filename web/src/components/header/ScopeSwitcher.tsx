@@ -225,7 +225,7 @@ export default function ScopeSwitcher({ dot }: { dot?: React.ReactNode }) {
               </div>
               {items.length === 0 && <div className="menu-empty">No mailboxes match “{filter}”</div>}
             </div>
-            {!viewing && <button className="switch-foot" onClick={() => { setOpen(false); navigate({ page: 'settings', tab: 'disposable' }); }}>
+            {!viewing && <button className="switch-foot" onClick={() => { setOpen(false); navigate({ page: 'settings', tab: 'mailboxes', section: 'disposable' }); }}>
               <TimerIcon size={15} /> Disposable addresses… + New address
             </button>}
             <button className="switch-foot" onClick={() => { setOpen(false); navigate({ page: 'settings', tab: 'mailboxes' }); }}>

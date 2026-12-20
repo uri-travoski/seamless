@@ -1,6 +1,6 @@
-/** Settings → Disposable (T3 F-25, T10.2): aliases on your own domain that you can Stop / Start; their mail is deleted after a week unless kept. */
+/** Settings → Accounts → Disposable addresses (T3 F-25, T10.2): aliases on your own domain that you can Stop / Start; their mail is deleted after a week unless kept. */
 import { useCallback, useEffect, useState } from 'react';
-import type { ApiDisposable } from '@seamless/shared';
+import type { ApiDisposable, ApiEmail } from '@seamless/shared';
 import { api } from '../../api/client.ts';
 import { toast, undoToast } from '../../toast.ts';
 import { navigate } from '../../router.ts';
@@ -20,6 +20,29 @@ export async function stopWithUndo(id: number, after?: () => void): Promise<void
     after?.();
     undoToast('Address stopped — new mail goes to the Bin for a while, then is deleted', () => { void api.post(`/api/disposable/${id}/start`).then(() => { toast('Address started'); after?.(); }, () => toast('Could not start it again', 'error')); });
   } catch (e: any) { toast(e?.message ?? 'Could not stop', 'error'); }
+}
+
+export async function stopReceivingMail(email: ApiEmail, after?: () => void): Promise<void> {
+  const address = email.disposable?.address ?? email.catchAllStopAddress;
+  if (!address) return;
+  try {
+    const { stopBinDays, stopCap } = await api.get<{ stopBinDays: number; stopCap: number }>('/api/disposable/settings');
+    if (!window.confirm(`Stop receiving mail at ${address}?\n\nNew mail will go straight to the Bin, marked as read, without a notification or Inbox entry. This lasts for up to ${stopBinDays} days or ${stopCap} messages, whichever comes first. Later arrivals are discarded. Existing mail stays where it is, and normal Bin retention applies.`)) return;
+    if (email.disposable) {
+      await stopWithUndo(email.disposable.id, after);
+      return;
+    }
+    const stopped = await api.post<ApiDisposable>(`/api/messages/${email.id}/stop-catch-all`);
+    after?.();
+    undoToast(`Stopped mail to ${address}`, () => {
+      void api.post(`/api/disposable/${stopped.id}/start`).then(
+        () => { toast('Address started'); after?.(); },
+        () => toast('Could not start it again', 'error'),
+      );
+    });
+  } catch (reason) {
+    toast(reason instanceof Error ? reason.message : 'Could not stop mail to this address', 'error');
+  }
 }
 
 /** Keep one message (or all mail from an address) so the one-week rule leaves it alone. */

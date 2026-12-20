@@ -5,8 +5,8 @@ import { assertLive } from '../../mode.ts';
  * verifiably stored (row exists + blob readable).
  */
 import { q, one, run } from '../../db.ts';
-import { decrypt } from '../../crypto.ts';
-import { getBlob } from '../../s3.ts';
+import { decrypt, sha256 } from '../../crypto.ts';
+import { SAFE_DELETE_ALL, verifyBlob } from '../../classify/safedelete.ts';
 import { ingestLocal } from '../../mail/localbox.ts';
 import { syncManager, type AccountRow, type NewMailEvent } from '../../imap/sync.ts';
 import { Pop3Client } from './pop3client.ts';
@@ -16,11 +16,11 @@ export interface PollResult { fetched: number; deleted: number; error: string | 
 const DAY = 86_400_000;
 const running = new Set<number>();
 
-async function verifiedStored(rowId: number | null): Promise<boolean> {
+async function verifiedStored(rowId: number | null, raw?: Buffer): Promise<boolean> {
   if (!rowId) return false;
   const row = await one<{ s3_key: string | null }>('SELECT s3_key FROM messages WHERE id = ?', [rowId]);
-  if (!row?.s3_key) return false;
-  try { await getBlob(row.s3_key); return true; } catch { return false; }
+  if (!row?.s3_key || (raw && !row.s3_key.endsWith('/' + sha256(raw) + '.eml'))) return false;
+  return verifyBlob(row.s3_key);
 }
 
 export function pop3ClientFor(acct: AccountRow, timeoutMs?: number): Pop3Client {
@@ -32,10 +32,11 @@ export function pop3ClientFor(acct: AccountRow, timeoutMs?: number): Pop3Client 
 
 export async function pollPop3(accountId: number): Promise<PollResult> {
   assertLive('receiving mail');
-  const acct = await one<AccountRow>("SELECT * FROM accounts WHERE id = ? AND inbound_kind = 'pop3'", [accountId]);
+  const acct = await one<AccountRow>("SELECT * FROM accounts WHERE id = ? AND inbound_kind = 'pop3' AND NOT catchall AND NOT archived", [accountId]);
   if (!acct) return { fetched: 0, deleted: 0, error: 'not a POP3 account' };
   if (running.has(accountId)) return { fetched: 0, deleted: 0, error: null };
   running.add(accountId);
+  const usesUnifiedSetting = acct.safe_delete_mode === SAFE_DELETE_ALL;
   const prev = syncManager.status(accountId);
   let fetched = 0, deleted = 0;
   const client = pop3ClientFor(acct);
@@ -63,19 +64,21 @@ export async function pollPop3(accountId: number): Promise<PollResult> {
             aiCategorize: !!acct.ai_categorize,
           } satisfies NewMailEvent);
         }
-        if (acct.pop3_leave_on_server === false && await verifiedStored(result.rowId)) {
+        if (!usesUnifiedSetting && acct.pop3_leave_on_server === false && await verifiedStored(result.rowId)) {
           await client.dele(n); deleted++;
         }
       }
     }
 
     // delete-after-N-days: only old, still-on-server, verifiably stored messages
-    if (acct.pop3_leave_on_server !== false && acct.pop3_delete_after_days && acct.pop3_delete_after_days > 0) {
-      const cutoff = Date.now() - acct.pop3_delete_after_days * DAY;
+    const grace = usesUnifiedSetting ? (acct.safe_delete_enabled ? acct.safe_delete_grace_days : null)
+      : acct.pop3_leave_on_server === false ? null : acct.pop3_delete_after_days ?? null;
+    if (grace !== null) {
+      const cutoff = Date.now() - grace * DAY;
       for (const [n, uidl] of ids) {
         const s = seen.get(uidl);
         if (!s || Number(s.fetched_at) > cutoff) continue;
-        if (!(await verifiedStored(s.message_row_id))) continue;
+        if (!(await verifiedStored(s.message_row_id, usesUnifiedSetting ? await client.retr(n) : undefined))) continue;
         await client.dele(n); deleted++;
       }
     }

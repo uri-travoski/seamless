@@ -30,19 +30,21 @@ Regular Seamless can fetch mail, keep a local copy, and remove the provider’s 
 
 | What you want | How to do it |
 | --- | --- |
-| Keep recent mail at the provider and remove older mail automatically | Use **IMAP Safe delete**. Set a grace period and choose whether to move the provider’s copy to Trash or permanently delete it. |
-| Remove messages after fetching | Use a **POP3 mailbox**. Turn off **Leave messages on the server** for removal after saving, or leave it on and set **Delete from server after N days**. POP3 downloads only what the provider exposes. Provider folders and labels are unavailable over POP3. |
-| Drain a dedicated mailbox that receives mail for your domain | In **Settings → Accounts**, [set up catch-all delivery](16-disposable.md#set-up-a-catch-all-mailbox-from-accounts) and choose **Delete from the provider after processing**. Seamless checks that the message was stored before removing it from the provider. |
+| Keep Seamless as the primary copy and free up provider storage | In **Settings → Accounts**, open **Safe delete** on an IMAP mailbox. Set **0 days** to remove verified provider copies at the next cleanup, or set a grace period to keep recent mail at the provider. |
+| Use POP3 with provider cleanup | Open **Safe delete** on the POP3 account. POP3 exposes only the messages your provider makes available over POP3. Use IMAP to include folders such as Sent and Drafts. |
+| Drain a mailbox that receives catch-all mail for your domain | [Set up catch-all delivery](16-disposable.md#set-up-a-catch-all-mailbox-from-accounts), then use **Safe delete** on that account. Inbox mail follows catch-all routing. With IMAP, Seamless also saves and clears the other accessible provider folders. |
 | Keep a searchable backup and leave the provider’s mailbox intact | Use [Seamless Viewer’s read-only IMAP backup](30-viewing-old-mail.md#back-up-a-live-mailbox-over-imap). It keeps archived copies even after messages disappear upstream. |
 
-### Set up IMAP Safe delete
+### Set up Safe delete
 
-1. Open **Settings → Accounts** and select **Safe delete** on the IMAP account. It starts off.
-2. Set the grace period. Seamless uses the age of each message. Eligible messages are in Inbox, Archive, or custom folders. Sent, Drafts, Spam, and Trash are outside this cleanup.
-3. Check the preview count. Choose **Move to origin Trash** to keep a recoverable copy at the provider for as long as its Trash policy allows. Choose **Expunge at origin immediately** for permanent removal when the cleanup runs.
-4. Enable Safe delete and save. Before queueing each removal, Seamless reads the original email file from storage and verifies its checksum. If verification fails, the provider’s copy stays in place.
+1. Open **Settings → Accounts → Mailboxes**. Select **Safe delete** on the connected account. It starts off for new accounts.
+2. Set **Keep mail at the provider for (days)**. Use **0** to remove each provider copy with no extra waiting after verification. A positive number gives you time to use recent mail in provider webmail or on a second mail client. The preview on a standard IMAP account shows messages ready for a checksum check.
+3. Enable Safe delete and save. IMAP cleanup covers every accessible folder, including Inbox, Archive, Sent, Drafts, Spam, Trash, and custom folders or labels. Seamless compares the provider message with the saved original before expunging the provider copy. If Seamless cannot verify the copy or the provider cannot safely expunge the individual message, the provider copy stays. Prior cleanup settings stay in effect until you explicitly save the new setting.
+4. Standard IMAP cleanup runs hourly. Catch-all and POP3 cleanup run with their mailbox checks. Messages can still use provider quota while awaiting import or verification. Gmail may pass messages through its Trash as part of permanent cleanup. Provider quotas can take time to refresh, and mail the provider does not expose to Seamless over the selected protocol stays there.
 
-Before making Seamless your only copy, set a separate backup bucket and enable **Include emails** in **Settings → Backup**. This backs up the original messages and attachments along with the database. Check Seamless’s own [Trash and retention settings](27-trash-retention.md) for how long local mail is kept. [Backup and restore](11-backup-restore.md)
+For example, if your provider gives you 1 GB and Seamless is where you read and send mail, set **0 days**. A new message in Inbox, a sent copy in Sent, and a saved draft in Drafts each become eligible after Seamless has a verified copy. Continue editing saved drafts in Seamless. The copies cleared from the provider disappear from other clients connected to that provider.
+
+Before making Seamless your primary copy, set a separate backup bucket and enable **Include emails** in **Settings → Backup**. This backs up the original messages and attachments along with the database. Seamless applies its own [Trash and retention settings](27-trash-retention.md) to local copies. [Backup and restore](11-backup-restore.md)
 
 ## Sending through a provider
 

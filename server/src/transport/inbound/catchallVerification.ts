@@ -17,6 +17,7 @@ interface CatchAllProbe {
   domain: string;
   token: string;
   address: string;
+  intakeEmail: string;
   subject: string;
   settings: string;
   sentAt: number;
@@ -36,7 +37,7 @@ export function beginCatchAllProbe(account: AccountRow, domain: string): CatchAl
   const token = randomBytes(16).toString('hex');
   const probe: CatchAllProbe = {
     domain, token, address: `seamless-check-${token}@${domain}`, subject: SUBJECT_PREFIX + token,
-    settings: sourceSettings(account), sentAt: now, state: 'waiting',
+    intakeEmail: account.email, settings: sourceSettings(account), sentAt: now, state: 'waiting',
   };
   probes.set(account.id, probe);
   return probe;
@@ -56,7 +57,7 @@ export function clearCatchAllProbe(accountId: number, token: string): void {
 export function observeCatchAllProbe(accountId: number, subject: string | undefined, raw: Buffer): boolean {
   const probe = probes.get(accountId);
   if (!probe || subject !== probe.subject || Date.now() - probe.sentAt >= PROBE_LIFETIME) return false;
-  const recipient = detectRecipient(raw, [probe.address], [probe.domain]);
+  const recipient = detectRecipient(raw, [probe.address], [probe.domain], probe.intakeEmail);
   if (recipient?.address === probe.address) probe.state = 'verified';
   else if (probe.state !== 'verified') probe.state = 'recipient-mismatch';
   return true;

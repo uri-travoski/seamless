@@ -24,9 +24,7 @@ export default function AccountCatchAllSetup({ source, onDone, onCancel }: {
   onCancel: () => void;
 }) {
   const domainId = useId();
-  const afterId = useId();
   const [domain, setDomain] = useState(source.email.split('@').at(-1) ?? '');
-  const [after, setAfter] = useState(source.inboundKind === 'pop3' ? 'leave' : 'move');
   const [probe, setProbe] = useState<Probe | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -74,7 +72,7 @@ export default function AccountCatchAllSetup({ source, onDone, onCancel }: {
     setError('');
     try {
       await api.post('/api/catchall/enable-verified', {
-        accountId: source.id, domains: [domain.trim()], after, verificationToken: probe.token,
+        accountId: source.id, domains: [domain.trim()], verificationToken: probe.token,
       });
       onDone();
     } catch (reason) {
@@ -88,20 +86,13 @@ export default function AccountCatchAllSetup({ source, onDone, onCancel }: {
     <div className="wizard">
       <h2>Set up catch-all delivery</h2>
       <p className="settings-desc">Configure catch-all delivery for your domain at your mail provider first. It should deliver to <strong>{source.email}</strong>. Seamless sends a test to a random address and checks whether that mailbox receives it with the original recipient intact.</p>
-      <p className="settings-desc">Use a dedicated mailbox. Enabling routing makes it an intake source and takes its ordinary inbox out of the mailbox switcher. Mail in the provider’s Inbox is routed by recipient, and mail to addresses you haven’t created is held under Unknown addresses for one week by default.</p>
+      <p className="settings-desc">Use a dedicated mailbox. Enabling routing makes it an intake source and takes its ordinary inbox out of the mailbox switcher. Mail in the provider’s Inbox is routed by recipient, and mail to addresses you haven’t created goes to the Inbox by default. The domain policy is under Accounts → Disposable addresses.</p>
       <div className="field">
         <label htmlFor={domainId}>Catch-all domain</label>
         <input id={domainId} className="text-input" value={domain} autoComplete="off" spellCheck={false} disabled={busy}
           onChange={(event) => { setDomain(event.target.value); setProbe(null); setError(''); }} />
       </div>
-      <div className="field">
-        <label htmlFor={afterId}>Provider copy after Seamless processes the message</label>
-        <select id={afterId} className="text-input" value={after} disabled={busy} onChange={(event) => setAfter(event.target.value)}>
-          {source.inboundKind !== 'pop3' && <option value="move">Move to Seamless processed, then remove after 14 days</option>}
-          <option value="leave">Leave at the provider</option>
-          <option value="delete">Delete from the provider after processing</option>
-        </select>
-      </div>
+      <p className="settings-desc">Manage provider copies with Safe delete on this account card.</p>
       {probe && <p role="status" className="settings-desc">
         {probe.state === 'waiting' && <>Waiting for <strong>{probe.address}</strong> to arrive. Check the provider setup if it doesn’t arrive.</>}
         {probe.state === 'verified' && <>Verified. Mail to <strong>{probe.address}</strong> reached {source.email}.</>}

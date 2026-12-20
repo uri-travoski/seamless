@@ -160,6 +160,7 @@ export interface ApiEmail {
   /** T6.2: set client-side from the query response ('Matched in invoice.pdf: …'). */
   attachmentMatch?: { filename: string; snippet: string; page?: number } | null;
   bounced: { recipient: string; status: string; diagnostic: string }[] | null; // T3 F-22: delivery failed for these
+  catchAllStopAddress?: string;
   disposable: { id: number; address: string; label: string; status: 'active' | 'stopped'; kept: boolean; deleteAt: number | null } | null; // T3 F-25
 }
 

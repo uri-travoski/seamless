@@ -1,3 +1,5 @@
+import DisposableSettings from './DisposableSettings.tsx';
+import { navigate, useRouter } from '../../router.ts';
 import AccountCatchAllSetup, { canSetUpCatchAll, type CatchAllSource } from './AccountCatchAllSetup.tsx';
 /**
  * Settings → Mailboxes (T1 F-09). Tab 1: a card per mailbox (status, categories, last sync)
@@ -235,9 +237,8 @@ export function Wizard({ initial, categories, onDone }: { initial: Form; categor
                 </div>
                 <div className="field-row">
                   <div className="field"><label>Check every (minutes)</label><input className="text-input" type="number" min={1} value={f.pop3IntervalMin} onChange={(e) => set('pop3IntervalMin', Math.max(1, Number(e.target.value) || 1))} /></div>
-                  <div className="field"><label>Delete from server after (days)</label><input className="text-input" type="number" min={1} value={f.pop3DeleteAfterDays} disabled={!f.pop3LeaveOnServer} placeholder="never" onChange={(e) => set('pop3DeleteAfterDays', e.target.value ? Number(e.target.value) : '')} /></div>
                 </div>
-                <label className="checkbox-line"><input type="checkbox" checked={f.pop3LeaveOnServer} onChange={(e) => set('pop3LeaveOnServer', e.target.checked)} /> Leave messages on the server (otherwise each one is deleted once Seamless has stored it)</label>
+                <p className="settings-desc">Use Safe delete on the account card to manage provider copies.</p>
               </>
             ) : isOauth ? <p className="settings-desc">This mailbox signs in with {f.kind === 'gmail' ? 'Google' : 'Microsoft'} (OAuth); there's no password to enter.</p> : (
               <>
@@ -485,7 +486,14 @@ function CategoryManager({ categories, mailboxes, reload, onCatchAll }: {
 
 export default function MailboxSettings() {
   const overview = useMail((s) => s.overview);
+  const route = useRouter((state) => state.route);
+  const disposable = route.page === 'settings' && route.section === 'disposable';
   const [tab, setTab] = useState<'mailboxes' | 'categories'>('mailboxes');
+  const choose = (selected: 'mailboxes' | 'categories') => {
+    setTab(selected);
+    if (disposable) navigate({ page: 'settings', tab: 'mailboxes' });
+  };
+  const openDisposable = () => navigate({ page: 'settings', tab: 'mailboxes', section: 'disposable' });
   const [accounts, setAccounts] = useState<any[]>([]);
   const [form, setForm] = useState<Form | null>(null);
   const [panel, setPanel] = useState<{ kind: 'safe' | 'learn' | 'push' | 'share'; id: number } | null>(null);
@@ -506,6 +514,7 @@ export default function MailboxSettings() {
   useEffect(() => { const t = setInterval(() => void api.get<any[]>('/api/accounts').then(setAccounts).catch(() => {}), 10_000); return () => clearInterval(t); }, []);
 
   const categories = overview?.categories ?? [];
+  const monitorCategory = categories.find((category) => category.key === 'monitor');
   const disposableCategory = categories.find((category) => category.key === 'disposable');
 
   const edit = (a?: any, inboundKind: Form['inboundKind'] = 'imap') => {
@@ -564,11 +573,12 @@ export default function MailboxSettings() {
     <div>
       <h2>Accounts</h2>
       <div className="tabs" role="tablist">
-        <button role="tab" aria-selected={tab === 'mailboxes'} className={`tab ${tab === 'mailboxes' ? 'on' : ''}`} onClick={() => setTab('mailboxes')}>Mailboxes</button>
-        <button role="tab" aria-selected={tab === 'categories'} className={`tab ${tab === 'categories' ? 'on' : ''}`} onClick={() => setTab('categories')}>Categories</button>
+        <button role="tab" aria-selected={!disposable && tab === 'mailboxes'} className={`tab ${!disposable && tab === 'mailboxes' ? 'on' : ''}`} onClick={() => choose('mailboxes')}>Mailboxes</button>
+        <button role="tab" aria-selected={!disposable && tab === 'categories'} className={`tab ${!disposable && tab === 'categories' ? 'on' : ''}`} onClick={() => choose('categories')}>Categories</button>
+        <button role="tab" aria-selected={disposable} className={`tab ${disposable ? 'on' : ''}`} onClick={openDisposable}>Disposable addresses</button>
       </div>
 
-      {tab === 'categories' ? <CategoryManager categories={categories} mailboxes={accounts} reload={load} onCatchAll={setCatchAllSource} /> : (
+      {disposable ? <DisposableSettings /> : tab === 'categories' ? <CategoryManager categories={categories} mailboxes={accounts} reload={load} onCatchAll={setCatchAllSource} /> : (
         <>
           <p className="settings-desc">Each connected email account is a mailbox. Group them into categories (Work, Personal, Disposable…) and switch between them from the top-right.</p>
           <div className="mbx-cards">
@@ -596,10 +606,10 @@ export default function MailboxSettings() {
                     {!a.gmailTakeout && <button className="btn" onClick={() => edit(a)}>Edit</button>}
                     {disposableCategory && a.categoryIds?.includes(disposableCategory.id) && canSetUpCatchAll(a) &&
                       <button className="btn" onClick={() => setCatchAllSource(a)}>Set up catch-all</button>}
-                    {a.catchall && <a className="btn ghost" href="/settings/disposable">Manage catch-all</a>}
+                    {a.catchall && <button className="btn ghost" onClick={openDisposable}>Manage catch-all</button>}
                     {a.inboundKind === 'push' && <button className="btn ghost" aria-expanded={panel?.kind === 'push' && panel.id === a.id} onClick={() => setPanel(panel?.kind === 'push' && panel.id === a.id ? null : { kind: 'push', id: a.id })}>Cloudflare setup</button>}
                     <button className="btn ghost" aria-expanded={panel?.kind === 'share' && panel.id === a.id} onClick={() => setPanel(panel?.kind === 'share' && panel.id === a.id ? null : { kind: 'share', id: a.id })}>Share with…</button>
-                    {!a.gmailTakeout && <button className="btn ghost" aria-expanded={panel?.kind === 'safe' && panel.id === a.id} onClick={() => setPanel(panel?.kind === 'safe' && panel.id === a.id ? null : { kind: 'safe', id: a.id })}>Safe delete</button>}
+                    {!a.gmailTakeout && (a.catchall || a.inboundKind === 'pop3' || (a.inboundKind === 'imap' && !a.categoryIds?.includes(monitorCategory?.id))) && <button className="btn ghost" aria-expanded={panel?.kind === 'safe' && panel.id === a.id} onClick={() => setPanel(panel?.kind === 'safe' && panel.id === a.id ? null : { kind: 'safe', id: a.id })}>Safe delete</button>}
                     {a.kind === 'gmail' && <button className="btn ghost" aria-expanded={panel?.kind === 'learn' && panel.id === a.id} onClick={() => setPanel(panel?.kind === 'learn' && panel.id === a.id ? null : { kind: 'learn', id: a.id })}>Learn</button>}
                     <button className="btn ghost danger" onClick={() => void remove(a)}>Remove</button>
                   </div>

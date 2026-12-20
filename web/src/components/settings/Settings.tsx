@@ -21,7 +21,6 @@ import DevicesSettings from './DevicesSettings.tsx';
 import BackupSettings from './BackupSettings.tsx';
 import ArchivesSettings from './ArchivesSettings.tsx';
 import SendingSettings from './SendingSettings.tsx';
-import DisposableSettings from './DisposableSettings.tsx';
 import BusinessSettings from './BusinessSettings.tsx';
 import ContactsSettings from './ContactsSettings.tsx';
 import IntegrationsSettings from './IntegrationsSettings.tsx';
@@ -32,7 +31,7 @@ import { useMail, scopeToSlug } from '../../state/mail.ts';
 import { navigate, useRouter } from '../../router.ts';
 import {
   SettingsIcon, MailboxIcon, TagIcon, FilterIcon, SparkleIcon, UsersIcon, LogoutIcon, BackIcon, RulesIcon, ImportIcon,
-  LogsIcon, DevicesIcon, ContactsIcon, SentIcon, BackupIcon, PaletteIcon, TemplateIcon, BellIcon, LockIcon, HelpIcon, KeyboardIcon, HealthIcon, TimerIcon, CloudIcon, KeyIcon, AuditIcon, ReadLaterIcon,
+  LogsIcon, DevicesIcon, ContactsIcon, SentIcon, BackupIcon, PaletteIcon, TemplateIcon, BellIcon, LockIcon, HelpIcon, KeyboardIcon, HealthIcon, CloudIcon, KeyIcon, AuditIcon, ReadLaterIcon,
 } from '../../icons.tsx';
 import LeadSettings from './LeadSettings.tsx';
 import NewsletterSettings from './NewsletterSettings.tsx';
@@ -45,7 +44,6 @@ const TABS: Tab[] = [
   { id: 'general', name: 'General', group: 'Mail', Icon: SettingsIcon, C: GeneralSettings },
   { id: 'mailboxes', name: 'Accounts', group: 'Mail', Icon: MailboxIcon, C: MailboxSettings },
   { id: 'sending', name: 'Sending', group: 'Mail', Icon: SentIcon, C: SendingSettings },
-  { id: 'disposable', name: 'Disposable', group: 'Mail', Icon: TimerIcon, C: DisposableSettings },
   { id: 'businesses', name: 'Businesses', group: 'Business', Icon: ContactsIcon, C: BusinessSettings },
   { id: 'leads', name: 'Leads', group: 'Business', Icon: ContactsIcon, C: LeadSettings },
   { id: 'integrations', name: 'Integrations', group: 'Business', Icon: CloudIcon, C: IntegrationsSettings },
@@ -76,7 +74,7 @@ export const SETTINGS_TABS = TABS.map((t) => ({ id: t.id, name: t.name, group: t
 /** Manual page that explains each Settings tab (opened by the ? beside the tab title). */
 export const TAB_HELP: Record<string, string> = {
   general: '01-getting-started', appearance: '01-getting-started', mailboxes: '05-accounts-providers',
-  businesses: '18-businesses', disposable: '16-disposable', sending: '25-sending-receiving', labels: '02-reading-organizing',
+  businesses: '18-businesses', sending: '25-sending-receiving', labels: '02-reading-organizing',
   templates: '04-composing', notifications: '13-notifications', security: '12-security', encryption: '23-encryption',
   rules: '06-ai-automation', automation: '06-ai-automation', filters: '26-stopping-unwanted-senders', ai: '06-ai-automation',
   integrations: '20-integrations', leads: '21-leads', contacts: '32-contacts', devices: '08-devices-contacts',
@@ -96,6 +94,12 @@ export default function Settings({ tab }: { tab: string }) {
   const groups = [...new Set(tabs.map((t) => t.group))];
   const current = tabs.find((t) => t.id === id) ?? tabs[0]!;
   const route = useRouter((state) => state.route);
+  const disposable = !viewing && route.page === 'settings' && route.section === 'disposable';
+  useEffect(() => {
+    if (disposable && location.pathname === '/settings/disposable') {
+      navigate({ page: 'settings', tab: 'mailboxes', section: 'disposable' }, { replace: true });
+    }
+  }, [disposable]);
   const content = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const id = location.hash.slice(1);
@@ -148,7 +152,7 @@ export default function Settings({ tab }: { tab: string }) {
       </nav>
       <div className="settings-content" ref={content}>
         <a className="icon-btn settings-help-btn" title={`Help for ${current.name}`} aria-label={`Help for ${current.name}`}
-          href={viewing && current.id === 'mailboxes' ? '/help/30-viewing-old-mail' : TAB_HELP[current.id] ? `/help/${TAB_HELP[current.id]}` : '/help'} target="_blank" rel="noopener noreferrer"><HelpIcon size={18} /></a>
+          href={viewing && current.id === 'mailboxes' ? '/help/30-viewing-old-mail' : disposable ? '/help/16-disposable' : TAB_HELP[current.id] ? `/help/${TAB_HELP[current.id]}` : '/help'} target="_blank" rel="noopener noreferrer"><HelpIcon size={18} /></a>
         <current.C />
       </div>
     </section>

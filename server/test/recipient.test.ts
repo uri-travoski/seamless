@@ -21,6 +21,24 @@ describe('detectRecipient', () => {
     const r = detectRecipient(msg(['Delivered-To: me@gmail.test', 'X-Original-To: forwarded.abc@burn.test', 'To: me@gmail.test']), [], domains);
     expect(r).toMatchObject({ address: 'forwarded.abc@burn.test', source: 'x-original-to', known: false });
   });
+  it('uses Envelope-To when Delivered-To is only the intake mailbox', () => {
+    const r = detectRecipient(msg([
+      'Delivered-To: intake@burn.test',
+      'Envelope-to: original@burn.test',
+      'To: undisclosed-recipients:;',
+    ]), [], domains, 'intake@burn.test');
+    expect(r).toMatchObject({ address: 'original@burn.test', source: 'envelope-to' });
+  });
+
+  it('keeps direct delivery to the intake mailbox when no other delivery header identifies a recipient', () => {
+    const r = detectRecipient(msg([
+      'Delivered-To: intake@burn.test',
+      'Envelope-To: intake@burn.test',
+      'To: unrelated@burn.test',
+    ]), [], domains, 'intake@burn.test');
+    expect(r).toMatchObject({ address: 'intake@burn.test', source: 'delivered-to' });
+  });
+
   it('Bcc: no To match, the envelope header still names the address', () => {
     const r = detectRecipient(msg(['To: undisclosed-recipients:;', 'X-Envelope-To: secret@bin.test', 'Subject: s']), [], domains);
     expect(r).toMatchObject({ address: 'secret@bin.test', source: 'x-envelope-to' });

@@ -1,3 +1,4 @@
+import { protectedCatchAllAddress, stoppableCatchAllRecipient } from './disposable.ts';
 import { CONTACT_PARTICIPANT_MATCH } from './contact-match.ts';
 import type { ApiEmail, ApiMailbox, EmailQueryRequest, EmailQueryResponse, MailboxRole } from '@seamless/shared';
 import { q, one, run, bumpState, currentState, withTransaction, clientQuery } from '../db.ts';
@@ -140,8 +141,14 @@ export async function rowToApi(r: MsgRow, viewerId: number = r.user_id): Promise
   const fu = await one<{ id: number; due_at: number; status: string }>(
     `SELECT id, due_at, status FROM followups WHERE message_id = ? AND user_id = ? AND status IN ('waiting','due') ORDER BY id DESC LIMIT 1`, [r.id, r.user_id]);
   const bounces = await q<{ recipient: string; status: string; diagnostic: string }>('SELECT recipient, status, diagnostic FROM bounces WHERE message_id = ? AND user_id = ? ORDER BY id', [r.id, r.user_id]);
-  const disp = await one<{ id: number; address: string; label: string; status: 'active' | 'stopped' }>(
+  const disposable = await one<{ id: number; address: string; label: string; status: 'active' | 'stopped' }>(
     'SELECT d.id, d.address, d.label, d.status FROM disposable_addresses d JOIN messages m ON m.disposable_id = d.id WHERE m.id = ?', [r.id]);
+  const catchAllStopAddress = !disposable && r.user_id === viewerId && r.inbound_kind === 'push'
+    ? await stoppableCatchAllRecipient(r.account_id, r.delivered_to) : null;
+  const disp = disposable && !(await protectedCatchAllAddress(r.account_id, disposable.address)) ? disposable
+    : catchAllStopAddress ? await one<{ id: number; address: string; label: string; status: 'active' | 'stopped' }>(`
+        SELECT id, address, label, status FROM disposable_addresses WHERE account_id = ? AND address = ?
+      `, [r.account_id, catchAllStopAddress]) : null;
   const asg = await one<any>(`SELECT a.*, u.name AS assignee_name FROM assignments a LEFT JOIN users u ON u.id = a.assignee_id
     WHERE a.account_id = ? AND a.message_thread_id = ?`, [r.account_id, r.thread_id]);
   return {
@@ -187,6 +194,7 @@ export async function rowToApi(r: MsgRow, viewerId: number = r.user_id): Promise
     followupId: fu?.id ?? null,
     followupDueAt: fu ? new Date(Number(fu.due_at)).toISOString() : null,
     bounced: bounces.length ? bounces : null,
+    ...(!disp && catchAllStopAddress ? { catchAllStopAddress } : {}),
     disposable: disp ? { id: disp.id, address: disp.address, label: disp.label, status: disp.status, kept: !!r.keep_reason, deleteAt: r.delete_at ? Number(r.delete_at) : null } : null,
     followupStatus: fu ? (fu.status as 'waiting' | 'due') : null,
     newsletter: await newsletterInfo(viewerId, r),

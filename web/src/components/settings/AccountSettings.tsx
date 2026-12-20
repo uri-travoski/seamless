@@ -93,32 +93,43 @@ export function OauthSection({ onConnected }: { onConnected: () => void }) {
 
 /** Per-account safe delete: origin cleanup after verified archive. */
 export function SafeDeletePanel({ account, onClose, onSaved }: { account: any; onClose: () => void; onSaved: () => void }) {
-  const [enabled, setEnabled] = useState<boolean>(account.safeDeleteEnabled);
-  const [mode, setMode] = useState<string>(account.safeDeleteMode ?? 'trash');
-  const [graceDays, setGraceDays] = useState<number>(account.safeDeleteGraceDays ?? 30);
+  const legacy = account.catchall
+    ? account.safeDeleteMode !== 'expunge_all' && account.catchallAfter !== 'leave'
+    : account.safeDeleteMode !== 'expunge_all' && (account.safeDeleteEnabled
+      || (account.inboundKind === 'pop3' && (account.pop3LeaveOnServer === false || account.pop3DeleteAfterDays > 0)));
+  const [enabled, setEnabled] = useState<boolean>(!!account.safeDeleteEnabled || legacy);
+  const [graceDays, setGraceDays] = useState(account.safeDeleteEnabled && !account.catchall ? account.safeDeleteGraceDays : 0);
+  const [saving, setSaving] = useState(false);
+  const scope = account.inboundKind === 'pop3' ? 'all mail available over POP3' : 'mail from every provider folder';
   type Preview = { count: number; oldest: string | null; mirror: { count: number; createdAt: number } | null };
   const [preview, setPreview] = useState<Preview | null>(null);
 
   useEffect(() => {
     let current = true;
     setPreview(null);
+    if (account.catchall || account.inboundKind !== 'imap') return;
     const timer = setTimeout(() => {
       void api.get<Preview>(`/api/accounts/${account.id}/safe-delete/preview?graceDays=${graceDays}`)
         .then((result) => { if (current) setPreview(result); }).catch(() => {});
     }, 300);
     return () => { current = false; clearTimeout(timer); };
-  }, [account.id, graceDays]);
+  }, [account.id, account.catchall, account.inboundKind, graceDays]);
 
   const save = async () => {
-    if (enabled && !account.safeDeleteEnabled) {
-      const ok = window.confirm(
-        `Safe delete will REMOVE mail from ${account.email} at the provider once each message is verifiably archived in Seamless and older than ${graceDays} days.\n\n` +
-        `${mode === 'trash' ? 'Messages go to the provider Trash first (recoverable there ~30 days).' : 'Messages are expunged immediately at the provider.'}\n\nEnable?`);
-      if (!ok) return;
+    if (enabled && (!account.safeDeleteEnabled || legacy || graceDays < account.safeDeleteGraceDays)) {
+      const timing = graceDays === 0 ? 'with no waiting period' : `after a ${graceDays}-day waiting period`;
+      if (!window.confirm(`Permanently remove ${scope} for ${account.email} ${timing}? Seamless verifies each saved copy first.${account.catchall ? ' Mail discarded by your catch-all rules is also removed from the provider.' : ''}`)) return;
     }
-    await api.put(`/api/accounts/${account.id}/safe-delete`, { enabled, mode, graceDays });
-    toast(enabled ? 'Safe delete enabled — runs hourly' : 'Safe delete disabled');
-    onSaved(); onClose();
+    setSaving(true);
+    try {
+      await api.put(`/api/accounts/${account.id}/safe-delete`, { enabled, graceDays });
+      toast(enabled ? 'Safe delete enabled' : 'Safe delete disabled');
+      onSaved(); onClose();
+    } catch (reason) {
+      toast(reason instanceof Error ? reason.message : 'Could not save provider cleanup settings', 'error');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -126,9 +137,10 @@ export function SafeDeletePanel({ account, onClose, onSaved }: { account: any; o
       <header>
         <h3>Safe delete</h3>
         <p className="settings-desc">
-          Free up space at your mail provider. Seamless verifies the archived copy in S3 before removing the original.
+          Permanently remove {scope} after Seamless verifies its saved copy.
         </p>
       </header>
+      {legacy && <p className="settings-desc">This mailbox uses its previous cleanup settings. Save here to switch to Safe delete for {scope}.</p>}
       <label className="checkbox-line">
         <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
         <strong>Remove archived mail from the provider</strong>
@@ -136,15 +148,9 @@ export function SafeDeletePanel({ account, onClose, onSaved }: { account: any; o
       <div className="mailbox-settings-fields">
         <label className="field">
           <span>Keep mail at the provider for (days)</span>
-          <input className="text-input" type="number" min={1}
-            value={graceDays} onChange={(e) => setGraceDays(Number(e.target.value) || 30)} />
-        </label>
-        <label className="field">
-          <span>When the retention period ends</span>
-          <select className="text-input" value={mode} onChange={(e) => setMode(e.target.value)}>
-            <option value="trash">Move to the provider’s Trash</option>
-            <option value="expunge">Permanently delete at the provider</option>
-          </select>
+          <input className="text-input" type="number" min={0} max={36500} step={1}
+            value={graceDays} onChange={(e) => setGraceDays(Number(e.target.value))} />
+          <span className="hint">Set 0 to remove verified copies at the next cleanup.</span>
         </label>
       </div>
       {preview && (
@@ -157,7 +163,7 @@ export function SafeDeletePanel({ account, onClose, onSaved }: { account: any; o
         </p>
       )}
       <div className="settings-actions">
-        <button className="btn primary" onClick={() => void save()}>Save</button>
+        <button className="btn primary" disabled={saving || !Number.isInteger(graceDays) || graceDays < 0 || graceDays > 36500} onClick={() => void save()}>Save</button>
         <button className="btn ghost" onClick={onClose}>Cancel</button>
       </div>
     </section>

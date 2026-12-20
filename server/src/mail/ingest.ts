@@ -63,6 +63,8 @@ export interface IngestArgs {
   raw: Buffer;
   flags: Set<string>;
   internalDate: Date | null;
+  ignoreDisposable?: boolean;
+  exactDisposableRecipient?: boolean;
   deliveredTo?: string | null; // envelope recipient when the transport knows it (push inbound)
   gmailTakeout?: { key: string; labels: string[]; roles: string[] };
   onStored?: (client: PoolClient, rowId: number) => Promise<void>;
@@ -200,10 +202,12 @@ export async function ingestMessage(args: IngestArgs): Promise<IngestResult | nu
 
   // disposable addresses (F-25): link the row; paused/disposed mail leaves the Inbox quietly
   let disposableQuiet = false;
-  if (mailbox.role === 'inbox') {
+  if (mailbox.role === 'inbox' && !args.ignoreDisposable) {
     const disp = await applyOnIngest({
       userId, accountId: args.accountId, rowId, mailboxId: args.mailboxId, uid: args.uid, fromAddr: from.email, fromName: from.name,
-      candidates: [typeof deliveredTo === 'string' ? deliveredTo : null, ...to.map((a) => a.email), ...cc.map((a) => a.email)],
+      candidates: args.exactDisposableRecipient
+        ? [args.deliveredTo ?? null]
+        : [typeof deliveredTo === 'string' ? deliveredTo : null, ...to.map((a) => a.email), ...cc.map((a) => a.email)],
       isInbox: args.isLive,
     }).catch((err) => { console.error('[disposable] ingest hook failed:', err?.message ?? err); return null; });
     disposableQuiet = !!disp?.quiet;

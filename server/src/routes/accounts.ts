@@ -11,7 +11,7 @@ import { setAccountCategories, ensureBuiltinCategories } from '../mail/categorie
 import { testIncoming, testOutgoing, type ServerSpec } from '../mail/connTest.ts';
 import { syncManager, type AccountRow } from '../imap/sync.ts';
 import { broadcast } from '../ws.ts';
-import { sweepSafeDelete, safeDeletePreview } from '../classify/safedelete.ts';
+import { sweepSafeDelete, safeDeletePreview, SAFE_DELETE_ALL, SAFE_DELETE_ACCOUNTS } from '../classify/safedelete.ts';
 import { uid, isAdmin, accountToApi } from './util.ts';
 import { audit } from '../audit/log.ts';
 import { ensureLocalMailboxes } from '../mail/localbox.ts';
@@ -20,7 +20,7 @@ import { testPop3Incoming } from '../mail/connTest.ts';
 
 function validPreviewGrace(query: unknown): number | undefined {
   const days = Number((query as { graceDays?: string })?.graceDays);
-  return Number.isInteger(days) && days >= 1 && days <= 36500 ? days : undefined;
+  return Number.isInteger(days) && days >= 0 && days <= 36500 ? days : undefined;
 }
 
 export function register(app: FastifyInstance): void {
@@ -228,16 +228,31 @@ export function register(app: FastifyInstance): void {
   // ---- safe delete ----
   app.put('/api/accounts/:id/safe-delete', async (req, reply) => {
     const id = Number((req.params as any).id);
-    const existing = await one('SELECT id FROM accounts WHERE id = ? AND user_id = ?', [id, uid(req)]);
+    if (isViewing()) throw new ViewingModeError('changing provider cleanup');
+    const existing = await one<{ catchall: boolean; inbound_kind: string }>('SELECT catchall, inbound_kind FROM accounts WHERE id = ? AND user_id = ?', [id, uid(req)]);
     if (!existing) return reply.code(404).send({ error: 'not found' });
-    const b = req.body as { enabled: boolean; mode?: string; graceDays?: number };
-    await run('UPDATE accounts SET safe_delete_enabled = ?, safe_delete_mode = ?, safe_delete_grace_days = ? WHERE id = ?',
-      [!!b.enabled, b.mode === 'expunge' ? 'expunge' : 'trash', Math.max(1, Number(b.graceDays) || 30), id]);
+    const b = (req.body ?? {}) as { enabled?: boolean; graceDays?: number; mode?: string };
+    // Explicit modes from older clients retain their original scope.
+    const legacy = existing.inbound_kind === 'imap' && !existing.catchall && (b.mode === 'trash' || b.mode === 'expunge');
+    const graceDays = b.graceDays ?? (legacy ? 30 : 0);
+    if (typeof b.enabled !== 'boolean' || !Number.isInteger(graceDays) || graceDays < (legacy ? 1 : 0) || graceDays > 36500) {
+      return reply.code(400).send({ error: 'Choose a retention period from 0 to 36500 days.' });
+    }
+    const saved = await run(`
+      UPDATE accounts a SET safe_delete_enabled = ?, safe_delete_mode = ?, safe_delete_grace_days = ?,
+        catchall_after = CASE WHEN a.catchall THEN 'leave' ELSE a.catchall_after END
+      WHERE a.id = ? AND a.user_id = ?
+        AND (${SAFE_DELETE_ACCOUNTS} OR (NOT a.archived AND (a.inbound_kind = 'pop3' OR (a.catchall AND a.inbound_kind = 'imap'))))
+    `, [b.enabled, legacy ? b.mode : SAFE_DELETE_ALL, graceDays, id, uid(req)]);
+    if (!saved) return reply.code(409).send({ error: 'Safe delete requires a connected IMAP or POP3 mailbox with a retained archive.' });
+    if (existing.catchall) await syncManager.restartAccount(id);
+    else if (b.enabled && existing.inbound_kind === 'pop3') syncManager.kick(id);
+    else if (b.enabled) void sweepSafeDelete(Date.now(), uid(req), id).catch((error) => console.error('[safedelete]', error));
     return { ok: true };
   });
 
   app.get('/api/accounts/:id/safe-delete/preview', async (req) =>
-    safeDeletePreview(uid(req), Number((req.params as any).id), validPreviewGrace(req.query)));
+    safeDeletePreview(uid(req), Number((req.params as any).id), validPreviewGrace(req.query), true));
 
-  app.post('/api/safe-delete/run', async () => sweepSafeDelete());
+  app.post('/api/safe-delete/run', async (req) => sweepSafeDelete(Date.now(), uid(req)));
 }

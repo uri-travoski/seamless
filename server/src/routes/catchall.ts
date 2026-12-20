@@ -9,7 +9,7 @@ import { ensureLocalMailboxes } from '../mail/localbox.ts';
 import { syncManager, type AccountRow } from '../imap/sync.ts';
 import { createInbox, ingestPush, type PushInboxRow } from '../transport/inbound/push.ts';
 import { checkNow, testResults, destInboxFor, serialized } from '../transport/inbound/catchall.ts';
-import { createDisposable } from '../mail/disposable.ts';
+import { createDisposable, protectedCatchAllAddress } from '../mail/disposable.ts';
 import { listUnknown, getUnknown, heldRaw, blockUnknown, removeUnknown, POLICIES, normalizePolicy } from '../mail/unknown.ts';
 import { buildRaw, sendEmail } from '../mail/send.ts';
 import { resolveSendIdentity, effectivePayload } from '../business/sending.ts';
@@ -86,10 +86,10 @@ export function register(app: FastifyInstance): void {
       const clash = await conflictingDomain(domains, acct.id);
       if (clash) return reply.code(409).send({ error: `${clash.d} is already used by another inbox` });
       const pop3 = acct.inbound_kind === 'pop3';
-      let after = AFTER.includes(String(b.after)) ? String(b.after) : (acct.catchall ? acct.catchall_after! : pop3 ? 'leave' : 'move');
+      let after = AFTER.includes(String(b.after)) ? String(b.after) : (acct.catchall ? acct.catchall_after! : 'leave');
       if (pop3 && after === 'move') after = 'leave';   // POP3 has no folders
       const clean = Math.min(365, Math.max(1, Number(b.cleanDays) || acct.catchall_clean_days || 14));
-      const policy = POLICIES.includes(b.policy as any) ? String(b.policy) : 'quarantine';
+      const policy = POLICIES.includes(b.policy as any) ? String(b.policy) : requireVerification ? 'deliver' : 'quarantine';
 
       let dest = await destInboxFor(acct.id);
       if (!dest) {
@@ -270,6 +270,10 @@ export function register(app: FastifyInstance): void {
   });
 
   app.post('/api/catchall/unknown/:id/block', async (req, reply) => {
+    const unknown = await getUnknown(uid(req), Number((req.params as any).id));
+    if (unknown && await protectedCatchAllAddress(unknown.account_id, unknown.address)) {
+      return reply.code(409).send({ error: 'The main catch-all address is protected.' });
+    }
     const r = await blockUnknown(uid(req), Number((req.params as any).id));
     return r ? { ok: true } : reply.code(404).send({ error: 'not found' });
   });

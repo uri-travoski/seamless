@@ -156,9 +156,9 @@ const seen: TaskDef = {
     return purges(ctx, [
       { table: 'push_seen', where: 't.created_at < ?', params: [c] },
       // POP3 that leaves mail on the server needs the UIDL list to avoid fetching it twice: keep those
-      { table: 'pop3_seen', where: 't.fetched_at < ? AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = t.account_id AND a.pop3_leave_on_server = true)', params: [c] },
+      { table: 'pop3_seen', where: "t.fetched_at < ? AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = t.account_id AND (a.pop3_leave_on_server = true OR a.safe_delete_mode = 'expunge_all'))", params: [c] },
       // catch-all copies are moved/deleted after saving (not in "leave" mode); unfinished ones are never removed
-      { table: 'catchall_seen', where: "t.handled = true AND t.created_at < ? AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = t.account_id AND a.catchall_after = 'leave')", params: [c] },
+      { table: 'catchall_seen', where: "t.handled = true AND t.created_at < ? AND (t.outcome = 'safe-deleted' OR NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = t.account_id AND a.catchall_after = 'leave'))", params: [c] },
     ]);
   },
 };

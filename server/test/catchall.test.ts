@@ -33,7 +33,7 @@ async function wipeProvider() {
   const c = imap(); await c.connect();
   try {
     for (const mb of await c.list()) {
-      if (mb.path !== 'INBOX' && mb.path !== PROCESSED_FOLDER) continue;
+      if (!['INBOX', PROCESSED_FOLDER, 'Sent', 'Drafts', 'Trash', 'Junk', 'Customers'].includes(mb.path)) continue;
       const lock = await c.getMailboxLock(mb.path);
       try { if (c.mailbox && typeof c.mailbox !== 'boolean' && c.mailbox.exists > 0) await c.messageDelete('1:*'); } finally { lock.release(); }
     }
@@ -75,7 +75,87 @@ beforeEach(async () => {
 });
 afterAll(async () => { await wipeProvider(); });
 
+describe('Safe delete across provider folders', () => {
+  async function populateFolders() {
+    const client = imap();
+    await client.connect();
+    try {
+      const existing = new Set((await client.list()).map(({ path }) => path));
+      for (const name of ['INBOX', 'Sent', 'Drafts', 'Trash', 'Junk', 'Customers']) {
+        if (!existing.has(name)) await client.mailboxCreate(name);
+        await client.append(name, mail('shop@burn.test', `Archived ${name}`), name === 'Drafts' ? ['\\Draft'] : []);
+      }
+    } finally { await client.logout(); }
+  }
+
+  it('expunges verified originals from normal IMAP folders and keeps their local rows', async () => {
+    const { syncManager } = await import('../src/imap/sync.ts');
+    const { sweepSafeDelete } = await import('../src/classify/safedelete.ts');
+    const accountId = await makeSource();
+    await populateFolders();
+    try {
+      await syncManager.restartAccount(accountId);
+      const rows = () => q<{ subject: string; origin_state: string; uid: string; s3_key: string }>(
+        'SELECT subject, origin_state, uid, s3_key FROM messages WHERE account_id = ? ORDER BY id', [accountId]);
+      await vi.waitFor(async () => expect(await rows()).toHaveLength(6), { timeout: 10000 });
+      const draft = (await rows()).find((r) => r.subject === 'Archived Drafts')!;
+      await run("UPDATE accounts SET safe_delete_enabled = true, safe_delete_mode = 'expunge_all', safe_delete_grace_days = 0 WHERE id = ?", [accountId]);
+      const customer = (await rows()).find((r) => r.subject === 'Archived Customers')!;
+      const original = blobStore.get(customer.s3_key)!;
+      blobStore.set(customer.s3_key, Buffer.from('corrupt'));
+      expect(await sweepSafeDelete()).toMatchObject({ queued: 5, failedVerify: 1 });
+      await vi.waitFor(async () => {
+        expect((await rows()).filter((r) => r.origin_state === 'removed')).toHaveLength(5);
+      }, { timeout: 10000 });
+      expect(await inFolder('Customers')).toEqual(['Archived Customers']);
+      blobStore.set(customer.s3_key, original);
+      expect(await sweepSafeDelete()).toMatchObject({ queued: 1, failedVerify: 0 });
+      await vi.waitFor(async () => {
+        expect((await rows()).filter((r) => r.origin_state === 'removed')).toHaveLength(6);
+      }, { timeout: 10000 });
+      for (const name of ['INBOX', 'Sent', 'Drafts', 'Trash', 'Junk', 'Customers']) expect(await inFolder(name)).toEqual([]);
+      expect((await rows()).find((r) => r.subject === draft.subject)?.origin_state).toBe('removed');
+    } finally { await syncManager.stopAccount(accountId); }
+  });
+
+  it('uses the same Safe delete setting for a catch-all and archives its non-Inbox mail', async () => {
+    const { destAccountId } = await setup('leave');
+    await createAddr('shop@burn.test');
+    const saved = await app.inject({ method: 'PUT', url: `/api/accounts/${src}/safe-delete`, headers: { cookie }, payload: { enabled: true, graceDays: 0 } });
+    expect(saved.statusCode).toBe(200);
+    const { syncManager } = await import('../src/imap/sync.ts');
+    await syncManager.stopAccount(src);
+    await populateFolders();
+    expect(await checkNow(src)).toMatchObject({ routed: 6, finished: 6, failed: 0 });
+    expect(await inboxCount(destAccountId)).toBe(1);
+    expect(await q("SELECT id FROM messages WHERE account_id = ? AND origin_state = 'removed'", [src])).toHaveLength(5);
+    for (const name of ['INBOX', 'Sent', 'Drafts', 'Trash', 'Junk', 'Customers']) expect(await inFolder(name)).toEqual([]);
+  });
+});
+
 describe('catch-all over IMAP (GreenMail)', () => {
+  it('can stop an unregistered catch-all recipient from its message and protects the intake address', async () => {
+    const { destAccountId } = await setup('leave', ['demo.test']);
+    await run("UPDATE push_inboxes SET unknown_policy = 'deliver' WHERE account_id = ?", [destAccountId]);
+    await putOnProvider([mail('special@demo.test', 'Alias'), mail('bob@demo.test', 'Intake')]);
+    await checkNow(src);
+    const messages = await q<{ id: number; subject: string }>('SELECT id, subject FROM messages WHERE account_id = ?', [destAccountId]);
+    const { getMsgRow, rowToApi } = await import('../src/mail/store.ts');
+    const email = async (subject: string) => rowToApi((await getMsgRow(TEST_USER, String(messages.find((m) => m.subject === subject)?.id)))!);
+    expect((await email('Alias')).catchAllStopAddress).toBe('special@demo.test');
+    expect((await email('Intake')).catchAllStopAddress).toBeUndefined();
+    const stop = (subject: string) => app.inject({ method: 'POST',
+      url: `/api/messages/m${messages.find((m) => m.subject === subject)?.id}/stop-catch-all`, headers: { cookie } });
+    expect((await stop('Intake')).statusCode).toBe(409);
+    expect((await stop('Alias')).json()).toMatchObject({ address: 'special@demo.test', status: 'stopped' });
+    expect((await email('Alias')).disposable?.status).toBe('stopped');
+    await putOnProvider([mail('special@demo.test', 'After stop'), mail('bob@demo.test', 'Intake after stop')]);
+    await checkNow(src);
+    expect(await one(`SELECT b.role, m.unread FROM messages m JOIN mailboxes b ON b.id = m.mailbox_id
+      WHERE m.account_id = ? AND m.subject = 'After stop'`, [destAccountId])).toMatchObject({ role: 'trash', unread: false });
+    expect(await inboxCount(destAccountId)).toBe(3);
+  });
+
   it('routes active → Inbox, unknown → quarantine, moves the originals to "Seamless processed"; the source account lists nothing', async () => {
     const { destAccountId } = await setup();
     const a = await createAddr('shop.k7f2q9@burn.test');
@@ -129,6 +209,16 @@ describe('catch-all over IMAP (GreenMail)', () => {
     await checkNow(src);
     expect((await one<any>('SELECT disposable_id FROM messages WHERE account_id = ?', [destAccountId])).disposable_id).toBe(a.id);
     expect(await q('SELECT 1 FROM unknown_addresses')).toHaveLength(0);
+  });
+
+  it('routes an original envelope recipient when Delivered-To points to the intake mailbox on the same domain', async () => {
+    const { destAccountId } = await setup('leave', ['demo.test']);
+    const address = await createAddr('original@demo.test');
+    const raw = mail('bob@demo.test', 'Intake forwarding', { to: 'undisclosed-recipients:;' });
+    await putOnProvider([Buffer.concat([Buffer.from('Envelope-to: original@demo.test\r\n'), raw])]);
+    expect(await checkNow(src)).toMatchObject({ routed: 1, error: null });
+    expect(await one('SELECT disposable_id FROM messages WHERE account_id = ?', [destAccountId]))
+      .toEqual({ disposable_id: address.id });
   });
 
   it('delete mode removes the provider copy only after it is stored', async () => {
@@ -240,7 +330,7 @@ describe('catch-all over IMAP (GreenMail)', () => {
 
 describe('verified catch-all setup from Accounts', () => {
   it('requires the random test in the selected Inbox before changing routing', async () => {
-    const accountId = await makeSource('bob@demo.test', 'smtp.demo.test');
+    const accountId = await makeSource('bob@burn.test', 'smtp.demo.test');
     const otherId = await makeSource('other@demo.test');
     const { ingestLocal } = await import('../src/mail/localbox.ts');
     const { syncManager } = await import('../src/imap/sync.ts');
@@ -270,7 +360,10 @@ describe('verified catch-all setup from Accounts', () => {
     expect((await status()).json()).toEqual({ state: 'recipient-mismatch' });
     expect((await enable(token)).statusCode).toBe(409);
 
-    expect(await ingestLocal(accountId, 'inbox', raw)).toBeNull();
+    const mxRouteDelivery = Buffer.concat([
+      Buffer.from(`Delivered-To: bob@burn.test\r\nEnvelope-to: ${address}\r\n`), raw,
+    ]);
+    expect(await ingestLocal(accountId, 'inbox', mxRouteDelivery)).toBeNull();
     expect((await status()).json()).toEqual({ state: 'verified' });
     expect((await enable(token, 'another.test')).statusCode).toBe(409);
     const enabled = await enable(token);
@@ -278,7 +371,7 @@ describe('verified catch-all setup from Accounts', () => {
     await syncManager.stopAccount(accountId);
     const dest = (await destInboxFor(accountId))!;
     expect(dest.domains).toEqual(['burn.test']);
-    expect(await routeMessage(dest, raw)).toMatchObject({ ok: true, outcome: 'test' });
+    expect(await routeMessage(dest, mxRouteDelivery, 'bob@burn.test')).toMatchObject({ ok: true, outcome: 'test' });
     expect(await one(`
       SELECT 1 FROM mailbox_category_members m JOIN mailbox_categories c ON c.id = m.category_id
       WHERE m.account_id = ? AND c.key = 'disposable'

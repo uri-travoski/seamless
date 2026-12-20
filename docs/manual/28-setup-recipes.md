@@ -111,5 +111,5 @@ See [Backup and restore](11-backup-restore.md) for what is included and what is 
    that category, use **Set up catch-all** on its account card.
 3. Confirm the domain and choose what to do with provider copies. Press **Send test mail**, wait for **Verified**, then
    press **Enable catch-all routing**.
-4. Use **Settings → Disposable → New address** to create a disposable address or **Unknown addresses** to handle held mail.
+4. Use **Settings → Accounts → Disposable addresses → New address** to create a disposable address or **Unknown addresses** to handle held mail.
    See the examples in [Disposable addresses](16-disposable.md).

@@ -2,7 +2,8 @@
  * Original-recipient detection for a catch-all mailbox (T10.1). A provider's catch-all delivers every
  * address of a domain into one mailbox, so the address the sender wrote to is found in the headers.
  * Order: Delivered-To, X-Original-To, Envelope-To, X-Envelope-To, then the To / Cc entries. The first
- * candidate that is a known disposable address or lives on a catch-all domain wins.
+ * candidate that is a known disposable address or lives on a catch-all domain wins. If Delivered-To names
+ * the intake mailbox, prefer an original recipient preserved in another delivery header.
  */
 export type RecipientSource = 'delivered-to' | 'x-original-to' | 'envelope-to' | 'x-envelope-to' | 'to' | 'cc';
 
@@ -40,18 +41,27 @@ export function addressesIn(value: string): string[] {
   return (v.match(EMAIL_RE) ?? []).map((a) => a.toLowerCase());
 }
 
-export function detectRecipient(raw: Buffer | string, known: Iterable<string>, domains: Iterable<string>): Recipient | null {
+export function detectRecipient(raw: Buffer | string, known: Iterable<string>, domains: Iterable<string>, intakeEmail?: string): Recipient | null {
   const knownSet = new Set([...known].map((a) => a.toLowerCase()));
   const domainSet = new Set([...domains].map((d) => d.toLowerCase()));
   const headers = headerValues(raw);
+  const intake = intakeEmail?.trim().toLowerCase();
+  let deliveryFallback: Recipient | null = null;
   for (const { header, source } of PRIORITY) {
+    if (deliveryFallback && (source === 'to' || source === 'cc')) return deliveryFallback;
     for (const value of headers.get(header) ?? []) {
       for (const address of addressesIn(value)) {
         const domain = address.slice(address.lastIndexOf('@') + 1);
-        if (knownSet.has(address)) return { address, domain, source, known: true };
-        if (domainSet.has(domain)) return { address, domain, source, known: false };
+        const known = knownSet.has(address);
+        if (!known && !domainSet.has(domain) && address !== intake) continue;
+        const recipient = { address, domain, source, known };
+        if (address === intake && (source === 'delivered-to' || deliveryFallback)) {
+          deliveryFallback ??= recipient;
+          continue;
+        }
+        return recipient;
       }
     }
   }
-  return null;
+  return deliveryFallback;
 }
