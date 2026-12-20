@@ -1,19 +1,19 @@
 import MonitorHistory from './MonitorHistory.tsx';
 import ViewerSearchResults, { viewerSearchQuery } from './ViewerSearchResults.tsx';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import type { ApiEmail } from '@seamless/shared';
+import type { ApiEmail, ApiLabel } from '@seamless/shared';
 import ArchiveHint from './ArchiveHint.tsx';
 import { AttachmentMatch } from './AttachmentMatch.tsx';
 import { AssigneeChip } from './SharedThread.tsx';
-import { useMail, PAGE, PAGINATE_AT, BULK_MAX, scopeName } from '../state/mail.ts';
+import { useMail, PAGE, PAGINATE_AT, BULK_MAX, scopeName, viewFilter, conversationKey, toggleConversationPin } from '../state/mail.ts';
 import { actions, runBulk } from '../state/actions.ts';
 import { useCompose } from '../state/compose.ts';
 import { keepMessage } from './settings/DisposableSettings.tsx';
 import LabelPicker from './LabelPicker.tsx';
 import { readableTextOn } from './LabelColorPicker.tsx';
 import { ContextMenu, type MenuPos } from './EmailMenu.tsx';
-import { IconContext } from '@phosphor-icons/react';
+import { IconContext, DotsThree, PushPin } from '@phosphor-icons/react';
 import {
   StarIcon, EyeIcon, AttachClipIcon, EnvelopeIcon, EnvelopeOpenIcon, ArchiveIcon, ArchiveToolbarIcon, JunkIcon, TrashIcon,
   TableViewIcon, SplitViewIcon, CompactIcon, ComfortableIcon, CloseIcon, NoteIcon, RestoreMailIcon, ReplyIcon, InboxIcon, SnoozeIcon,
@@ -25,15 +25,18 @@ import QuickStrip from './QuickStrip.tsx';
 import SnoozeButton from './SnoozeMenu.tsx';
 import { fmtSnoozeLong } from '../snoozeTimes.ts';
 import { DENSITY } from '../theme/registry.ts';
+import { dayKey, displayLocale, displayZone } from '../displayTime.ts';
+import './Inbox.css';
 
 const TOOLBAR_ICONS = { weight: 'regular' as const, size: 18 };
 
 function fmtDate(iso: string): string {
   const d = new Date(iso);
   const now = new Date();
-  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  if (d.getFullYear() === now.getFullYear()) return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
-  return d.toLocaleDateString([], { year: '2-digit', month: 'short', day: 'numeric' });
+  const options = { timeZone: displayZone() };
+  const locale = displayLocale();
+  if (dayKey(d) === dayKey(now)) return d.toLocaleTimeString(locale, { ...options, hour: 'numeric', minute: '2-digit' });
+  return d.toLocaleDateString(locale, { ...options, month: 'short', day: 'numeric', ...(dayKey(d).slice(0, 4) === dayKey(now).slice(0, 4) ? {} : { year: 'numeric' }) });
 }
 
 /** Received date — or, in the Snoozed view, when the message comes back. */
@@ -119,20 +122,30 @@ function MessageIndicators({ email }: { email: ApiEmail }) {
     <RiskFlag email={email} />
     {!viewing && <OpenBadge email={email} />}
     {email.hasNote && <span title="Personal note" role="img" aria-label="Has a private note"><NoteIcon size={18} weight="fill" className="note-flag" /></span>}
-    {email.hasAttachment && <span title="Has attachment" role="img" aria-label="Has attachment"><AttachClipIcon size={14} /></span>}
+    {email.hasAttachment && <span className="row-attachments" title={email.attachmentCount ? `${email.attachmentCount} attachments` : 'Has attachment'}>
+      <AttachClipIcon size={14} />{email.attachmentCount || null}
+    </span>}
+    {email.followupStatus && !viewing && <span className="followup-badge" title={email.followupStatus === 'due' ? 'Reminder due' : 'Waiting for reply'}><SnoozeIcon size={14} /></span>}
     <TtlBadge email={email} />
   </>;
 }
 
 /** Hover actions: archive, delete, read/unread, spam (T1 F-16). */
-function RowActions({ email }: { email: ApiEmail }) {
+function RowActions({ email, onMenu }: { email: ApiEmail; onMenu: RowProps['onMenu'] }) {
   const viewing = useSession((s) => s.mode === 'viewing');
+  const pins = useSession((s) => s.settings.inboxPins);
+  const pinned = pins?.includes(conversationKey(email)) ?? false;
+  const pinTitle = pinned ? 'Unpin conversation' : 'Pin conversation';
   const unread = email.keywords.$seen !== true;
   const inBin = email.mailboxRole === 'trash';
   const inSpam = email.mailboxRole === 'junk';
   const stop = (fn: () => void) => (e: React.MouseEvent) => { e.stopPropagation(); fn(); };
   return (
-    <span className="row-actions" onClick={(e) => e.stopPropagation()}>
+    <span className={`row-actions${pinned ? ' has-pin' : ''}`} onClick={(e) => e.stopPropagation()}>
+      {!viewing && <button className="icon-btn row-pin" title={pinTitle} aria-label={pinTitle} aria-pressed={pinned} onClick={stop(() => toggleConversationPin(email))}>
+        <PushPin size={16} weight={pinned ? 'fill' : 'regular'} />
+      </button>}
+      <button className="icon-btn row-more" title="More message actions" aria-label="More message actions" onClick={(event) => onMenu(event, email)}><DotsThree size={20} /></button>
       <button className="icon-btn" title={unread ? 'Mark read (Shift+I)' : 'Mark unread (Shift+U)'} onClick={stop(() => actions.markRead(email.id, unread))}>
         {unread ? <EnvelopeOpenIcon size={17} /> : <EnvelopeIcon size={17} />}
       </button>
@@ -179,14 +192,41 @@ function useSwipe(email: ApiEmail) {
 function useRowBits(email: ApiEmail) {
   const labels = useMail((s) => s.labels);
   const isChecked = useMail((s) => s.checked.has(email.id) || s.allMatching);
-  const chips = email.labelIds.map((id) => labels.find((l) => l.id === id)).filter(Boolean);
-  return { isChecked, chips, unread: email.keywords.$seen !== true, from: email.from[0] };
+  const chips = email.labelIds.map((id) => labels.find((l) => l.id === id)).filter((label): label is ApiLabel => !!label);
+  const browsing = useMail((s) => s.view.quick === 'attach' || /(?:^|\s)(?:has:attachment|filetype:|filename:)/i.test(s.view.query ?? ''));
+  const preview = browsing && email.attachmentNames?.length ? email.attachmentNames.join(', ') : email.preview;
+  return { isChecked, chips, preview, unread: email.keywords.$seen !== true, from: email.from[0] };
 }
 
-function Row({ email, selected, focused, onMenu }: { email: ApiEmail; selected: boolean; focused: boolean; onMenu: (e: React.MouseEvent, email: ApiEmail) => void }) {
+interface RowProps {
+  email: ApiEmail;
+  selected: boolean;
+  focused: boolean;
+  onMenu: (event: React.MouseEvent, email: ApiEmail) => void;
+}
+
+function SenderAvatar({ email, who }: { email: ApiEmail; who: string }) {
+  const showMailbox = useMail((s) => !s.scope.startsWith('account:'));
+  const initials = who.replace(/^To: /, '').trim().split(/\s+/).slice(0, 2)
+    .map((part) => [...part][0]?.toLocaleUpperCase()).join('');
+  return <span className="row-avatar">
+    <span aria-hidden="true">{initials || '·'}</span>
+    {showMailbox && <span className="row-mailbox" style={{ background: email.accountColor }} title={email.accountEmail} role="img" aria-label={`Mailbox ${email.accountEmail}`} />}
+  </span>;
+}
+
+function RowLabels({ labels }: { labels: ApiLabel[] }) {
+  return <>
+    {labels.slice(0, 2).map((label) => <span key={label.id} className="chip" title={label.name}
+      style={{ background: label.color, color: readableTextOn(label.color) }}>{label.name}</span>)}
+    {labels.length > 2 && <span className="row-label-overflow" title={labels.slice(2).map((label) => label.name).join(', ')}>+{labels.length - 2}</span>}
+  </>;
+}
+
+function Row({ email, selected, focused, onMenu }: RowProps) {
   const select = useMail((s) => s.select);
   const toggleChecked = useMail((s) => s.toggleChecked);
-  const { isChecked, chips, unread, from } = useRowBits(email);
+  const { isChecked, chips, preview, unread, from } = useRowBits(email);
   const swipe = useSwipe(email);
   const isSent = email.mailboxRole === 'sent';
   const who = isSent ? `To: ${email.to.map((a) => a.name || a.email).join(', ') || '—'}` : (from?.name || from?.email || '(unknown)');
@@ -196,8 +236,15 @@ function Row({ email, selected, focused, onMenu }: { email: ApiEmail; selected: 
       {swipe.dx !== 0 && <div className={`swipe-under ${swipe.dx < 0 ? 'left' : 'right'}`}>{swipe.dx < 0 ? <ArchiveIcon /> : <EnvelopeOpenIcon />}</div>}
       <div className={`msg-row ${unread ? 'unread' : 'read'} ${selected ? 'selected' : ''} ${focused ? 'keyboard-focused' : ''} ${isChecked ? 'checked' : ''}`}
         style={{ height: '100%', transform: swipe.dx ? `translateX(${swipe.dx}px)` : undefined }}
-        onClick={() => void select(email.id, { preferUnread: true })} onContextMenu={(e) => onMenu(e, email)} {...swipe.handlers}>
-        <span className="acct-bar" style={{ background: email.accountColor }} title={email.accountEmail} />
+        tabIndex={0} role="group" aria-label={`${who}, ${email.subject || 'No subject'}`}
+        onKeyDown={(event) => {
+          if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
+            event.preventDefault();
+            void select(email.id, { preferUnread: true });
+          }
+        }}
+      onClick={() => void select(email.id, { preferUnread: true })} onContextMenu={(e) => onMenu(e, email)} {...swipe.handlers}>
+        <SenderAvatar email={email} who={who} />
         <div className="star-col">
           <input type="checkbox" className="row-check" checked={isChecked} title="Select (x)" aria-label="Select"
             onClick={(e) => e.stopPropagation()} onChange={(e) => toggleChecked(email.id, e.target.checked)} />
@@ -216,43 +263,50 @@ function Row({ email, selected, focused, onMenu }: { email: ApiEmail; selected: 
           <div className="line2">
             <span className="subject">
               {email.subject || '(no subject)'}
-              <span className="snippet">{email.preview ? ` — ${email.preview}` : ''}</span>
+              <span className="snippet">{preview ? ` · ${preview}` : ''}</span>
             </span>
           </div>
           <AttachmentMatch email={email} />
           {chips.length > 0 && (
             <div className="chips">
-              {chips.map((l) => <span key={l!.id} className="chip" style={{ background: l!.color, color: readableTextOn(l!.color), ['--chip' as any]: l!.color }}>{l!.name}</span>)}
+              <RowLabels labels={chips} />
             </div>
           )}
         </div>
-        <RowActions email={email} />
+        <RowActions email={email} onMenu={onMenu} />
       </div>
     </div>
   );
 }
 
 /** Gmail-style dense single-line row. */
-function TableRow({ email, selected, focused, onMenu }: { email: ApiEmail; selected: boolean; focused: boolean; onMenu: (e: React.MouseEvent, email: ApiEmail) => void }) {
+function TableRow({ email, selected, focused, onMenu }: RowProps) {
   const select = useMail((s) => s.select);
   const toggleChecked = useMail((s) => s.toggleChecked);
-  const { isChecked, chips, unread, from } = useRowBits(email);
+  const { isChecked, chips, preview, unread, from } = useRowBits(email);
   const isSent = email.mailboxRole === 'sent';
   const who = isSent ? `To: ${email.to.map((a) => a.name || a.email).join(', ') || '—'}` : (from?.name || from?.email || '(unknown)');
 
   return (
     <div className={`msg-row table ${unread ? 'unread' : 'read'} ${selected ? 'selected' : ''} ${focused ? 'keyboard-focused' : ''} ${isChecked ? 'checked' : ''}`} style={{ height: '100%' }}
+      tabIndex={0} role="group" aria-label={`${who}, ${email.subject || 'No subject'}`}
+      onKeyDown={(event) => {
+        if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
+          event.preventDefault();
+          void select(email.id, { preferUnread: true });
+        }
+      }}
       onClick={() => void select(email.id, { preferUnread: true })} onContextMenu={(e) => onMenu(e, email)}>
-      <span className="acct-bar" style={{ background: email.accountColor }} title={email.accountEmail} />
+      <SenderAvatar email={email} who={who} />
       <input type="checkbox" className="row-check" checked={isChecked} title="Select (x)" aria-label="Select"
         onClick={(e) => e.stopPropagation()} onChange={(e) => toggleChecked(email.id, e.target.checked)} />
       <button className={`star ${email.keywords.$flagged ? 'on' : ''}`} title="Star (s)" aria-label="Star" aria-pressed={!!email.keywords.$flagged}
         onClick={(e) => { e.stopPropagation(); actions.star(email.id); }}><StarIcon weight={email.keywords.$flagged ? 'fill' : 'regular'} size={18} /></button>
       <span className="tbl-from">{who}</span>
       <span className="tbl-main">
-        {chips.map((l) => <span key={l!.id} className="chip" style={{ background: l!.color, color: readableTextOn(l!.color), ['--chip' as any]: l!.color }}>{l!.name}</span>)}
+        <RowLabels labels={chips} />
         <span className="tbl-subject">{email.subject || '(no subject)'}</span>
-        {email.preview && <span className="tbl-snippet"> — {email.preview}</span>}
+        {preview && <span className="tbl-snippet"> · {preview}</span>}
         <AttachmentMatch email={email} />
       </span>
       <span className="tbl-metas">
@@ -260,15 +314,19 @@ function TableRow({ email, selected, focused, onMenu }: { email: ApiEmail; selec
         <MessageIndicators email={email} />
         <span className="tbl-date">{dateCell(email)}</span>
       </span>
-      <RowActions email={email} />
+      <RowActions email={email} onMenu={onMenu} />
     </div>
   );
 }
+
+const scrollPositions = new Map<string, number>();
 
 export default function MessageList() {
   const viewing = useSession((s) => s.mode === 'viewing');
   const view = useMail((s) => s.view);
   const total = useMail((s) => s.total);
+  const newMailPending = useMail((s) => s.newMailPending);
+  const loading = useMail((s) => s.loadingPages.size > 0);
   const ids = useMail((s) => s.ids);
   const emails = useMail((s) => s.emails);
   const selectedId = useMail((s) => s.selectedId);
@@ -322,27 +380,41 @@ export default function MessageList() {
 
   // request pages for whatever range is visible (server pages of 120)
   useEffect(() => {
-    if (paged) return;                       // paged lists load a page when you ask for it
+    if (paged || newMailPending) return;    // Keep deferred arrivals from changing virtual page offsets.
     const needed = new Set<number>();
     for (const item of items) needed.add(Math.floor(item.index / PAGE));
     for (const p of needed) void loadPage(p);
-  }, [items, loadPage, view, paged]);
+  }, [items, loadPage, view, paged, newMailPending]);
 
-  useEffect(() => {
+  const scrollKey = JSON.stringify([viewFilter(view, scope), pageIndex, table, density]);
+  const restoring = useRef<{ key: string; top: number } | null>(null);
+  useLayoutEffect(() => {
+    const element = scrollRef.current;
+    if (!element) return;
     setFocusedId(null);
-    scrollRef.current?.scrollTo({ top: 0 });
-  }, [view, pageIndex, route]);
+    const top = scrollPositions.get(scrollKey) ?? 0;
+    restoring.current = { key: scrollKey, top };
+    element.scrollTop = top;
+  }, [scrollKey]);
+  useLayoutEffect(() => {
+    const element = scrollRef.current;
+    const pending = restoring.current;
+    if (!element || !pending || pending.key !== scrollKey || loading) return;
+    element.scrollTop = pending.top;
+    if (total > 0 || pending.top === 0) restoring.current = null;
+  }, [scrollKey, total, loading]);
 
   useEffect(() => {
     const id = selectedId ?? focusedId;
     if (!id) return;
-    const idx = useMail.getState().ids.indexOf(id);
+    const idx = ids.indexOf(id);
     if (idx >= 0) virtualizer.scrollToIndex(idx, { align: 'auto' });
   }, [selectedId, focusedId, virtualizer]);
 
   const openMenu = (e: React.MouseEvent, email: ApiEmail) => {
     e.preventDefault();
-    setMenu({ email, pos: { x: e.clientX, y: e.clientY } });
+    const anchor = e.currentTarget.getBoundingClientRect();
+    setMenu({ email, pos: e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : { x: anchor.left, y: anchor.bottom } });
   };
 
   // Gmail-compatible keyboard shortcuts (toggle in Settings / the "?" cheatsheet)
@@ -507,9 +579,17 @@ export default function MessageList() {
           <ViewerSearchResults key={pairedSearch.text} query={pairedSearch.text} />}
       {monitorSearch && monitorFolders.length > 0 && <button className="btn ghost small monitor-history-jump"
         onClick={() => monitorStart.current?.scrollIntoView({ block: 'start' })}>Search older mail on IMAP</button>}
-      <div className="list-scroll" ref={scrollRef}>
-        {total === 0 && <div className="list-empty">
-          {view.kind === 'search' || view.quick ? 'No messages match these filters.' : 'No messages here.'}
+      <div className="list-scroll" ref={scrollRef} onScroll={(event) => {
+        if (!restoring.current) scrollPositions.set(scrollKey, event.currentTarget.scrollTop);
+      }}>
+        {newMailPending && <div className="incoming-mail" role="status">
+          <button className="btn small" onClick={async () => {
+            await useMail.getState().refreshCurrent({ acceptNewMail: true });
+            scrollRef.current?.scrollTo({ top: 0 });
+          }}>Show new mail</button>
+        </div>}
+        {total === 0 && !loading && <div className="list-empty">
+          {view.kind === 'search' || view.quick ? 'No messages match these filters.' : view.kind === 'waiting' ? 'No conversations are waiting for a reply.' : view.mailboxId === 'u:inbox' ? 'Your inbox is empty.' : 'No messages here.'}
           {viewing && view.kind === 'mailbox' && view.mailboxId === 'u:inbox' && <p>
             <a href="/settings/mailboxes">Set up IMAP backup</a> or <a href="/settings/archives">open an archive</a>.
           </p>}

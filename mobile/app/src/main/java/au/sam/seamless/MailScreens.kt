@@ -45,17 +45,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.launch
+import androidx.compose.runtime.saveable.rememberSaveable
 
 fun parseColor(hex: String, fallback: Color): Color =
     runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(fallback)
+
+private enum class MailDestination { Inbox, Search, Contacts, More }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(vm: AppViewModel) {
     val mail = vm.mail ?: return
-    val drawer = rememberDrawerState(DrawerValue.Closed)
-    val scope = rememberCoroutineScope()
+    var destination by rememberSaveable { mutableStateOf(MailDestination.Inbox) }
+    val current = if (mail.searchOpen) MailDestination.Search else destination
+    val showNavigation = vm.overlay == Overlay.None && mail.conversation == null && mail.composer == null
+    BackHandler(showNavigation && !mail.searchOpen && destination != MailDestination.Inbox) {
+        destination = MailDestination.Inbox
+    }
     var help by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         when (vm.overlay) {
@@ -63,21 +69,58 @@ fun HomeScreen(vm: AppViewModel) {
             Overlay.Labels -> LabelsScreen(mail) { vm.overlay = Overlay.None }
             Overlay.Notifications -> NotificationsScreen(mail) { vm.overlay = Overlay.None }
             Overlay.None -> {
-                ModalNavigationDrawer(
-                    drawerState = drawer,
-                    gesturesEnabled = !mail.searchOpen,
-                    drawerContent = {
-                        DrawerContent(vm, mail, close = { scope.launch { drawer.close() } },
-                            onSettings = { vm.overlay = Overlay.Settings }, onLabels = { vm.overlay = Overlay.Labels }, onHelp = { help = true })
-                    },
-                ) {
-                    MailHome(mail, onMenu = { scope.launch { drawer.open() } }, onNotifications = { vm.overlay = Overlay.Notifications })
+                Column(Modifier.fillMaxSize()) {
+                    Box(Modifier.weight(1f)) {
+                        when (current) {
+                            MailDestination.Inbox, MailDestination.Search -> MailHome(mail) { vm.overlay = Overlay.Notifications }
+                            MailDestination.Contacts -> ContactsScreen(vm, mail)
+                            MailDestination.More -> MoreScreen(
+                                vm, mail, close = { destination = MailDestination.Inbox },
+                                onSettings = { vm.overlay = Overlay.Settings },
+                                onLabels = { vm.overlay = Overlay.Labels },
+                                onHelp = { help = true },
+                            )
+                        }
+                        if (mail.pendingSends.isNotEmpty() && showNavigation) {
+                            PendingSendBars(mail, { vm.overlay = Overlay.None }, Modifier.align(Alignment.BottomCenter))
+                        }
+                    }
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                        MailDestination.entries.forEach { tab ->
+                            val icon = when (tab) {
+                                MailDestination.Inbox -> Icons.Filled.Inbox
+                                MailDestination.Search -> Icons.Filled.Search
+                                MailDestination.Contacts -> Icons.Filled.Contacts
+                                MailDestination.More -> Icons.Filled.MoreHoriz
+                            }
+                            NavigationBarItem(
+                                selected = tab == current,
+                                onClick = {
+                                    mail.clearSelection()
+                                    if (tab == MailDestination.Search) {
+                                        if (!mail.searchOpen) {
+                                            destination = MailDestination.Inbox
+                                            mail.openSearch()
+                                        }
+                                    } else {
+                                        if (mail.searchOpen) mail.closeSearch()
+                                        destination = tab
+                                        if (tab == MailDestination.Inbox && (mail.folder != "u:inbox" || mail.quick != Quick.All)) {
+                                            mail.chooseFolder("u:inbox")
+                                        }
+                                    }
+                                },
+                                icon = { Icon(icon, null) },
+                                label = { Text(tab.name) },
+                            )
+                        }
+                    }
                 }
                 mail.conversation?.let { conv -> ConversationScreen(mail, conv, vm.apiClient, vm.session) }
                 mail.composer?.let { ComposeScreen(it) }
             }
         }
-        if (mail.pendingSends.isNotEmpty()) PendingSendBars(mail, { vm.overlay = Overlay.None }, Modifier.align(Alignment.BottomCenter))
+        if (mail.pendingSends.isNotEmpty() && !showNavigation) PendingSendBars(mail, { vm.overlay = Overlay.None }, Modifier.align(Alignment.BottomCenter))
     }
     if (help) HelpDialog(vm.session.serverUrl) { help = false }
     if (vm.askNotifications) NotificationAsk(vm)
@@ -102,7 +145,7 @@ private fun NotificationAsk(vm: AppViewModel) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MailHome(mail: MailViewModel, onMenu: () -> Unit, onNotifications: () -> Unit) {
+fun MailHome(mail: MailViewModel, onNotifications: () -> Unit) {
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(mail) {
         mail.snacks.collectLatest { s ->
@@ -118,7 +161,7 @@ fun MailHome(mail: MailViewModel, onMenu: () -> Unit, onNotifications: () -> Uni
 
     Box(Modifier.fillMaxSize()) {
         Scaffold(
-            snackbarHost = { SnackbarHost(snackbar, Modifier.navigationBarsPadding()) },
+            snackbarHost = { SnackbarHost(snackbar) },
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets(0),
             floatingActionButton = {
@@ -130,14 +173,14 @@ fun MailHome(mail: MailViewModel, onMenu: () -> Unit, onNotifications: () -> Uni
                         text = { Text("Compose") },
                         containerColor = if (off) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.primaryContainer,
                         contentColor = if (off) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.navigationBarsPadding().semantics { contentDescription = if (off) "Compose (off in viewing mode)" else "Compose a new message" },
+                        modifier = Modifier.semantics { contentDescription = if (off) "Compose (off in viewing mode)" else "Compose a new message" },
                     )
                 }
             },
         ) { pad ->
             Column(Modifier.fillMaxSize().padding(pad)) {
                 if (selecting) SelectionBar(mail, onSheet = { sheet = it })
-                else TopBar(mail, onMenu, onSearch = mail::openSearch, onScope = { mail.pickerOpen = true }, onNotifications = onNotifications)
+                else TopBar(mail, onScope = { mail.pickerOpen = true }, onNotifications = onNotifications)
                 if (!selecting) QuickChips(mail)
                 mail.alert?.let { AlertBanner(it) { alertOpen = true } }
                 mail.bannerOffer?.let { o -> OfferBanner(o) { action -> mail.answerOffer(o, action) } }
@@ -158,16 +201,15 @@ enum class Sheet { Label, Snooze, Move }
 // ---------------------------------------------------------------- top bar
 
 @Composable
-private fun TopBar(mail: MailViewModel, onMenu: () -> Unit, onSearch: () -> Unit, onScope: () -> Unit, onNotifications: () -> Unit) {
-    Row(Modifier.fillMaxWidth().statusBarsPadding().height(60.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onMenu, modifier = Modifier.size(48.dp)) { Icon(Icons.Filled.Menu, contentDescription = "Open menu") }
-        Box(
-            Modifier.weight(1f).height(46.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .clickable(onClickLabel = "Search mail", onClick = onSearch).padding(horizontal = 16.dp)
-                .semantics { contentDescription = "Search mail" },
-            contentAlignment = Alignment.CenterStart,
-        ) { Text(if (mail.folder == "u:inbox") "Search mail" else "Search in ${mail.folderTitle}", color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
-        Spacer(Modifier.width(8.dp))
+private fun TopBar(mail: MailViewModel, onScope: () -> Unit, onNotifications: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().statusBarsPadding().height(64.dp).padding(start = 20.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            mail.folderTitle, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
         ScopeButton(mail, onScope)
         IconButton(onClick = onNotifications) {
             val unread = mail.notifications.unread
@@ -184,7 +226,7 @@ private fun ScopeButton(mail: MailViewModel, onClick: () -> Unit) {
     val title = mail.scopeTitle
     Box(contentAlignment = Alignment.TopEnd) {
         Box(
-            Modifier.size(44.dp).clip(CircleShape).background(color).clickable(onClick = onClick)
+            Modifier.size(48.dp).clip(CircleShape).background(color).clickable(onClick = onClick)
                 .semantics { contentDescription = "Mailbox: $title. Change mailbox" },
             contentAlignment = Alignment.Center,
         ) {
@@ -270,7 +312,7 @@ private fun AlertDialogView(a: ApiAlert, onDismiss: () -> Unit) {
 
 @Composable
 private fun SelectionBar(mail: MailViewModel, onSheet: (Sheet) -> Unit) {
-    val items = mail.mainItems.filter { it.id in mail.selection }
+    val items = (if (mail.searchOpen) mail.resultItems else mail.mainItems).filter { it.id in mail.selection }
     val anyUnread = items.any { it.unread }
     var menu by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().statusBarsPadding().height(60.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh), verticalAlignment = Alignment.CenterVertically) {
@@ -287,7 +329,7 @@ private fun SelectionBar(mail: MailViewModel, onSheet: (Sheet) -> Unit) {
                 DropdownMenuItem(text = { Text("Label as…") }, onClick = { menu = false; onSheet(Sheet.Label) })
                 DropdownMenuItem(text = { Text("Snooze…") }, onClick = { menu = false; onSheet(Sheet.Snooze) })
                 DropdownMenuItem(text = { Text("Move to…") }, onClick = { menu = false; onSheet(Sheet.Move) })
-                DropdownMenuItem(text = { Text("Select all") }, onClick = { menu = false; mail.selectAll(mail.main) })
+                DropdownMenuItem(text = { Text("Select all") }, onClick = { menu = false; mail.selectAll() })
             }
         }
     }
@@ -492,7 +534,7 @@ private fun EmailRow(e: ApiEmail, mail: MailViewModel, showDot: Boolean, labelBy
             }
         },
     ) {
-        val bold = if (e.unread) FontWeight.Bold else FontWeight.Normal
+        val bold = if (e.unread) FontWeight.SemiBold else FontWeight.Normal
         val bg = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.background
         Row(
             Modifier.fillMaxWidth().background(bg)
@@ -501,27 +543,29 @@ private fun EmailRow(e: ApiEmail, mail: MailViewModel, showDot: Boolean, labelBy
                 .semantics { contentDescription = rowDescription(e) },
             verticalAlignment = Alignment.Top,
         ) {
-            Avatar(e, selected)
-            Spacer(Modifier.width(14.dp))
+            if (selecting) {
+                Avatar(e, selected)
+                Spacer(Modifier.width(12.dp))
+            }
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (showDot && e.accountColor.isNotEmpty()) {
-                        Box(Modifier.size(8.dp).clip(CircleShape).background(parseColor(e.accountColor, MaterialTheme.colorScheme.primary)))
+                    if (e.unread || (showDot && e.accountColor.isNotEmpty())) {
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(if (e.unread) MaterialTheme.colorScheme.primary else parseColor(e.accountColor, MaterialTheme.colorScheme.primary)))
                         Spacer(Modifier.width(6.dp))
                     }
-                    Text(e.sender, fontWeight = bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text(e.sender, style = MaterialTheme.typography.bodyMedium, fontWeight = bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     Spacer(Modifier.width(8.dp))
                     Text(Format.time(e.receivedAt), style = MaterialTheme.typography.labelMedium, fontWeight = bold,
                         color = if (e.unread) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(e.subject.ifBlank { "(no subject)" }, fontWeight = bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Text(e.subject.ifBlank { "(no subject)" }, fontWeight = bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                     if (e.hasAttachment) Icon(Icons.Filled.AttachFile, "Has an attachment", Modifier.size(16.dp).padding(start = 2.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (e.hasNote) Text("Note", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(start = 4.dp))
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(e.preview, maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { mail.act(if (e.starred) "unstar" else "star", setOf(e.id)) }, modifier = Modifier.size(32.dp)) {
+                    Text(e.preview, maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    if (!selecting) IconButton(onClick = { mail.act(if (e.starred) "unstar" else "star", setOf(e.id)) }, modifier = Modifier.size(48.dp)) {
                         Icon(if (e.starred) Icons.Filled.Star else Icons.Filled.StarBorder, if (e.starred) "Starred. Tap to unstar" else "Not starred. Tap to star",
                             tint = if (e.starred) Color(0xFFF4B400) else MaterialTheme.colorScheme.onSurfaceVariant)
                     }

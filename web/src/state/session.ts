@@ -1,3 +1,4 @@
+import { toast } from '../toast.ts';
 import { getTheme } from '../theme/registry.ts';
 import { create } from 'zustand';
 import { api } from '../api/client.ts';
@@ -6,6 +7,8 @@ import { applyAppearance as applyTheme } from '../theme/apply.ts';
 import { DEFAULT_THEME } from '../theme/registry.ts';
 
 export interface ClientSettings {
+  displayZone?: string;
+  displayLocale?: string;
   fontSize: number;
   fontFamily: string;               // Google font family name, '' = system default
   density: 'compact' | 'comfortable';
@@ -23,6 +26,11 @@ export interface ClientSettings {
   sidebar: SidebarConfig;           // order of system folders; the rest live under "More"
   labelSort: 'az' | 'manual' | 'count';
   sidebarCollapsed: boolean;
+  inboxPins?: string[];
+  inboxSections?: Record<string, boolean>;
+  inboxFavorites?: string[];
+  inboxHideEmptyFolders?: boolean;
+  inboxNeedsReply?: boolean;
 }
 
 export interface SidebarConfig { order: string[]; more: string[] }
@@ -132,6 +140,8 @@ export function cachedAppName(): string {
   try { return JSON.parse(localStorage.getItem(APPEARANCE_CACHE) ?? '{}').appName || DEFAULTS.appName; } catch { return DEFAULTS.appName; }
 }
 
+let savingPreferences = Promise.resolve();
+
 export const useSession = create<SessionState>((set, get) => ({
   status: 'loading',
   user: null,
@@ -196,7 +206,16 @@ export const useSession = create<SessionState>((set, get) => ({
     const settings = { ...get().settings, ...patch };
     applyAppearance(settings);
     set({ settings });
-    void api.put('/api/settings', settings).catch(() => {});
+    // The server replaces the whole settings document. Keep fast consecutive edits ordered.
+    const user = get().user;
+    savingPreferences = savingPreferences.then(async () => {
+      if (!user || user.id !== get().user?.id) return;
+      try {
+        await api.put('/api/settings', settings);
+      } catch {
+        if (get().settings === settings) toast('Settings could not be saved. Check your connection and try again.', 'error');
+      }
+    });
   },
 }));
 

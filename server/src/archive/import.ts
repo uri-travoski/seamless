@@ -15,7 +15,7 @@ import type { BlobStore } from '../s3.ts';
 import { ArchiveError } from './select.ts';
 import type { IndexEntry } from './restore.ts';
 import { sourceStore, readManifestIn, rebaser, type ImportSourceRef } from './source.ts';
-import { SECRET_KEY } from './config.ts';
+import { SECRET_KEY, noteMessageKeys, restoreNote, type ArchiveNote } from './config.ts';
 import { importAiSettings, importAiMessages, hasAiMemory } from './aimemory.ts';
 import { groupByName } from '../addressbook/manage.ts';
 
@@ -290,11 +290,13 @@ async function importAppearance(imp: ImportRow, cfg: any): Promise<Counts> {
 
 async function importNotes(imp: ImportRow, cfg: any): Promise<Counts> {
   const res = C();
-  for (const n of cfg.notes ?? []) {
-    const row = await one<{ message_id: number | null }>("SELECT message_id FROM mail_archive_imports WHERE import_id = ? AND message_key = ? AND state = 'imported'", [imp.id, n.messageKey]);
-    if (!row?.message_id) continue;
-    const r = await one<{ email_id: string }>('INSERT INTO notes(user_id, email_id, body, updated_at) VALUES (?,?,?,?) ON CONFLICT DO NOTHING RETURNING email_id', [imp.user_id, `m${row.message_id}`, n.body, Number(n.updatedAt) || Date.now()]);
-    if (r) res.created++; else res.skipped++;
+  for (const note of (cfg.notes ?? []) as ArchiveNote[]) {
+    const row = await one<{ message_id: number }>(
+      "SELECT message_id FROM mail_archive_imports WHERE import_id = ? AND message_key = ANY(?) AND state = 'imported' AND message_id IS NOT NULL LIMIT 1",
+      [imp.id, noteMessageKeys(note)],
+    );
+    if (!row) continue;
+    if (await restoreNote(imp.user_id, row.message_id, note)) res.created++; else res.skipped++;
   }
   return res;
 }

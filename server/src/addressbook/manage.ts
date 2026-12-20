@@ -341,6 +341,17 @@ export async function addSenderToContacts(userId: number, email: string, name: s
 
 // ---------- autocomplete ----------
 
+export async function recentContacts(userId: number): Promise<ApiContactSuggestion[]> {
+  const showOther = await autoSaveEnabled(userId);
+  return q<ApiContactSuggestion>(`
+    SELECT 'contact' AS type, c.display_name AS name, ce.email
+    FROM contacts c JOIN contact_emails ce ON ce.contact_id = c.id AND ce.is_primary
+    WHERE c.user_id = ? AND NOT c.hidden AND c.last_interaction_at IS NOT NULL
+      AND (? OR NOT c.auto_created)
+    ORDER BY c.last_interaction_at DESC, c.id DESC LIMIT 4
+  `, [userId, showOther]);
+}
+
 export async function suggest(userId: number, term: string): Promise<ApiContactSuggestion[]> {
   const t = term.trim().toLowerCase();
   if (!t) return [];

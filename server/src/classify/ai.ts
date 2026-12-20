@@ -132,7 +132,7 @@ export async function llmClassify(ctx: LlmContext): Promise<{ verdict: AiVerdict
   if (!provider) return null;
 
   const body = await bodyText(ctx.rowId);
-  const cacheKey = sha256(`${ctx.fromAddr}|${normalizeSubject(ctx.subject)}|${sha256(body.slice(0, 2000))}`);
+  const cacheKey = sha256(`reply-v1|${ctx.fromAddr}|${normalizeSubject(ctx.subject)}|${sha256(body.slice(0, 2000))}`);
   const curPrefVersion = (await one<{ v: number }>('SELECT COALESCE(SUM(version),0)::int AS v FROM preferences WHERE user_id = ? AND active = true AND enabled = true', [ctx.userId]))?.v ?? 0;
   let cached = await one<{ output: string; model: string; created_at: number; preference_version: number | null }>(
     "SELECT output, model, created_at, preference_version FROM ai_decisions WHERE user_id = ? AND cache_key = ? AND tier = 'llm' ORDER BY id DESC LIMIT 1",
@@ -163,6 +163,7 @@ Respond with JSON only, ALL of these orthogonal fields:
   "label": <best label name from the list, or null>,
   "is_real_document": <true only if an itemised invoice/receipt/statement/ticket is present in the body or attachment text — a bare "payment processed" notice is false>,
   "requires_action": <true if ignoring this email has consequences (account suspension, payment due, deadline)>,
+  "needs_reply": <true only if a human sender reasonably expects a direct reply from the recipient, false for automated notices, newsletters, and actions that do not require replying>,
   "worth_keeping": <true if it has reference value beyond about a week>,
   "retention": "keep|delete|keep_1y|keep_2y|keep_3y",
   "warranty_months": <number if a product receipt mentions or implies a warranty, else null>,

@@ -167,3 +167,28 @@ describe('threads', () => {
     expect(ids[0]).toBe(`m${a!.rowId}`);
   });
 });
+
+describe('inbox smart views', () => {
+  it('prioritises pinned conversations without changing which messages match', async () => {
+    const email = (await one<{ id: number; thread_id: string }>('SELECT id, thread_id FROM messages WHERE account_id = ? AND subject = ?', [acct1, 'Message 7']))!;
+    const pinnedThreads = [`${acct1}:${email.thread_id}`];
+    const plain = await queryEmails(userId, { filter: { inMailbox: 'u:inbox' }, position: 0, limit: 1 });
+    const pinned = await queryEmails(userId, { filter: { inMailbox: 'u:inbox', pinnedThreads }, position: 0, limit: 1 });
+    expect(pinned.ids).toEqual([`m${email.id}`]);
+    expect(pinned.total).toBe(plain.total);
+    const outsideScope = await queryEmails(userId, { filter: { inMailbox: `mb:${inbox2}`, pinnedThreads }, position: 0, limit: 120 });
+    expect(outsideScope.ids).not.toContain(`m${email.id}`);
+  });
+
+  it('shows AI-classified messages requiring a reply until a sent reply arrives', async () => {
+    const email = (await one<{ id: number }>('UPDATE messages SET ai_needs_reply = true WHERE account_id = ? AND subject = ? RETURNING id', [acct1, 'Message 7']))!;
+    const emailIds = async () => (await queryEmails(userId, { filter: { text: 'is:needs-reply' }, position: 0, limit: 20 })).ids;
+    expect(await emailIds()).toEqual([`m${email.id}`]);
+    await ingest(acct1, sent1, rawEmail({
+      from: 'alice@demo.test', to: 'sender7@x.test', subject: 'Re: Message 7',
+      messageId: '<answered-a7@demo.test>', inReplyTo: '<a7@x.test>', references: ['<a7@x.test>'],
+      date: 'Fri, 02 Jan 2026 12:00:00 +0000',
+    }));
+    expect(await emailIds()).toEqual([]);
+  });
+});

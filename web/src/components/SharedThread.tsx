@@ -8,6 +8,7 @@ import { useMail } from '../state/mail.ts';
 import {
   useShared, livePresence, sendPresence, fetchAssignment, saveAssignment, fetchComments, postComment, fetchPeople,
 } from '../state/shared.ts';
+import { displayLocale, displayZone } from '../displayTime.ts';
 import { toast } from '../toast.ts';
 import { LockIcon, NoteIcon } from '../icons.tsx';
 
@@ -98,7 +99,7 @@ export default function SharedThread({ email, notesHost }: { email: ApiEmail; no
       {commentError && <p role="alert">{commentError}</p>}
       {comments.length > 0 && <div className="comments-list" tabIndex={0} role="region" aria-label="Team notes history">{comments.map((c) => (
         <div key={c.id} className="comment">
-          <b>{c.userName}</b> <span className="dim">{new Date(c.createdAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</span>
+          <b>{c.userName}</b> <span className="dim">{new Date(c.createdAt).toLocaleString(displayLocale(), { timeZone: displayZone(), dateStyle: 'medium', timeStyle: 'short' })}</span>
           <div className="comment-body">{c.body}</div>
         </div>
       ))}</div>}
@@ -136,7 +137,12 @@ export default function SharedThread({ email, notesHost }: { email: ApiEmail; no
             <h3><NoteIcon size={16} /> Team notes{comments.length > 0 && <span className="dim">({comments.length})</span>}</h3>
             <span><LockIcon size={13} /> Team only</span>
           </div>
-          {noteContents}
+          {comments.length || commentError ? noteContents : (
+            <details open={text ? true : undefined}>
+              <summary>{canWork ? 'Add a team note' : 'No team notes'}</summary>
+              {noteContents}
+            </details>
+          )}
         </section>,
         notesHost,
       ) : (

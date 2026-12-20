@@ -93,6 +93,7 @@ export const checkCompose = (p: { identityId?: number; to: { email: string }[]; 
   api.post<{ warnings: BusinessWarning[] }>('/api/compose/check', p);
 export const fetchIdentities = () => api.get<ApiIdentity[]>('/api/identities');
 export const sendMail = (payload: ComposePayload) => api.post<{ ok: boolean; queued: boolean; jobId?: number; releaseAt?: number; remainingMs?: number }>('/api/send', payload);
+export const releaseSendApi = (jobId: number) => api.post<{ ok: true }>('/api/send/now', { jobId });
 export const undoSendApi = (jobId: number) => api.post<{ payload: ComposePayload }>('/api/send/undo', { jobId });
 export const saveDraftApi = (payload: ComposePayload, saveId: string) => api.post<{ draftId: string }>(`/api/draft?saveId=${saveId}`, payload);
 export const scheduleMail = (payload: ComposePayload, sendAt: number) =>

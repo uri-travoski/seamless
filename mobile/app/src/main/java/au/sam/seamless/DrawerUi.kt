@@ -19,15 +19,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-/** The navigation drawer: folders in the web app's order, labels, smart views, then Settings / Help / Log out. */
+/** The More screen: folders in the web app's order, labels, smart views, then Settings / Help / Log out. */
 @Composable
-fun DrawerContent(
+fun MoreScreen(
     vm: AppViewModel, mail: MailViewModel, close: () -> Unit,
     onSettings: () -> Unit, onLabels: () -> Unit, onHelp: () -> Unit,
 ) {
-    ModalDrawerSheet {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(horizontal = 28.dp, vertical = 20.dp).statusBarsPadding()) {
-            Text("Seamless", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+            Text("More", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.height(4.dp))
             Text(vm.userEmail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -74,7 +74,7 @@ fun DrawerContent(
         NavigationDrawerItem(
             label = { Text("Log out") }, icon = { Icon(Icons.Filled.Logout, null) }, selected = false,
             onClick = { close(); vm.logout() },
-            modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding).navigationBarsPadding(),
+            modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
         )
     }
 }

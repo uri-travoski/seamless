@@ -26,6 +26,7 @@ import { AlertsSetup } from './components/settings/AlertsSettings.tsx';
 import { ComposeIcon } from './icons.tsx';
 
 const Contacts = lazy(() => import('./components/settings/ContactsSettings.tsx'));
+const CommandPalette = lazy(() => import('./components/CommandPalette.tsx'));
 const Settings = lazy(() => import('./components/settings/Settings.tsx'));
 const HelpManual = lazy(() => import('./components/HelpManual.tsx'));
 const NotificationsPage = lazy(() => import('./components/NotificationsPage.tsx'));
@@ -59,7 +60,7 @@ function useWebSocket(enabled: boolean): boolean {
             return;
           }
           if (msg.type === 'stateChange' || msg.type === 'newMail') {
-            void useMail.getState().refreshCurrent();
+            void useMail.getState().refreshCurrent({ deferNewMail: true });
             void useViews.getState().loadCounts();
           }
           if (msg.type === 'notifications' || msg.type === 'newMail') void useNotifs.getState().refresh();
@@ -197,6 +198,23 @@ export default function App() {
     }
   }, [status, mfaEnrollRequired, route]);
 
+  const [commands, setCommands] = useState(false);
+  useEffect(() => {
+    const open = () => setCommands(true);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey ||
+          event.key.toLowerCase() !== 'k' || (event.target as Element).closest('[contenteditable="true"]')) return;
+      event.preventDefault();
+      open();
+    };
+    window.addEventListener('seamless-commands', open);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('seamless-commands', open);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, []);
+
   // "?" opens the shortcut cheatsheet
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -229,6 +247,7 @@ export default function App() {
 
   return (
     <div className="app">
+      {commands && <Suspense fallback={null}><CommandPalette close={() => setCommands(false)} /></Suspense>}
       <SaveViewDialog />
       <AppHeader onMenu={() => setSidebarOpen(!sidebarOpen)} connected={wsConnected} />
       <NoChannelBanner />
@@ -242,7 +261,7 @@ export default function App() {
           {route.page === 'notifications' && <NotificationsPage params={route.params} />}
           {!viewingMode && route.page === 'leads' && <LeadsPage params={route.params} />}
           {!viewingMode && route.page === 'opens' && <OpenReport emailId={route.emailId} />}
-          {route.page === 'contacts' && <Contacts standalone />}
+          {route.page === 'contacts' && <Contacts standalone key={route.q} initialSearch={route.q} />}
           {route.page === 'settings' && <Settings tab={route.tab} />}
         </Suspense>
       </div>
@@ -255,7 +274,11 @@ export default function App() {
         {toasts.map((t) => (
           <div key={t.id} className={`toast ${t.kind}`}>
             {t.text}
-            {t.action && <button className={t.action.linkStyle ? 'toast-action link-style' : 'toast-action'} onClick={() => { t.action!.run(); dismiss(t.id); }}>{t.action.label}</button>}
+            {[t.action, t.extraAction].filter((action) => action !== undefined).map((action) => (
+              <button key={action.label} disabled={t.busy} className={action.linkStyle ? 'toast-action link-style' : 'toast-action'}
+                onClick={() => { action.run(); if (!action.keepOpen) dismiss(t.id); }}>{action.label}</button>
+            ))}
+            {t.progress !== undefined && <progress className="send-countdown-progress" aria-label="Time left to cancel sending" value={t.progress} max={1} />}
           </div>
         ))}
       </div>

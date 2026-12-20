@@ -1,3 +1,4 @@
+import { displayLocale, displayZone } from '../displayTime.ts';
 import { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import { useMail } from '../state/mail';
@@ -58,7 +59,7 @@ export default function MessageActivity({ emailId }: { emailId: string }) {
       {!!items?.length && <ol>
         {items.map((item) => (
           <li key={item.key}>
-            <span className="dim">{LABELS[item.kind] ?? item.kind} · <time dateTime={new Date(Number(item.at)).toISOString()}>{new Date(Number(item.at)).toLocaleString()}</time>
+            <span className="dim">{LABELS[item.kind] ?? item.kind} · <time dateTime={new Date(Number(item.at)).toISOString()}>{new Date(Number(item.at)).toLocaleString(displayLocale(), { timeZone: displayZone() })}</time>
               {item.actor ? ` · ${item.actor}` : ''}</span>
             <div>{item.summary}</div>
             {item.undoId != null && <button className="btn ghost small" disabled={busy} onClick={() => void undo(item.undoId!)}>Undo move</button>}

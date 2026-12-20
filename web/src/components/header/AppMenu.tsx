@@ -19,6 +19,7 @@ export default function AppMenu() {
   useEffect(() => { void useShared.getState().loadOwned(); }, [overview]);
   const hasShared = (overview?.shared?.length ?? 0) > 0 || ownedShared.length > 0;
   const ref = useRef<HTMLDivElement>(null);
+  const viewing = useSession((x) => x.mode === 'viewing');
   const mode = useSession((x) => x.settings.mode);
   const serverVersion = useSession((x) => x.serverVersion);
   const saveSettings = useSession((x) => x.saveSettings);
@@ -53,10 +54,10 @@ export default function AppMenu() {
         onClick={(e) => setOpen(open ? false : e.detail === 0 ? 'keyboard' : 'pointer')}><MenuIcon size={20} /></button>
       {open && (
         <div className="dropdown app-menu-pop" data-open-input={open} role="menu">
-          <button className="side-item" role="menuitem" disabled={fetching} onClick={() => void fetchAll()}>
+          {!viewing && <button className="side-item" role="menuitem" disabled={fetching} onClick={() => void fetchAll()}>
             <RedoIcon size={17} weight="bold" className={fetching ? 'spin' : ''} /><span className="name">Check New Mail</span>
-          </button>
-          {hasShared && (
+          </button>}
+          {!viewing && hasShared && (
             <>
               <button className="side-item" role="menuitem" aria-haspopup="menu" aria-expanded={sharedOpen} onClick={() => setSharedOpen((v) => !v)}>
                 <UsersIcon size={17} /><span className="name">Shared Mailbox</span>
@@ -74,12 +75,12 @@ export default function AppMenu() {
               )}
             </>
           )}
-          <div className="menu-sep" />
+          {!viewing && <div className="menu-sep" />}
           <button className="side-item" role="menuitem" onClick={go(() => navigate({ page: 'contacts' }))}>
             <ContactsIcon size={17} /><span className="name">Contacts</span>
           </button>
           <button className="side-item" role="menuitem" onClick={go(() => navigate({ page: 'settings', tab: 'general' }))}>
-            <SettingsIcon size={17} /><span className="name">Settings</span>
+            <SettingsIcon size={17} /><span className="name">{viewing ? 'Viewer settings' : 'Settings'}</span>
           </button>
           <div className="menu-sep" />
           <div className="side-item menu-theme" role="group" aria-label="Colour mode">

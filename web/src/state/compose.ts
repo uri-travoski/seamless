@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { ApiTemplateRender, ApiBusiness, ComposePayload, ApiAddress, ApiEmail, ApiEmailBody, ApiIdentity, ApiTemplate } from '@seamless/shared';
 import { fillTemplate } from './templates.ts';
-import { api, ApiError, sendMail, undoSendApi, matchIdentity, fetchIdentities, fetchIdentitySignature, fetchBody, saveDraftApi } from '../api/client.ts';
+import { api, ApiError, sendMail, releaseSendApi, undoSendApi, matchIdentity, fetchIdentities, fetchIdentitySignature, fetchBody, saveDraftApi } from '../api/client.ts';
 import { useSession } from './session.ts';
 import { toast, countdownToast } from '../toast.ts';
 
@@ -91,15 +91,26 @@ export function showSendCountdown(result: Awaited<ReturnType<typeof sendMail>>, 
     return;
   }
   const { jobId, releaseAt, remainingMs } = result;
-  countdownToast((seconds) => `${message} in ${seconds}s…`, remainingMs ?? releaseAt - Date.now(), async () => {
+  countdownToast((seconds) => seconds ? `${message} in ${seconds}s…` : `${message}…`, remainingMs ?? releaseAt - Date.now(), async () => {
     try {
       const { payload } = await undoSendApi(jobId);
       useCompose.getState().openFromPayload(payload);
       toast('Send cancelled. Your message is back in the editor.');
+      return true;
     } catch (error) {
-      toast(error instanceof ApiError && error.status === 409
-        ? 'The send window has closed.'
-        : 'Could not cancel sending the message.', 'error');
+      const closed = error instanceof ApiError && error.status === 409;
+      toast(closed ? 'The send window has closed.' : 'Could not cancel sending the message.', 'error');
+      return closed;
+    }
+  }, async () => {
+    try {
+      await releaseSendApi(jobId);
+      toast('Sending message…');
+      return true;
+    } catch (error) {
+      const closed = error instanceof ApiError && error.status === 409;
+      toast(closed ? 'The send window has closed.' : 'Could not send immediately. The countdown is still active.', 'error');
+      return closed;
     }
   });
 }

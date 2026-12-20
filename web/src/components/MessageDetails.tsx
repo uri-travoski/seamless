@@ -1,17 +1,20 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { ApiEmail, ApiOpen, ApiOpenReport } from '@seamless/shared';
-import { fetchOpenReport } from '../api/client.ts';
-import { AccountIcon, CaretRightIcon, CopyIcon, EnvelopeIcon, ExternalIcon, EyeIcon, LockIcon, NoteIcon, PencilIcon } from '../icons.tsx';
+import type { ApiEmail, ApiEmailBody, ApiOpen, ApiOpenReport } from '@seamless/shared';
+import { fetchOpenReport, queryEmailPage } from '../api/client.ts';
+import { AccountIcon, CaretRightIcon, CopyIcon, EnvelopeIcon, ExternalIcon, EyeIcon } from '../icons.tsx';
 import { actions } from '../state/actions.ts';
 import { toast } from '../toast.ts';
+import { displayLocale, displayZone, dayKey } from '../displayTime.ts';
+import { navigate } from '../router.ts';
+import PrivateReaderNote from './PrivateReaderNote.tsx';
 import MessageActivity from './MessageActivity.tsx';
 import SenderContact, { useMessageContact } from './SenderContact.tsx';
 import { WhyLine } from './WhyLine.tsx';
 
-const dateFormat = new Intl.DateTimeFormat('en-AU', { day: 'numeric', month: 'short', year: 'numeric' });
-const shortTime = new Intl.DateTimeFormat('en-AU', { hour: 'numeric', minute: '2-digit', hour12: true });
-const preciseTime = new Intl.DateTimeFormat('en-AU', { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true });
-const formatOpenTime = (value: string | number) => `${dateFormat.format(new Date(value))}, ${shortTime.format(new Date(value))}`;
+const dateFormat = (date: Date) => new Intl.DateTimeFormat(displayLocale(), { timeZone: displayZone(), day: 'numeric', month: 'short', year: 'numeric' }).format(date);
+const shortTime = (date: number) => new Intl.DateTimeFormat(displayLocale(), { timeZone: displayZone(), hour: 'numeric', minute: '2-digit' }).format(date);
+const preciseTime = (date: Date) => new Intl.DateTimeFormat(displayLocale(), { timeZone: displayZone(), hour: 'numeric', minute: '2-digit', second: '2-digit' }).format(date);
+const formatOpenTime = (value: string | number) => `${dateFormat(new Date(value))}, ${shortTime(new Date(value).getTime())}`;
 
 function clientName(client: string) {
   return client === 'Gmail (Google image proxy)' ? 'Gmail Image Proxy' : client;
@@ -43,15 +46,15 @@ function groupOpens(opens: ApiOpen[]) {
 }
 
 function RecordedOpens({ opens }: { opens: ApiOpen[] }) {
-  const today = dateFormat.format(new Date());
+  const today = dayKey(new Date());
   return (
     <div className="recorded-opens">
       <h4>Recorded Opens</h4>
       <div className="message-open-log">
         {groupOpens(opens).map(([first, ...rest], groupIndex) => {
           const grouped = rest.length > 0;
-          const date = dateFormat.format(first.ts);
-          const groupTime = `${date === today ? 'Today' : date}, ${shortTime.format(first.ts)}`;
+          const date = dateFormat(new Date(first.ts));
+          const groupTime = `${dayKey(new Date(first.ts)) === today ? 'Today' : date}, ${shortTime(first.ts)}`;
           return (
             <div className="open-group" key={groupIndex}>
               {grouped && <div className="open-group-summary">
@@ -62,7 +65,7 @@ function RecordedOpens({ opens }: { opens: ApiOpen[] }) {
                 {[first, ...rest].map((open, index) => (
                   <li key={index}>
                     <div className="open-event">
-                      <time dateTime={new Date(open.ts).toISOString()} title={formatOpenTime(open.ts)}>{grouped ? shortTime.format(open.ts) : formatOpenTime(open.ts)}</time>
+                      <time dateTime={new Date(open.ts).toISOString()} title={formatOpenTime(open.ts)}>{grouped ? shortTime(open.ts) : formatOpenTime(open.ts)}</time>
                       <span aria-hidden="true">·</span>
                       <span className="open-client" title={clientName(open.client)}>{clientName(open.client)}</span>
                       {open.proxied && <span className="open-kind">Probable automatic</span>}
@@ -187,34 +190,49 @@ function ParticipantList({ label, people, primaryAction, accountId }: {
 
 const addresses = (items: ApiEmail['from']) => items.map((a) => a.name ? `${a.name} <${a.email}>` : a.email).join(', ');
 
-export default function MessageDetails({ email, viewing, size, note, noteReady, noteStatus, onEditNote, onSaveNote, request, teamNotesRef }: {
+function RelatedConversations({ email }: { email: ApiEmail }) {
+  const address = email.from[0]?.email;
+  const [related, setRelated] = useState<ApiEmail[]>([]);
+  useEffect(() => {
+    setRelated([]);
+    if (!address) return;
+    let live = true;
+    const seen = new Set([email.threadId]);
+    void queryEmailPage({ text: `contact:${address}` }, 0, 30).then(({ emails }) => {
+      const conversations: ApiEmail[] = [];
+      for (const candidate of emails) {
+        if (seen.has(candidate.threadId)) continue;
+        seen.add(candidate.threadId);
+        conversations.push(candidate);
+        if (conversations.length === 3) break;
+      }
+      if (live) setRelated(conversations);
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [address, email.threadId]);
+  if (!related.length) return null;
+  return <section className="message-detail-block">
+    <h3>Related conversations</h3>
+    <ul className="reader-detail-list">{related.map((item) => <li key={item.id}>
+      <button className="btn ghost small" onClick={() => navigate({ page: 'message', emailId: item.id })}>{item.subject || '(no subject)'}</button>
+    </li>)}</ul>
+  </section>;
+}
+
+export default function MessageDetails({ email, viewing, size, attachments, request, teamNotesRef }: {
   email: ApiEmail;
   viewing: boolean;
   size: string;
-  note: string;
-  noteReady: boolean;
-  noteStatus: string;
-  onEditNote: (value: string) => void;
-  onSaveNote: () => void;
+  attachments: ApiEmailBody['attachments'];
   request?: { section?: MessageDetailSection };
   teamNotesRef: (node: HTMLDivElement | null) => void;
 }) {
-  const noteEditor = useRef<HTMLTextAreaElement>(null);
   const metadata = useRef<HTMLDetailsElement>(null);
   const activity = useRef<HTMLDetailsElement>(null);
   const sender = email.from[0];
   const senderContact = useMessageContact(sender?.name ?? '', sender?.email ?? '', email.accountId);
-  const [editingNote, setEditingNote] = useState(false);
   const [metadataOpen, setMetadataOpen] = useState(false);
   const [activityOpen, setActivityOpen] = useState(false);
-
-  useEffect(() => {
-    if (request?.section === 'note') setEditingNote(true);
-  }, [request]);
-
-  useEffect(() => {
-    if (editingNote && noteReady) noteEditor.current?.focus();
-  }, [editingNote, noteReady]);
 
   useEffect(() => {
     if (request?.section === 'metadata' && metadata.current) {
@@ -236,24 +254,27 @@ export default function MessageDetails({ email, viewing, size, note, noteReady, 
         <ParticipantList accountId={email.accountId} label="To" people={email.to} />
         <ParticipantList accountId={email.accountId} label="Cc" people={email.cc} />
         {email.to.length === 0 && email.cc.length === 0 && <p className="dim">No recipients listed.</p>}
+        {sender?.email && <div className="reader-context-links">
+          {senderContact.contact && <>
+            {senderContact.contact.org && <strong>{senderContact.contact.org}</strong>}
+            <span className="dim">{senderContact.contact.sentCount} sent · {senderContact.contact.receivedCount} received
+              {senderContact.contact.lastInteractionAt && <> · Last contact {dateFormat(new Date(senderContact.contact.lastInteractionAt))}</>}
+            </span>
+            <button className="btn ghost small" onClick={() => navigate({ page: 'contacts', q: sender.email })}>Contacts</button>
+          </>}
+          <button className="btn ghost small" onClick={() => navigate({ page: 'mail', scope: 'unified', folder: 'search', q: `contact:${sender.email}` })}>Mail with {sender.name || sender.email}</button>
+        </div>}
       </section>
-      <section className="message-detail-block personal-note-card">
-        <div className="details-card-heading">
-          <h3><NoteIcon size={16} /> Personal Note</h3>
-          <button className="icon-btn note-edit" title="Edit personal note" aria-label="Edit personal note" disabled={!noteReady || noteStatus === 'Saving note…'}
-            onClick={() => setEditingNote(true)}><PencilIcon size={15} /></button>
-        </div>
-        <span className="note-privacy"><LockIcon size={12} /> Private · Only you</span>
-        {editingNote ? <textarea ref={noteEditor} className="note-text" aria-label="Personal note" disabled={!noteReady}
-          value={note} onChange={(event) => onEditNote(event.target.value)}
-          onBlur={() => { onSaveNote(); setEditingNote(false); }} />
-          : noteReady && !note
-            ? <button className="personal-note-preview add-private-note" disabled={noteStatus === 'Saving note…'} onClick={() => setEditingNote(true)}>+ Add a private note about this email…</button>
-            : <div className="personal-note-preview">{note || 'Loading note…'}</div>}
-        {noteStatus && <p className="dim" role="status">{noteStatus}</p>}
-      </section>
+      <PrivateReaderNote email={email} request={request?.section === 'note' ? request : undefined} />
       <div className="team-notes-slot" ref={teamNotesRef} />
       {!viewing && email.openCount >= 0 && <OpenTracking email={email} focus={request?.section === 'tracking'} />}
+      {attachments.length > 0 && <section className="message-detail-block">
+        <h3>Attachments</h3>
+        <ul className="reader-detail-list">{attachments.map((file) => <li key={file.partId}>
+          <a href={`/api/blob/${email.id}/${file.partId}?download=1`}>{file.filename}</a>
+        </li>)}</ul>
+      </section>}
+      <RelatedConversations email={email} />
       <details ref={activity} className="message-detail-block message-detail-accordion" onToggle={(event) => setActivityOpen(event.currentTarget.open)}>
         <summary>Message Activity <CaretRightIcon size={14} aria-hidden="true" /></summary>
         {activityOpen && <><p className="dim">Changes made to this message, such as moves and labelling.</p><MessageActivity emailId={email.id} /></>}
@@ -277,7 +298,7 @@ export default function MessageDetails({ email, viewing, size, note, noteReady, 
                 {email.replyTo.length > 0 && <tr><th scope="row">Reply-To</th><td>{addresses(email.replyTo)}</td></tr>}
                 <tr><th scope="row">To</th><td>{addresses(email.to) || '—'}</td></tr>
                 {email.cc.length > 0 && <tr><th scope="row">Cc</th><td>{addresses(email.cc)}</td></tr>}
-                <tr><th scope="row">Date</th><td><time dateTime={email.receivedAt}>{dateFormat.format(new Date(email.receivedAt))}, {preciseTime.format(new Date(email.receivedAt))}</time></td></tr>
+                <tr><th scope="row">Date</th><td><time dateTime={email.receivedAt}>{dateFormat(new Date(email.receivedAt))}, {preciseTime(new Date(email.receivedAt))}</time></td></tr>
                 <tr><th scope="row">Via</th><td>{email.accountEmail}</td></tr>
                 <tr><th scope="row">Size</th><td>{size}</td></tr>
               </tbody>

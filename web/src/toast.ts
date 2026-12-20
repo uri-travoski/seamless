@@ -1,14 +1,14 @@
 import { create } from 'zustand';
 
-export interface ToastAction { label: string; run: () => void; linkStyle?: boolean }
-export interface Toast { id: number; text: string; kind: 'info' | 'error'; action?: ToastAction }
+export interface ToastAction { label: string; run: () => void; linkStyle?: boolean; keepOpen?: boolean }
+export interface Toast { id: number; text: string; kind: 'info' | 'error'; action?: ToastAction; extraAction?: ToastAction; progress?: number; busy?: boolean }
 
 let id = 0;
 
 export const useToasts = create<{
   toasts: Toast[];
   push: (text: string, kind?: Toast['kind'], action?: ToastAction, ms?: number) => number;
-  setText: (id: number, text: string, expired: boolean) => void;
+  update: (id: number, patch: Partial<Omit<Toast, 'id'>>) => void;
   dismiss: (id: number) => void;
 }>((set, get) => ({
   toasts: [],
@@ -19,8 +19,7 @@ export const useToasts = create<{
     setTimeout(() => get().dismiss(t.id), ms ?? (action ? 5000 : kind === 'error' ? 6000 : 3500));
     return t.id;
   },
-  setText: (tid, text, expired) => set({ toasts: get().toasts.map((t) =>
-    t.id === tid ? { ...t, text, action: expired ? undefined : t.action } : t) }),
+  update: (tid, patch) => set({ toasts: get().toasts.map((t) => t.id === tid ? { ...t, ...patch } : t) }),
   dismiss: (tid) => set({ toasts: get().toasts.filter((t) => t.id !== tid) }),
 }));
 
@@ -31,20 +30,40 @@ export const undoToast = (text: string, undo: () => void) =>
   useToasts.getState().push(text, 'info', { label: 'Undo', run: undo });
 
 /** Show zero briefly at release and expire the Cancel action at the deadline. */
-export function countdownToast(label: (secs: number) => string, remainingMs: number, cancel: () => void): void {
+export function countdownToast(label: (secs: number) => string, remainingMs: number, cancel: () => Promise<boolean>, sendNow: () => Promise<boolean>): void {
   const duration = Math.max(0, remainingMs);
   const deadline = performance.now() + duration;
   const state = useToasts.getState();
-  const id = state.push(label(Math.ceil(duration / 1000)), 'info', duration > 0 ? {
-    label: 'Cancel', linkStyle: true, run: () => { if (performance.now() < deadline) cancel(); },
-  } : undefined, duration + 500);
-  let previous = Math.ceil(duration / 1000);
+  const id = state.push(label(Math.ceil(duration / 1000)), 'info', undefined, duration + 500);
+  let busy = false;
+  const act = (run: () => Promise<boolean>) => () => {
+    if (busy || performance.now() >= deadline) return;
+    busy = true;
+    state.update(id, { busy: true });
+    void run().then((done) => {
+      if (done) state.dismiss(id);
+    }).finally(() => {
+      busy = false;
+      state.update(id, { busy: false });
+    });
+  };
+  if (duration > 0) state.update(id, {
+    action: { label: 'Cancel', linkStyle: true, keepOpen: true, run: act(cancel) },
+    extraAction: { label: 'Send now', keepOpen: true, run: act(sendNow) },
+    progress: 1,
+  });
   const timer = setInterval(() => {
-    const seconds = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
-    if (seconds !== previous) {
-      state.setText(id, label(seconds), seconds === 0);
-      previous = seconds;
+    if (!useToasts.getState().toasts.some((t) => t.id === id)) {
+      clearInterval(timer);
+      return;
     }
-    if (seconds === 0 || !useToasts.getState().toasts.some((t) => t.id === id)) clearInterval(timer);
+    const remaining = Math.max(0, deadline - performance.now());
+    const seconds = Math.ceil(remaining / 1000);
+    state.update(id, {
+      text: label(seconds),
+      progress: duration ? remaining / duration : 0,
+      ...(seconds === 0 ? { action: undefined, extraAction: undefined } : {}),
+    });
+    if (seconds === 0) clearInterval(timer);
   }, 100);
 }

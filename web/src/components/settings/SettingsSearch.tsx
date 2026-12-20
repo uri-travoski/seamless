@@ -5,21 +5,23 @@ import { navigate } from '../../router.ts';
 export interface SettingsEntry { label: string; tab: string; section?: 'disposable'; tabName: string; target?: string; words?: string; admin?: boolean; liveOnly?: boolean }
 
 /** One row per option people look for. `words` are extra search terms. */
-const ENTRIES: Omit<SettingsEntry, 'tabName'>[] = [
+export const ENTRIES: Omit<SettingsEntry, 'tabName'>[] = [
+  { label: 'Message dates and times', tab: 'general', target: 'time-preferences', words: 'timezone time zone clock language format device' },
   { label: 'Notification delivery and mailbox status', tab: 'notifications', target: 'notification-delivery', words: 'push android phone mute enabled not getting notifications' },
   { label: 'Mobile push and test notification', tab: 'integrations', target: 'mobile-push', admin: true, words: 'android phone firebase fcm' },
-  { label: 'Enable browser push on this device', tab: 'general', target: 'browser-push', words: 'web notification permission desktop' },
+  { label: 'Enable browser push on this device', tab: 'notifications', target: 'browser-push', words: 'web notification permission desktop' },
   { label: 'Mute individual mailboxes', tab: 'notifications', target: 'mailbox-mutes', words: 'account show notifications' },
   { label: 'Quiet hours', tab: 'notifications', target: 'quiet-hours', words: 'push schedule hold notification' },
   { label: 'Continue setting up Seamless', tab: 'general', target: 'continue-setup', liveOnly: true, words: 'wizard onboarding connect mailbox' },
-  { label: 'Undo send delay', target: 'send-countdown', tab: 'general', words: 'hold send countdown' },
-  { label: 'Snooze and reply behaviour', target: 'send-countdown', tab: 'general', words: 'snoozed bring back' },
+  { label: 'Open tracking', target: 'open-tracking', tab: 'sending', words: 'pixel tracking recipient privacy domains' },
+  { label: 'Undo send delay', target: 'send-countdown', tab: 'sending', words: 'hold send countdown' },
+  { label: 'Snooze and reply behaviour', target: 'send-countdown', tab: 'sending', words: 'snoozed bring back' },
   { label: 'Keyboard shortcuts on/off', target: 'keyboard-shortcuts', tab: 'general', words: 'keys hotkeys' },
   { label: 'Theme, colour mode, accent', target: 'theme', tab: 'appearance', words: 'dark light rolltop density font' },
   { label: 'Add a mailbox', tab: 'mailboxes', words: 'account imap smtp gmail outlook pop3 mxroute own domain cloudflare' },
   { label: 'Mailbox "Send through" provider', tab: 'mailboxes', liveOnly: true, words: 'smtp relay outgoing' },
   { label: 'Share a mailbox', tab: 'mailboxes', liveOnly: true, words: 'shared inbox team role' },
-  { label: 'Safe delete at the mail provider', tab: 'mailboxes', liveOnly: true, words: 'origin delete archive grace period space retention' },
+  { label: 'Safe delete at the mail provider', tab: 'mailboxes', target: 'safe-delete', liveOnly: true, words: 'origin delete archive grace period space retention' },
   { label: 'Businesses, identities, signatures', tab: 'businesses', words: 'brand logo disclaimer from address' },
   { label: 'Keep stopped addresses for', tab: 'mailboxes', section: 'disposable', liveOnly: true, target: 'stop-record-retention', words: 'retention cleanup clear list stop records expired years months catch-all' },
   { label: 'Disposable addresses', tab: 'mailboxes', section: 'disposable', liveOnly: true, words: 'alias burner disposable stop start keep catch-all catchall leak expire week unknown address' },

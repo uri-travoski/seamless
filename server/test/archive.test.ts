@@ -12,6 +12,7 @@ import { previewArchive, parseOlderThan, DAY_MS } from '../src/archive/select.ts
 import { planArchive, runArchiveSlice, setArchiveStoreFactory, itemCounts, type ArchiveRow } from '../src/archive/run.ts';
 import { restoreArchive, searchArchive } from '../src/archive/restore.ts';
 import { SECRET_KEY } from '../src/archive/config.ts';
+import { getPrivateNote, setNote } from '../src/mail/store.ts';
 
 // the archive store is its own in-memory bucket, never the mail bucket (blobStore)
 let archiveObjects: Map<string, Buffer>;
@@ -240,12 +241,14 @@ describe('move', () => {
 });
 
 describe('restore + search', () => {
-  it('brings back identical bytes, dates, flags and labels; running it twice does not duplicate', async () => {
+  it('brings back identical bytes, dates, flags, labels and scoped notes; running it twice does not duplicate', async () => {
     const raw = rawEmail({ from: 'Sam <sam@shop.test>', to: 'alice@demo.test', subject: 'Receipt 42', date: ago(900), body: 'details ✓' });
     const r = (await ingest(acct, inbox, raw, { flags: ['\\Flagged', '\\Answered'] }))!.rowId;   // starred is excluded by default: include it
     const label = await insertId("INSERT INTO labels(user_id, name) VALUES (?,?)", [TEST_USER, 'Receipts']);
     await run('INSERT INTO message_labels(message_id, label_id) VALUES (?,?)', [r, label]);
     const before = (await one<any>('SELECT * FROM messages WHERE id = ?', [r]))!;
+    await setNote(TEST_USER, `m${r}`, 'Pinned invoice note', false, true);
+    await setNote(TEST_USER, `m${r}`, 'Thread reminder', true);
     const a = await finish(await plan({ mode: 'move', options: { includeStarred: true } }));
     expect(await rows()).toHaveLength(0);
 
@@ -255,6 +258,9 @@ describe('restore + search', () => {
     expect(Buffer.compare(await getBlob(back.s3_key), raw)).toBe(0);
     expect(back).toMatchObject({ account_id: acct, mailbox_id: inbox, flagged: true, answered: true, unread: true, from_addr: 'sam@shop.test', disposition: 'keep', keep_reason: 'restored', origin_state: 'removed' });
     expect(Number(back.date)).toBe(Number(before.date));
+    expect(await getPrivateNote(TEST_USER, `m${back.id}`, false)).toMatchObject({ body: 'Pinned invoice note', pinned: true });
+    expect(await getPrivateNote(TEST_USER, `m${back.id}`, true)).toMatchObject({ body: 'Thread reminder', pinned: false });
+    await setNote(TEST_USER, `m${back.id}`, 'Edited after restore');
     expect((await q<any>('SELECT label_id FROM message_labels WHERE message_id = ?', [back.id])).map((x) => x.label_id)).toEqual([label]);
     expect(await q('SELECT 1 FROM message_fts WHERE message_id = ?', [back.id])).toHaveLength(1);
     // no notifications, no pending filter/AI work from a restore
@@ -262,6 +268,7 @@ describe('restore + search', () => {
 
     expect(await restoreArchive(TEST_USER, a.id, {})).toMatchObject({ expected: 1, restored: 0, alreadyPresent: 1, ok: true });
     expect(await rows()).toHaveLength(1);
+    expect(await getPrivateNote(TEST_USER, `m${back.id}`, false)).toMatchObject({ body: 'Edited after restore', pinned: true });
   });
 
   it('restores by sender search and by date range; skips mail for an account the user no longer has', async () => {

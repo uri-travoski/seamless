@@ -1,0 +1,87 @@
+/* Shared reading hierarchy. The scale and colour tokens follow user appearance settings. */
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --type-title: calc(24px * var(--md-scale));
+  --type-subject: calc(20px * var(--md-scale));
+  --type-sender: calc(15px * var(--md-scale));
+  --type-detail: calc(13px * var(--md-scale));
+  --type-meta: calc(12px * var(--md-scale));
+}
+:where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-accent-strong);
+  outline-offset: 2px;
+}
+.settings-page .settings-content { max-width: 1040px; line-height: 1.5; }
+.settings-content h2, .page-title {
+  font-size: var(--type-title);
+  line-height: 1.25;
+  letter-spacing: -.02em;
+  margin-bottom: var(--space-6);
+}
+.settings-content h3 {
+  font-size: var(--type-sender);
+  line-height: 1.4;
+  text-transform: none;
+  color: var(--md-text);
+  letter-spacing: normal;
+  margin: var(--space-6) 0 var(--space-2);
+}
+.settings-content .settings-desc { font-size: var(--type-detail); max-width: 76ch; }
+.settings-content .checkbox-line { align-items: baseline; padding-block: var(--space-1); }
+.settings-page .settings-nav .settings-tab { font-size: var(--md-font-ui); min-height: 34px; }
+.settings-page .settings-nav-group { font-size: var(--type-meta); color: var(--md-text-soft); }
+.settings-content .settings-actions { gap: var(--space-2); flex-wrap: wrap; }
+.settings-content summary { cursor: pointer; }
+.settings-content :where(details, section)[id] { scroll-margin-top: var(--space-4); }
+.settings-content .field-row { flex-wrap: wrap; }
+#time-preferences .field { min-width: 0; max-width: 100%; flex: 1 1 240px; }
+#time-preferences select { max-width: 100%; }
+@media (pointer: coarse) {
+  .settings-page :is(.btn, .icon-btn, .text-input, .settings-tab),
+  .read-toolbar .icon-btn, .list-toolbar .icon-btn { min-height: 44px; }
+  :is(.read-toolbar, .list-toolbar) .icon-btn { min-width: 44px; }
+}
+
+.command-palette {
+  margin: 10vh auto auto;
+  padding: 0;
+  width: min(580px, 94vw);
+  max-height: 78dvh;
+  color: var(--md-text);
+  background: var(--md-surface);
+  border: 1px solid var(--md-border);
+  border-radius: var(--radius-lg, 14px);
+  box-shadow: var(--md-shadow-heavy);
+}
+.command-palette::backdrop { background: rgb(15 23 42 / 32%); }
+.command-field, .command-palette [role="option"] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+}
+.command-field { border-bottom: 1px solid var(--md-border); }
+.command-field input { flex: 1; min-width: 0; font-size: 16px; border: 0; background: transparent; color: inherit; outline: none; }
+.command-palette [role="listbox"] { padding: 6px; overflow-y: auto; max-height: 58dvh; }
+.command-palette [role="option"] {
+  justify-content: space-between;
+  background: transparent;
+  border: none;
+  border-radius: var(--md-radius-sm);
+  cursor: pointer;
+  color: inherit;
+  text-align: left;
+  width: 100%;
+  font-size: var(--md-font-ui);
+}
+.command-palette [role="option"] > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.command-palette [role="option"]:hover { background: var(--md-hover); }
+.command-palette [role="option"][aria-selected="true"] { background: var(--md-selected); }
+.command-palette small, .command-palette p { color: var(--md-text-soft); font-size: var(--type-meta); }
+.command-palette small { max-width: 43%; }
+.command-palette p { margin: 8px 16px; }

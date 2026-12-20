@@ -4,7 +4,7 @@ Click **Compose** (or **Reply** / **Forward** on an open message). Compose windo
 
 ## Quick reply in a thread
 
-In live Seamless, use **Reply to …** at the bottom of the conversation to reply to the last message. Use the expand arrow on the bottom bar to show the same formatting tools as in a new email. You can also start a reply from the attachment, emoji or image buttons. The editor grows as you type and scrolls when it reaches its height limit. When the reply is ready, choose **Send** or **Discard**. **Open in composer** opens the same reply in the full editor, where you can change recipients or use the other sending tools. Quick reply uses the usual send countdown.
+In live Seamless, use **Reply to …** at the bottom of the conversation to reply to the last message. Check the **From** and **To** addresses above the reply. Use **Full formatting toolbar** to reveal more editing tools. You can also start a reply from the attachment, emoji or image buttons. The editor grows as you type and scrolls when it reaches its height limit. When the reply is ready, choose **Send** or **Discard**. **Open in composer** opens the same reply in the full editor, where you can change recipients or use the other sending tools. Quick reply uses the usual send countdown.
 
 ## From, recipients, subject
 
@@ -14,22 +14,24 @@ In live Seamless, use **Reply to …** at the bottom of the conversation to repl
 
 ## The editor
 
-The formatting toolbar offers **bold**, **italic**, **underline**, **strikethrough**, text **color**, **highlight**, **bullet** and **numbered** lists, **alignment**, **links**, **inline images**, and **clear formatting**, plus **undo / redo**.
+The editor starts with **bold**, **italic** and **underline**. Expand **Full formatting toolbar** for lists, links, inline images, alignment, text colour, highlights, undo and redo. Seamless remembers your choice for new messages and replies.
 
 ## Attachments
 
-Attach files with the paperclip button, or **drag and drop** them onto the compose window. Attachments are listed with their size; remove one with its **×**.
+Attach files with the paperclip button, or **drag and drop** them anywhere in the compose window or quick reply. Use **×** beside a file to remove it. If a message mentions an attachment and has no files, Seamless asks before sending.
 
 ## Send, or send later
+
+When you send from a business identity to an address outside that business’s configured sending domains, Seamless shows the sender and external recipients and asks you to confirm.
 
 - **Send** starts the countdown when it is enabled. With the countdown off, sending starts immediately.
 - The **caret** next to Send opens **Send later**: quick choices (in 1 hour, this evening, tomorrow morning, Monday) or a custom date/time in the time zone shown. Scheduled mail waits under **Scheduled** and can be edited or cancelled until it fires.
 
 ## Send countdown
 
-After you press **Send**, Seamless counts down from 10 seconds by default. Click **Cancel** before zero to bring the message back into the editor with its recipients, body, and attachments. At zero, the server releases the message for delivery.
+After you press **Send**, Seamless counts down from 10 seconds by default. Click **Cancel** before zero to bring the message back into the editor with its recipients, body, and attachments. The progress bar shows how much time remains. Choose **Send now** to release the queued message immediately, or wait for the countdown to reach zero.
 
-Use **Show a countdown before sending** under **Settings > General > Sending and snoozing** to turn it off, or choose a different **Countdown duration**. The choice applies to every mailbox you send from. Scheduled mail goes out at its scheduled time. Messages that require an OpenPGP passphrase send immediately so the passphrase stays out of the queue.
+Use **Show a countdown before sending** under **Settings > Sending > Sending and snoozing** to turn it off, or choose a different **Countdown duration**. The choice applies to every mailbox you send from. Scheduled mail goes out at its scheduled time. Messages that require an OpenPGP passphrase send immediately so the passphrase stays out of the queue.
 
 ## Follow-up reminders
 
@@ -47,13 +49,13 @@ Ask to be told if nobody answers.
 
 ## Track opens
 
-The **eye** on the formatting toolbar turns open tracking on or off for this message (filled = on). It's on by default; change the default in **Settings > General**. Drafts and scheduled mail remember the setting.
+The **eye** on the formatting toolbar turns open tracking on or off for this message (filled = on). It's on by default; change the default in **Settings > Sending**. Drafts and scheduled mail remember the setting.
 
 - A tracked message shows its open counts and event history automatically under **Message Open Info** in the details sidebar. Choose **Message Open Info** in the message’s More menu to jump to this card, or **View full activity report** in the sidebar for the full report.
-- Opens show as **👁 N** on your sent mail. Click it (or the notification) for the **open report**: all recorded requests and estimated opens, first and last open, devices, a timeline, and every open with time (Perth), client and IP.
+- Opens show as **👁 N** on your sent mail. Click it (or the notification) for the **open report**: all recorded requests and estimated opens, first and last open, devices, a timeline, and every open with time in your selected zone, client and IP.
 - Apple Mail Privacy Protection, Gmail's image proxy and corporate scanners fetch the pixel without a person reading it. Those are marked **probable automatic** and counted separately. Estimated opens are based on image requests and cannot confirm who read the message.
 - **Track each recipient separately** (in the ⋮ menu by the Send button) sends every recipient their own copy with its own pixel, so the report shows *who* opened. Everyone still sees the full To/Cc.
-- Mail to your own mailboxes is never tracked, nor mail to domains on your **never track** list (Settings > General).
+- Mail to your own mailboxes is never tracked, nor mail to domains on your **never track** list (Settings > Sending).
 - Many mail clients block images, so a tracked message may never register an open. Check Australian privacy and spam rules before tracking customers.
 
 ## Templates

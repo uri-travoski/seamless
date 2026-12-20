@@ -41,33 +41,33 @@ import { useUi } from '../../state/ui.ts';
 type Tab = { id: string; name: string; group: string; Icon: ComponentType<{ className?: string }>; C: ComponentType; admin?: boolean };
 /** Order here = order in the menu; `group` makes the section headings. */
 const TABS: Tab[] = [
-  { id: 'general', name: 'General', group: 'Mail', Icon: SettingsIcon, C: GeneralSettings },
-  { id: 'mailboxes', name: 'Accounts', group: 'Mail', Icon: MailboxIcon, C: MailboxSettings },
-  { id: 'sending', name: 'Sending', group: 'Mail', Icon: SentIcon, C: SendingSettings },
-  { id: 'businesses', name: 'Businesses', group: 'Business', Icon: ContactsIcon, C: BusinessSettings },
-  { id: 'leads', name: 'Leads', group: 'Business', Icon: ContactsIcon, C: LeadSettings },
-  { id: 'integrations', name: 'Integrations', group: 'Business', Icon: CloudIcon, C: IntegrationsSettings },
-  { id: 'labels', name: 'Labels', group: 'Organise', Icon: TagIcon, C: LabelSettings },
-  { id: 'filters', name: 'Filters', group: 'Organise', Icon: FilterIcon, C: FilterSettings },
-  { id: 'rules', name: 'Rules', group: 'Organise', Icon: RulesIcon, C: RulesSettings },
-  { id: 'templates', name: 'Templates', group: 'Organise', Icon: TemplateIcon, C: () => <><h2>Templates</h2><TemplatesView embedded /></> },
-  { id: 'newsletters', name: 'Newsletters', group: 'Organise', Icon: ReadLaterIcon, C: () => <><h2>Newsletters</h2><NewsletterSettings /></> },
-  { id: 'ai', name: 'AI', group: 'Organise', Icon: SparkleIcon, C: AiSettings },
-  { id: 'notifications', name: 'Notifications', group: 'Alerts & look', Icon: BellIcon, C: NotificationSettings },
-  { id: 'appearance', name: 'Appearance', group: 'Alerts & look', Icon: PaletteIcon, C: AppearanceSettings },
-  { id: 'security', name: 'Security', group: 'Security', Icon: LockIcon, C: SecuritySettings },
-  { id: 'alerts', name: 'Alerts', group: 'Security', Icon: BellIcon, C: AlertsSettings },
-  { id: 'encryption', name: 'Encryption', group: 'Security', Icon: KeyIcon, C: EncryptionSettings },
-  { id: 'audit', name: 'Audit log', group: 'Security', Icon: AuditIcon, C: AuditSettings },
-  { id: 'storage', name: 'Storage', group: 'Data', Icon: CloudIcon, C: StorageSettings },
-  { id: 'backup', name: 'Backup', group: 'Data', Icon: BackupIcon, C: BackupSettings, admin: true },
-  { id: 'archives', name: 'Archives', group: 'Data', Icon: BackupIcon, C: ArchivesSettings, admin: true },
-  { id: 'automation', name: 'Import', group: 'Data', Icon: ImportIcon, C: AutomationSettings },
-  { id: 'contacts', name: 'Contacts', group: 'Devices', Icon: ContactsIcon, C: ContactsSettings },
-  { id: 'devices', name: 'Devices', group: 'Devices', Icon: DevicesIcon, C: DevicesSettings },
-  { id: 'health', name: 'Health', group: 'System', Icon: HealthIcon, C: HealthSettings },
-  { id: 'logs', name: 'Logs', group: 'System', Icon: LogsIcon, C: LogsSettings },
-  { id: 'users', name: 'Users', group: 'System', Icon: UsersIcon, C: UserSettings, admin: true },
+  { id: 'general', name: 'General', group: 'General', Icon: SettingsIcon, C: GeneralSettings },
+  { id: 'appearance', name: 'Appearance', group: 'General', Icon: PaletteIcon, C: AppearanceSettings },
+  { id: 'mailboxes', name: 'Accounts', group: 'Accounts', Icon: MailboxIcon, C: MailboxSettings },
+  { id: 'businesses', name: 'Businesses', group: 'Accounts', Icon: ContactsIcon, C: BusinessSettings },
+  { id: 'contacts', name: 'Contacts', group: 'Accounts', Icon: ContactsIcon, C: ContactsSettings },
+  { id: 'sending', name: 'Sending', group: 'Email', Icon: SentIcon, C: SendingSettings },
+  { id: 'templates', name: 'Templates', group: 'Email', Icon: TemplateIcon, C: () => <><h2>Templates</h2><TemplatesView embedded /></> },
+  { id: 'newsletters', name: 'Newsletters', group: 'Email', Icon: ReadLaterIcon, C: () => <><h2>Newsletters</h2><NewsletterSettings /></> },
+  { id: 'leads', name: 'Leads', group: 'Email', Icon: ContactsIcon, C: LeadSettings },
+  { id: 'notifications', name: 'Notifications', group: 'Notifications', Icon: BellIcon, C: NotificationSettings },
+  { id: 'alerts', name: 'Alerts', group: 'Notifications', Icon: BellIcon, C: AlertsSettings },
+  { id: 'labels', name: 'Labels', group: 'Organisation', Icon: TagIcon, C: LabelSettings },
+  { id: 'rules', name: 'Rules', group: 'Organisation', Icon: RulesIcon, C: RulesSettings },
+  { id: 'filters', name: 'Filters', group: 'Organisation', Icon: FilterIcon, C: FilterSettings },
+  { id: 'ai', name: 'AI', group: 'AI & automation', Icon: SparkleIcon, C: AiSettings },
+  { id: 'automation', name: 'Import', group: 'AI & automation', Icon: ImportIcon, C: AutomationSettings },
+  { id: 'security', name: 'Security', group: 'System & security', Icon: LockIcon, C: SecuritySettings },
+  { id: 'encryption', name: 'Encryption', group: 'System & security', Icon: KeyIcon, C: EncryptionSettings },
+  { id: 'devices', name: 'Devices', group: 'System & security', Icon: DevicesIcon, C: DevicesSettings },
+  { id: 'integrations', name: 'Integrations', group: 'System & security', Icon: CloudIcon, C: IntegrationsSettings },
+  { id: 'users', name: 'Users', group: 'System & security', Icon: UsersIcon, C: UserSettings, admin: true },
+  { id: 'backup', name: 'Backup', group: 'System & security', Icon: BackupIcon, C: BackupSettings, admin: true },
+  { id: 'archives', name: 'Archives', group: 'System & security', Icon: BackupIcon, C: ArchivesSettings, admin: true },
+  { id: 'storage', name: 'Storage', group: 'System & security', Icon: CloudIcon, C: StorageSettings },
+  { id: 'health', name: 'Health', group: 'System & security', Icon: HealthIcon, C: HealthSettings },
+  { id: 'logs', name: 'Logs', group: 'System & security', Icon: LogsIcon, C: LogsSettings },
+  { id: 'audit', name: 'Audit log', group: 'System & security', Icon: AuditIcon, C: AuditSettings },
 ];
 export const SETTINGS_TABS = TABS.map((t) => ({ id: t.id, name: t.name, group: t.group, admin: t.admin }));
 
@@ -82,7 +82,7 @@ export const TAB_HELP: Record<string, string> = {
   users: '29-administrator', newsletters: '02-reading-organizing',
 };
 
-const VIEWER_TABS = new Set(['general', 'mailboxes', 'labels', 'notifications', 'appearance', 'security', 'alerts', 'audit', 'storage', 'backup', 'archives', 'health', 'logs', 'users']);
+export const VIEWER_TABS = new Set(['general', 'mailboxes', 'labels', 'notifications', 'appearance', 'security', 'alerts', 'audit', 'storage', 'backup', 'archives', 'health', 'logs', 'users']);
 
 export default function Settings({ tab }: { tab: string }) {
   const logout = useSession((s) => s.logout);
@@ -103,6 +103,14 @@ export default function Settings({ tab }: { tab: string }) {
   const content = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const id = location.hash.slice(1);
+    if (current.id === 'general') {
+      const moved = id === 'browser-push' ? 'notifications'
+        : !viewing && ['send-countdown', 'open-tracking'].includes(id) ? 'sending' : null;
+      if (moved) {
+        navigate('/settings/' + moved + location.hash, { replace: true });
+        return;
+      }
+    }
     const panel = content.current;
     if (!panel) return;
     panel.scrollTo(0, 0);
@@ -110,7 +118,9 @@ export default function Settings({ tab }: { tab: string }) {
     const jump = () => {
       const target = document.getElementById(id);
       if (!target || !panel.contains(target)) return false;
-      if (target instanceof HTMLDetailsElement) target.open = true;
+      for (let element: HTMLElement | null = target; element && element !== panel; element = element.parentElement) {
+        if (element instanceof HTMLDetailsElement) element.open = true;
+      }
       target.focus({ preventScroll: true });
       target.scrollIntoView({ block: 'start' });
       return true;
@@ -119,7 +129,7 @@ export default function Settings({ tab }: { tab: string }) {
     const observer = new MutationObserver(() => { if (jump()) observer.disconnect(); });
     observer.observe(panel, { childList: true, subtree: true });
     return () => observer.disconnect();
-  }, [route, current.id]);
+  }, [route, current.id, viewing]);
   const openTab = (id: string) => navigate({ page: 'settings', tab: id });
   const back = () => navigate({ page: 'mail', scope: scopeToSlug(useMail.getState().scope, useMail.getState().overview), folder: 'inbox' });
 

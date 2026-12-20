@@ -169,6 +169,7 @@ private fun CollapsedMessage(conv: ConversationViewModel, m: ConvMessage) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ExpandedMessage(mail: MailViewModel, conv: ConversationViewModel, m: ConvMessage, api: Api, session: Session) {
     val e = m.email
@@ -179,7 +180,7 @@ private fun ExpandedMessage(mail: MailViewModel, conv: ConversationViewModel, m:
             Box(Modifier.clickable { conv.toggleExpanded(e.id) }) { SenderAvatar(e) }
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(e.sender, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Row(Modifier.clickable { conv.toggleDetails(e.id) }.heightIn(min = 32.dp).semantics { contentDescription = if (showDetails) "Hide details" else "Show details" }, verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.clickable(onClickLabel = "Show message details") { conv.toggleDetails(e.id) }.heightIn(min = 48.dp).semantics { contentDescription = "Message details" }, verticalAlignment = Alignment.CenterVertically) {
                     Text(ConvFormat.toLine(e.to, conv.me), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))
                     Icon(if (showDetails) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -191,46 +192,27 @@ private fun ExpandedMessage(mail: MailViewModel, conv: ConversationViewModel, m:
                 if (e.starred) Icon(Icons.Default.Star, "Starred. Tap to remove the star.", tint = Color(0xFFF4B400)) else Icon(Icons.Outlined.StarBorder, "Not starred. Tap to star.")
             }
         }
-        if (showDetails) Column(Modifier.padding(start = 68.dp, end = 16.dp, bottom = 6.dp)) {
-            DetailLine("From", e.from.joinToString { if (it.name.isBlank()) it.email else "${it.name} <${it.email}>" })
-            DetailLine("To", e.to.joinToString { it.email })
-            if (e.cc.isNotEmpty()) DetailLine("Cc", e.cc.joinToString { it.email })
-            if (e.accountEmail.isNotBlank()) DetailLine("Via", e.accountEmail)
-            DetailLine("Date", ConvFormat.full(e.receivedAt))
-        }
-        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = { noteOpen = !noteOpen }, enabled = m.body != null && !m.noteSaving) {
-                Text(if (noteOpen) "Hide note" else if (e.hasNote) "Personal note" else "Add note")
-            }
-            TextButton(onClick = { conv.toggleActivity(e.id) }) { Text(if (m.activityOpen) "Hide activity" else "Activity") }
-        }
-        if (noteOpen && m.body != null) {
-            var draft by remember(e.id) { mutableStateOf(m.body.note) }
-            val noteSurface = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) Color(0xFFFFFBEB) else Color(0xFF352C18)
-            Surface(color = noteSurface, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                Column(Modifier.padding(8.dp)) {
-                OutlinedTextField(draft, { draft = it }, label = { Text("Personal note · only you") },
-                    modifier = Modifier.fillMaxWidth(), enabled = !m.noteSaving, minLines = 2, maxLines = 5)
-                TextButton(onClick = { conv.saveNote(e.id, draft) { ok -> if (ok) noteOpen = false } },
-                    enabled = !m.noteSaving && draft != m.body.note) { Text(if (m.noteSaving) "Saving…" else "Save note") }
-                }
-            }
-        }
-        if (!mail.viewingMode && e.openCount >= 0) {
-            Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Message Open Info", style = MaterialTheme.typography.titleSmall)
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Text("Estimated opens: ${e.openCount}", style = MaterialTheme.typography.bodySmall)
-                        Text("Likely automatic: ${e.autoOpenCount}", style = MaterialTheme.typography.bodySmall)
-                    }
+        if (showDetails) ModalBottomSheet(onDismissRequest = { conv.toggleDetails(e.id) }) {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text("Message details", style = MaterialTheme.typography.titleLarge)
+                DetailLine("From", e.from.joinToString { if (it.name.isBlank()) it.email else "${it.name} <${it.email}>" })
+                DetailLine("To", e.to.joinToString { it.email })
+                if (e.cc.isNotEmpty()) DetailLine("Cc", e.cc.joinToString { it.email })
+                if (e.accountEmail.isNotBlank()) DetailLine("Mailbox", e.accountEmail)
+                DetailLine("Date", ConvFormat.full(e.receivedAt))
+                if (!mail.viewingMode && e.openCount >= 0) {
+                    HorizontalDivider()
+                    Text("Message open info", style = MaterialTheme.typography.titleMedium)
+                    DetailLine("Estimated opens", e.openCount.toString())
+                    DetailLine("Likely automatic", e.autoOpenCount.toString())
                     e.lastOpenAt?.let { DetailLine("Last estimated open", ConvFormat.full(it)) }
                     Text("Image requests estimate opens.", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
-        if (m.activityOpen) MessageActivityPanel(mail, conv, m)
         e.risk?.let { r -> RiskBanner(r) }
         val body = m.body
         if (body != null) {
@@ -253,6 +235,25 @@ private fun ExpandedMessage(mail: MailViewModel, conv: ConversationViewModel, m:
                 TextButton({ conv.loadBody(e.id) }) { Text("Retry") }
             }
         } else LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp))
+        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = { noteOpen = !noteOpen }, enabled = m.body != null && !m.noteSaving) {
+                Text(if (noteOpen) "Hide note" else if (e.hasNote) "Personal note" else "Add note")
+            }
+            TextButton(onClick = { conv.toggleActivity(e.id) }) { Text(if (m.activityOpen) "Hide activity" else "Activity") }
+        }
+        if (noteOpen && m.body != null) {
+            var draft by remember(e.id) { mutableStateOf(m.body.note) }
+            val noteSurface = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) Color(0xFFFFFBEB) else Color(0xFF352C18)
+            Surface(color = noteSurface, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                Column(Modifier.padding(8.dp)) {
+                OutlinedTextField(draft, { draft = it }, label = { Text("Personal note · only you") },
+                    modifier = Modifier.fillMaxWidth(), enabled = !m.noteSaving, minLines = 2, maxLines = 5)
+                TextButton(onClick = { conv.saveNote(e.id, draft) { ok -> if (ok) noteOpen = false } },
+                    enabled = !m.noteSaving && draft != m.body.note) { Text(if (m.noteSaving) "Saving…" else "Save note") }
+                }
+            }
+        }
+        if (m.activityOpen) MessageActivityPanel(mail, conv, m)
         m.why?.let { w ->
             Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("${w.line()} · why?", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -2,7 +2,9 @@ import { create } from 'zustand';
 import type { ApiEmail, ApiLabel, ApiMailbox, EmailQueryFilter, ApiCategoryOverview, ScopeId } from '@seamless/shared';
 import { api, fetchMailboxes, queryEmailPage, getEmailsByIds, getThread, emailSet } from '../api/client.ts';
 import { navigate, type QuickFilter, type Route } from '../router.ts';
+import { useSession } from './session.ts';
 import { useNotifs } from './notifications.ts';
+import { undoToast, toast } from '../toast.ts';
 import { cache } from '../api/cache.ts';
 
 /** An explicit folder or saved-view selection always returns to the list. */
@@ -11,6 +13,20 @@ export function goToMailList(route: Extract<Route, { page: 'mail' }>): void {
   void mail.select(null);
   mail.clearChecked();
   navigate(route);
+}
+
+const labelWrites = new Map<string, Promise<void>>();
+
+export function conversationKey(email: ApiEmail): string {
+  return `${email.accountId}:${email.threadId}`;
+}
+
+export function toggleConversationPin(email: ApiEmail): void {
+  const { settings, saveSettings } = useSession.getState();
+  const current = settings.inboxPins ?? [];
+  const key = conversationKey(email);
+  saveSettings({ inboxPins: current.includes(key) ? current.filter((id) => id !== key) : [key, ...current].slice(0, 250) });
+  void useMail.getState().refreshCurrent();
 }
 
 export const PAGE = 120;
@@ -60,8 +76,15 @@ export function viewFilter(view: View, scope: ScopeId = useMail.getState().scope
   return scope && scope !== 'unified' ? { ...f, scope } : f;
 }
 
+function listFilter(view: View, scope: ScopeId): EmailQueryFilter {
+  const filter = viewFilter(view, scope);
+  const pinnedThreads = useSession.getState().settings.inboxPins;
+  return !pinnedThreads?.length || view.kind === 'snoozed' || view.kind === 'readlater'
+    ? filter : { ...filter, pinnedThreads };
+}
+
 function viewKey(view: View, scope: ScopeId = useMail.getState().scope): string {
-  return JSON.stringify(viewFilter(view, scope));
+  return JSON.stringify(listFilter(view, scope));
 }
 
 // ---- scope <-> URL slug ----
@@ -111,6 +134,7 @@ interface MailState {
   emails: Record<string, ApiEmail>;
   loadedPages: Set<number>;
   loadingPages: Set<number>;
+  newMailPending: boolean;
   pageIndex: number;                // paged lists (> PAGINATE_AT): the page on screen; ids then holds ONLY that page
   selectedId: string | null;
   threadIds: string[];
@@ -129,7 +153,7 @@ interface MailState {
   setView: (view: View) => void;
   loadPage: (page: number) => Promise<void>;
   goToPage: (page: number) => Promise<void>;
-  refreshCurrent: () => Promise<void>;
+  refreshCurrent: (options?: { deferNewMail?: boolean; acceptNewMail?: boolean }) => Promise<void>;
   select: (id: string | null, options?: { preferUnread?: boolean }) => Promise<void>;
   patchEmail: (id: string, patch: Partial<ApiEmail>) => void;
 
@@ -169,6 +193,7 @@ export const useMail = create<MailState>((set, get) => ({
   emails: {},
   loadedPages: new Set(),
   pageIndex: 0,
+  newMailPending: false,
   loadingPages: new Set(),
   selectedId: null,
   threadIds: [],
@@ -236,7 +261,7 @@ export const useMail = create<MailState>((set, get) => ({
   },
 
   setView: (view) => {
-    set({ view, ids: [], total: 0, pageIndex: 0, loadedPages: new Set(), loadingPages: new Set(), selectedId: null, threadIds: [], checked: new Set(), allMatching: false });
+    set({ view, ids: [], total: 0, newMailPending: false, pageIndex: 0, loadedPages: new Set(), loadingPages: new Set(), selectedId: null, threadIds: [], checked: new Set(), allMatching: false });
     // cached page 0 first for instant switch
     void cache.getQuery(viewKey(view)).then(async (cached) => {
       if (!cached || viewKey(get().view) !== viewKey(view)) return;
@@ -253,15 +278,16 @@ export const useMail = create<MailState>((set, get) => ({
     const state = get();
     if (state.loadedPages.has(page) || state.loadingPages.has(page)) return;
     const view = state.view;
+    const key = viewKey(view, state.scope);
     set({ loadingPages: new Set(state.loadingPages).add(page) });
     try {
-      const { query, emails } = await queryEmailPage(viewFilter(view), page * PAGE, PAGE);
-      if (viewKey(get().view) !== viewKey(view)) return;
+      const { query, emails } = await queryEmailPage(listFilter(view, state.scope), page * PAGE, PAGE);
+      if (viewKey(get().view) !== key || get().newMailPending) return;
       const cur = get();
       if (query.total > PAGINATE_AT) {
         set({ ids: [...query.ids], total: query.total, emails: pagedEmails(cur, emails), online: true, loadedPages: new Set([page]), pageIndex: page });
         if (page === 0) {
-          void cache.putQuery(viewKey(view), { ids: query.ids, total: query.total, state: query.queryState, ts: Date.now() });
+          void cache.putQuery(key, { ids: query.ids, total: query.total, state: query.queryState, ts: Date.now() });
           void cache.putEmails(emails);
         }
         return;
@@ -276,34 +302,52 @@ export const useMail = create<MailState>((set, get) => ({
         loadedPages: new Set(cur.loadedPages).add(page),
       });
       if (page === 0) {
-        void cache.putQuery(viewKey(view), { ids: query.ids, total: query.total, state: query.queryState, ts: Date.now() });
+        void cache.putQuery(key, { ids: query.ids, total: query.total, state: query.queryState, ts: Date.now() });
         void cache.putEmails(emails);
       }
     } catch {
       set({ online: false });
     } finally {
-      const lp = new Set(get().loadingPages);
-      lp.delete(page);
-      set({ loadingPages: lp });
+      if (get().view === view && get().scope === state.scope) {
+        const lp = new Set(get().loadingPages);
+        lp.delete(page);
+        set({ loadingPages: lp });
+      }
     }
   },
 
   goToPage: async (page) => {
     const pages = Math.max(1, Math.ceil(get().total / PAGE));
     const p = Math.min(Math.max(0, Math.floor(page) || 0), pages - 1);
-    set({ loadedPages: new Set(), selectedId: null, threadIds: [], checked: new Set(), allMatching: false });
+    set({ newMailPending: false, loadedPages: new Set(), selectedId: null, threadIds: [], checked: new Set(), allMatching: false });
     await get().loadPage(p);
   },
 
-  refreshCurrent: async () => {
+  refreshCurrent: async ({ deferNewMail = false, acceptNewMail = false } = {}) => {
     const state = get();
     const view = state.view;
+    const key = viewKey(view, state.scope);
+    if (acceptNewMail) set({ newMailPending: false });
+    const latestId = state.ids.reduce((latest, id) => Math.max(latest, Number(id.slice(1)) || 0), 0);
     const pages = state.loadedPages.size > 0 ? [...state.loadedPages] : [0];
     try {
       for (const page of pages.sort((a, b) => a - b)) {
-        const { query, emails } = await queryEmailPage(viewFilter(view), page * PAGE, PAGE);
-        if (viewKey(get().view) !== viewKey(view)) return;
+        const { query, emails } = await queryEmailPage(listFilter(view, state.scope), page * PAGE, PAGE);
+        if (viewKey(get().view) !== key || get().pageIndex !== state.pageIndex) return;
         const cur = get();
+        if (!acceptNewMail && (cur.newMailPending || (deferNewMail && page === 0 && state.loadedPages.has(0) && query.ids.some((id) => Number(id.slice(1)) > latestId)))) {
+          const cachedIds = new Set(state.ids.slice(page * PAGE, (page + 1) * PAGE).filter(Boolean));
+          const refreshed = emails.filter((email) => cachedIds.has(email.id));
+          const fetchedIds = new Set(refreshed.map((email) => email.id));
+          const missingIds = [...cachedIds].filter((id) => !fetchedIds.has(id));
+          if (missingIds.length) refreshed.push(...await getEmailsByIds(missingIds));
+          const latest = get();
+          if (viewKey(latest.view) !== key || latest.pageIndex !== state.pageIndex) return;
+          const emailMap = { ...latest.emails };
+          for (const email of refreshed) emailMap[email.id] = email;
+          set({ newMailPending: true, emails: emailMap, online: true });
+          continue;
+        }
         if (query.total > PAGINATE_AT) {
           set({ ids: [...query.ids], total: query.total, emails: pagedEmails(cur, emails), online: true, loadedPages: new Set([page]), pageIndex: page });
           break;
@@ -421,8 +465,31 @@ export const useMail = create<MailState>((set, get) => ({
   },
 
   applyLabels: (id, labelIds) => {
-    get().patchEmail(id, { labelIds });
-    void emailSet({ [id]: { labelIds } }).catch(() => get().refreshCurrent());
+    const before = get().emails[id]?.labelIds;
+    if (!before) return;
+    const added = labelIds.filter(label => !before.includes(label));
+    const removed = before.filter(label => !labelIds.includes(label));
+    if (!added.length && !removed.length) return;
+    const write = (next: number[], undoable: boolean) => {
+      get().patchEmail(id, { labelIds: next });
+      const previous = labelWrites.get(id) ?? Promise.resolve();
+      const pending = previous.then(async () => {
+        try {
+          await emailSet({ [id]: { labelIds: next } });
+          if (undoable) undoToast('Labels updated', () => {
+            const current = get().emails[id]?.labelIds;
+            if (!current) return void get().refreshCurrent();
+            write([...new Set([...current.filter(label => !added.includes(label)), ...removed])], false);
+          });
+        } catch {
+          toast('Could not update labels', 'error');
+          await get().refreshCurrent();
+        }
+      });
+      labelWrites.set(id, pending);
+      void pending.finally(() => { if (labelWrites.get(id) === pending) labelWrites.delete(id); });
+    };
+    write(labelIds, true);
   },
 
   // ---- multi-select / bulk actions ----

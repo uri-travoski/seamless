@@ -1,5 +1,11 @@
 # Reading & organizing mail
 
+## Make the inbox your own
+
+Open **Organise sidebar** to change favourites, reorder items, hide empty folders or turn on **Show AI Needs reply**. The Needs reply view uses confident AI classifications and excludes answered conversations. Older messages need reclassification before they can appear. **Waiting for reply** shows sent messages with a follow-up reminder.
+
+Hover over a row or use the keyboard to reveal its actions. **Pin conversation** keeps it near the top of the list. If new mail arrives while you read, use the new mail banner when you're ready to refresh the list. After changing a label you can use **Undo** in the confirmation.
+
 ## List views
 
 Switch between **Split** and **Table** view with the button above the list (or in **Settings > Appearance**). Split shows the list beside the reading pane; Table is a full-width list where clicking a row opens the message.
@@ -48,17 +54,17 @@ Tick one or more checkboxes and a bulk toolbar appears: mark read/unread, move, 
 
 ## The reading pane
 
-Opening a message from the list shows the whole **conversation**. If the conversation contains unread messages, only those messages expand automatically. Collapsed rows show the sender, recipient hint, time, and a preview. Click the sender row to expand it and see the full sender address, delivery route and message. Expanded mail offers **Reply**, **Reply all**, and **Forward** in live Seamless. In Seamless and Viewer, use **More > Download .eml** to export a message.
+Opening a message from the list shows the whole conversation. In a conversation with unread mail, the reader expands the unread messages and scrolls to the one you opened or the first unread message. Collapsed messages show the sender, recipient hint, time, and preview. Click a sender row to expand that message, or use **Expand all** and **Collapse all** beneath the subject.
 
-- **Attachments** appear in rows under the message. Image attachments have thumbnails, as do embedded JPEG, PNG, GIF, WebP and AVIF images wider or taller than 450 pixels. Click an image thumbnail to view it full size or download the original. PDF tiles show a first-page preview when available. Other files have an icon tile. Click a file tile to download it.
-- After navigation and selection, **Mark read/unread**, **Report spam**, **Archive**, and **Delete** follow the same order as the list’s bulk toolbar. **Star**, **Labels**, **Move**, and **Snooze** come next where available. The groups wrap onto additional lines when the pane is narrow. The note icon beside Star on an expanded message opens that message’s personal note. The note icon in the reading toolbar opens the note for the message currently shown in the sidebar. The selection menu can select one email or the entire thread. **Summarize with AI** sits beside the message count and latest message time.
-- **Headers & Technical Details** in Message details shows a table with message addresses, the exact date, the receiving mailbox, and message size. It also shows the filing explanation when one is available.
+Plain-text mail uses a narrow reading column. Recognised quoted replies and signatures can be opened in place. Attachments appear as cards below the message. Click an image to preview it or another file to download it.
+
+The toolbar groups filing actions, read status, star, labels, move, and snooze. Hover over an action to see its shortcut where available. Use **More** for actions such as **Teach the AI about mail like this**, **Print**, **View original**, **Download .eml**, filters, sender blocking, and configured integrations. **Summarize with AI** sits beside the conversation information. Click **Focus** or press **F8** to hide the mailbox sidebar, message list, and Message details. Use **Exit focus** or press **F8** again to restore them. Drag the left edge of Message details to resize it, or focus the divider and press the left or right arrow. Double-click the divider to reset its width.
 
 ### Message details sidebar
 
-Messages are centered in a reading column with a maximum width. Opening an email also opens **Message details**. It sits beside the conversation when there is room and below it on narrow screens. Use the panel icon at the right end of the toolbar to hide or reopen it. Details follow the expanded message as you scroll. Use the sender and date dropdown to inspect another message without scrolling.
+Use the panel icon in the toolbar to hide or open **Message details**. The panel sits beside the conversation when there is room and below it on narrow screens. The reader remembers its visibility and width. Details follow the expanded message as you scroll. Use the sender and date menu to inspect another message.
 
-The sidebar starts with the subject, sender, and To and Cc recipients. Use the copy button to copy an address or the contact button to view and save that person’s contact details. Use **Keep contact** to save an automatically created sender contact. Use the prompt or pencil on the yellow **Personal Note** card to edit it. Team notes stay on a green card in shared mailboxes. **Message Open Info** shows real and likely automatic opens in a timeline. Repeated proxy hits from the same network and minute are grouped, with individual opens below each summary. Choose **View full activity report** for the complete report. **Headers & Technical Details** and **Message activity** open on demand. The message’s More menu takes you directly to each section. In Viewer, the sidebar shows notes, headers and available activity on backed-up mail.
+The sidebar shows participants and, when available, sender contact activity, attachments, and up to three related conversations. Open the contact details beside a participant or choose **Mail with** the sender to find their messages. **Message Open Info** appears on tracked mail and groups repeated proxy hits from the same network and minute. Select **View full activity report** for the complete report. Expand **Message Activity** or **Headers & Technical Details** for history, message addresses, delivery details, or original headers. The message’s More menu can take you directly to those sections.
 
 ## Labels
 
@@ -75,17 +81,17 @@ Snooze hides a conversation from your Inbox and brings it back, unread and at th
 - Click the **clock** icon on a row (hover it), in the reading toolbar or in the bulk bar, use **Snooze** in the
   right-click menu, or press **b**.
 - Choose **Later today**, **This evening**, **Tomorrow** (8 am), **This weekend** (Saturday 8 am), **Next week**
-  (Monday 8 am), **Someday** (30 days) or **Pick date and time…**. Times are in Perth time; choices that have already
+  (Monday 8 am), **Someday** (30 days) or **Pick date and time…**. Times use your selected display zone; choices that have already
   passed today aren't offered.
 - The whole conversation is snoozed, and snoozed mail doesn't count as unread. Look in **Snoozed** (sidebar, under
   *Scheduled*) to see what's waiting — the list shows when each one returns. Right-click > **Remove snooze** brings one back now.
 - If someone replies while a conversation is snoozed it comes back straight away (turn this off in
-  **Settings > General > Sending and snoozing**).
+  **Settings > Sending > Sending and snoozing**).
 - When it returns you get a **Back in your Inbox** notification.
 
 ## Private notes
 
-Open a message and select the **Personal note** icon beside the date. The note opens in **Message details**. Add a private reminder for that email. It saves when you leave the note field and is visible only to you. This is different from **Teach the AI**, which changes how future mail is handled.
+Use the **Personal note** icon on an expanded message or in the toolbar to open its note in **Message details**. Choose **Message** to keep a note on one email or **Thread** to keep it for the whole conversation. Changes save automatically as you type and the card shows the last edit time. Pin a note to give it priority when you reopen the inspector. The note icon marks messages with a private note or a private note on their thread. In shared mailboxes, use **Team notes** to write something your teammates can see.
 
 ## Moving & cleaning up
 
@@ -100,7 +106,7 @@ Archive, Delete, Spam and Move show an **Undo** for 5 seconds (bulk actions too)
 
 ## Mailbox categories and the switcher
 
-The button in the top-right shows where you are — **Unified**, a category (**Work**, **Personal**, **Disposable**, **Monitor**, or your own) or a single mailbox — with its unread count. Click it (or press **Ctrl+K**) for the list: categories first, then recently used accounts and every mailbox A–Z. Search by name, email address, or category, and use the arrow keys and Enter to switch. Shortcuts: **g u** Unified, **g w** Work, **g p** Personal, **g x** Disposable.
+The button in the top-right shows where you are — **Unified**, a category (**Work**, **Personal**, **Disposable**, **Monitor**, or your own) or a single mailbox — with its unread count. Click it (or press **Ctrl+Shift+K**) for the list: categories first, then recently used accounts and every mailbox A–Z. Search by name, email address, or category, and use the arrow keys and Enter to switch. Shortcuts: **g u** Unified, **g w** Work, **g p** Personal, **g x** Disposable.
 
 Everything follows the scope: the list, folder counts, label counts, Starred and search. In the web sidebar, each label badge shows the total number of messages with that label in the selected scope. Hover over it to see how many are unread. The choice is remembered and is part of the address (`/mail/work/inbox`), so a reload keeps it. Assign mailboxes to categories in **Settings > Accounts > Categories** (drag a mailbox onto a category; one mailbox can be in several).
 
@@ -141,7 +147,7 @@ Mailboxes shared with you appear under **Shared** in the switcher — see [Share
 
 When an email carries a calendar invitation (a `text/calendar` part or `.ics` attachment), a card appears at the top of the message: title, time, location or video link (Google Meet, Zoom and Teams links are detected), organiser and attendees.
 
-- **Times** are shown in your zone (Australia/Perth by default). If the organiser's zone is different, theirs is shown next to it, e.g. an `America/New_York` 9:00 am meeting shows as 9:00 pm Perth time.
+- **Times** are shown in your zone (device time by default). If the organiser's zone is different, theirs is shown next to it, e.g. an `America/New_York` 9:00 am meeting shows as 9:00 pm Perth time.
 - **Accept / Maybe / Decline** sends a standard reply (an iMIP `METHOD:REPLY`) to the organiser from the address you were invited on, with an optional note. The card then shows what you answered.
 - A later update to the same event (same UID, same or higher sequence) refreshes the card; a cancellation marks it **Cancelled** and turns off the reply buttons.
 - **Download .ics** is always available.

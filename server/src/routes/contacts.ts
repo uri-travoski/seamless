@@ -7,7 +7,7 @@ import { broadcast } from '../ws.ts';
 import { uid } from './util.ts';
 import {
   ContactError, toApi, queryContacts, contactMailboxes, createContact, updateContact, promoteContact, bulkAction, deleteAutoSaved, listGroups, createGroup, renameGroup,
-  deleteGroup, findDuplicates, mergeContacts, recentConversations, lookupByEmail, addSenderToContacts, suggest, checkAddress, importFile, exportContacts,
+  deleteGroup, findDuplicates, mergeContacts, recentConversations, lookupByEmail, addSenderToContacts, recentContacts, suggest, checkAddress, importFile, exportContacts,
   type ContactFilter, type ContactQuery, type ImportMode,
 } from '../addressbook/manage.ts';
 import type { ExportFormat } from '../addressbook/formats.ts';
@@ -128,6 +128,7 @@ export function register(app: FastifyInstance): void {
   });
 
   // ---- compose helpers ----
+  app.get('/api/contacts/recent', async (req) => recentContacts(uid(req)));
   app.get('/api/contacts/suggest', async (req) => suggest(uid(req), String((req.query as any).q ?? '')));
   app.get('/api/contacts/check', async (req) => checkAddress(uid(req), String((req.query as any).email ?? ''), String((req.query as any).name ?? '')));
   app.get('/api/contacts/lookup', async (req) => {

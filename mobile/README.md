@@ -25,7 +25,7 @@ The emulator reaches the host at `10.0.2.2`; a dev server on `:4901` is `http://
 4. Bump `versionCode` / `versionName` in `app/build.gradle.kts` for every upload.
 
 ## Sideload / LAN download
-`adb install -r seamless-1.2.14.apk`, or set `SEAMLESS_APK_PATH=/path/to/seamless.apk` on the server and open `http://<server>:<port>/downloads/seamless.apk` on the phone.
+`adb install -r seamless-1.2.16.apk`, or set `SEAMLESS_APK_PATH=/path/to/seamless.apk` on the server and open `http://<server>:<port>/downloads/seamless.apk` on the phone.
 
 ## Firebase push (optional)
 Without Firebase the app checks for mail every 15 minutes. For push:

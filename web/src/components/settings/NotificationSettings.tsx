@@ -1,3 +1,4 @@
+import BrowserPush from './BrowserPush.tsx';
 /** Settings → Notifications (T1 F-14): per-type in-app / push, mailbox mutes, quiet hours, sound. */
 import { useEffect, useState } from 'react';
 import { NOTIFICATION_GROUPS, type ApiNotificationPref, type EventType } from '@seamless/shared';
@@ -102,6 +103,7 @@ export default function NotificationSettings() {
       <p className="settings-desc">Choose what reaches the bell and what pushes to your devices.</p>
 
       <NotificationDelivery prefs={p.prefs} mutedAccountIds={p.mutedAccountIds} quiet={p.quiet} />
+      <BrowserPush />
       <fieldset className="notification-preferences" disabled={saving}>
       <details className="settings-card">
         <summary>Notification types and channels</summary>
@@ -142,6 +144,7 @@ export default function NotificationSettings() {
         <input type="checkbox" checked={p.quiet.enabled} onChange={(e) => void persist({ ...p, quiet: { ...p.quiet, enabled: e.target.checked } })} />
         Hold push notifications during quiet hours
       </label>
+      {p.quiet.enabled && <>
       <div className="settings-actions">
         <label className="field">
           <span>From</span>
@@ -153,6 +156,7 @@ export default function NotificationSettings() {
         </label>
       </div>
       <p className="settings-desc">Time zone {p.quiet.tz.replaceAll('_', ' ')}</p>
+      </> }
 
       <VipList />
 

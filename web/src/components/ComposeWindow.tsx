@@ -1,6 +1,6 @@
 import { useSession } from '../state/session.ts';
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { DragEvent, ReactNode } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Underline from '@tiptap/extension-underline';
@@ -89,7 +89,14 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
   const [showBcc, setShowBcc] = useState(draft.bcc.length > 0);
   const [alignOpen, setAlignOpen] = useState(false);
   const [toolsMore, setToolsMore] = useState(false);
-  const [formattingOpen, setFormattingOpen] = useState(initialAction?.kind === 'formatting');
+  const [formattingOpen, setFormattingOpen] = useState(() =>
+    initialAction?.kind === 'formatting' || localStorage.getItem('seamless:compose-formatting') === 'expanded');
+  const toggleFormatting = () => {
+    const expanded = !formattingOpen;
+    setFormattingOpen(expanded);
+    setAlignOpen(false);
+    localStorage.setItem('seamless:compose-formatting', expanded ? 'expanded' : 'collapsed');
+  };
   const formattingId = useId();
   const viewingMode = useSession((s) => s.mode === 'viewing');
   const [sending, setSending] = useState(false);
@@ -103,7 +110,9 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [customDt, setCustomDt] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
-  const inlineEditorScroll = useRef<HTMLDivElement>(null);
+  const uploadsInFlight = useRef(0);
+  const dragDepth = useRef(0);
+  const [draggingFiles, setDraggingFiles] = useState(false);
   const templates = useTemplates((s) => s.list);
   const [tplOpen, setTplOpen] = useState(false);
   const [tplFilter, setTplFilter] = useState('');
@@ -166,31 +175,6 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
     },
   });
   editorRef.current = editor;
-
-  useLayoutEffect(() => {
-    const scroll = inlineEditorScroll.current;
-    const box = scroll?.closest('.inline-compose');
-    if (!inline || !editor || !scroll || !box) return;
-    const content = editor.view.dom;
-    const initialContentHeight = content.getBoundingClientRect().height;
-    const originalBoxHeight = box.getBoundingClientRect().height;
-    const initialBoxHeight = originalBoxHeight * 1.15;
-    const initialHeight = scroll.getBoundingClientRect().height + (initialBoxHeight - originalBoxHeight);
-    const maxHeight = initialHeight + initialBoxHeight * 0.35;
-
-    // Start from the visible editor height so a long quoted message doesn't use up the growth allowance.
-    const fitReply = () => {
-      const growth = Math.max(0, content.getBoundingClientRect().height - initialContentHeight);
-      scroll.style.setProperty('--inline-reply-height', `${Math.min(initialHeight + growth, maxHeight)}px`);
-    };
-    fitReply();
-    const observer = new ResizeObserver(fitReply);
-    observer.observe(content);
-    return () => {
-      observer.disconnect();
-      scroll.style.removeProperty('--inline-reply-height');
-    };
-  }, [editor, inline]);
 
   // T6.4 F-39: which of Sign / Encrypt are possible for this From and these recipients
   const [pgpInfo, setPgpInfo] = useState<{ needsPassphrase: boolean; canSign: boolean; signReason?: string; canEncrypt: boolean; encryptReason?: string } | null>(null);
@@ -291,9 +275,33 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
     } catch { /* keep the old signature */ }
   };
 
+  const confirmDelivery = () => {
+    const identity = draft.identity;
+    if (!identity) return false;
+    const message = payload(true);
+    if (!message.attachmentIds.length) {
+      const body = new DOMParser().parseFromString(message.html, 'text/html');
+      body.body.querySelectorAll('blockquote, [data-seamless-signature]').forEach((node) => node.remove());
+      const text = `${message.subject} ${body.body.textContent ?? ''}`;
+      if (/\b(?:attach(?:ed|ment|ments|ing)|enclos(?:ed|ure|ures))\b/i.test(text)
+          && !window.confirm('Your message mentions an attachment. Send without attaching a file?')) return false;
+    }
+
+    const business = businesses.find((entry) => entry.id === identity.businessId);
+    if (business) {
+      const domain = (email: string) => email.toLowerCase().split('@').at(-1);
+      const internalDomains = new Set([identity, ...identities.filter((entry) => entry.businessId === business.id)].map((entry) => domain(entry.email)));
+      const external = [...new Set([...draft.to, ...draft.cc, ...draft.bcc]
+        .map((person) => person.email).filter((email) => !internalDomains.has(domain(email))))];
+      if (external.length && !window.confirm(`You’re sending from ${identity.email} (${business.name}) to external recipients:\n\n${external.join('\n')}\n\nContinue?`)) return false;
+    }
+    return true;
+  };
+
   const doSend = async () => {
     if (!draft.identity) { toast('Add an account first (Settings > Accounts)', 'error'); return; }
     if (draft.to.length === 0) { toast('Add at least one recipient', 'error'); return; }
+    if (draftBusy || uploadsInFlight.current) return;
     setSending(true);
     try {
       // wrong-business guard: you usually write to this client from another business
@@ -310,6 +318,7 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
           if (!window.confirm(`${w.message}\n\nSend anyway?`)) { setSending(false); return; }
         }
       }
+      if (!confirmDelivery()) { setSending(false); return; }
       await finishDraftSave(draft.key);
       const sendPayload = payload(true);
       if ((draft.pgpSign || draft.pgpEncrypt) && pgpInfo?.needsPassphrase) {
@@ -331,9 +340,11 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
     if (!draft.identity) { toast('Add an account first (Settings > Accounts)', 'error'); return; }
     if (draft.to.length === 0) { toast('Add at least one recipient', 'error'); return; }
     if (!Number.isFinite(at) || at <= Date.now()) { toast('Pick a time in the future', 'error'); return; }
+    if (draftBusy || uploadsInFlight.current) return;
     setScheduleOpen(false);
     setSending(true);
     try {
+      if (!confirmDelivery()) { setSending(false); return; }
       await finishDraftSave(draft.key);
       await scheduleMail(payload(true), at);
       toast(`Scheduled for ${new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`);
@@ -379,7 +390,8 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
   };
 
   const attach = async (files: ArrayLike<File> | null) => {
-    if (!files) return;
+    if (!files?.length || draftBusy) return;
+    uploadsInFlight.current++;
     setUploading(true);
     for (const file of Array.from(files)) {
       try {
@@ -390,7 +402,8 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
         toast(`Upload failed: ${file.name}`, 'error');
       }
     }
-    setUploading(false);
+    uploadsInFlight.current--;
+    setUploading(uploadsInFlight.current > 0);
   };
 
   const saveAsTemplate = async () => {
@@ -432,6 +445,34 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
     input.click();
   };
 
+  const fileDrag = (event: DragEvent) => event.dataTransfer.types.includes('Files');
+  const dropHandlers = {
+    onDragEnter: (event: DragEvent) => {
+      if (!fileDrag(event)) return;
+      event.preventDefault();
+      dragDepth.current++;
+      if (!draftBusy) setDraggingFiles(true);
+    },
+    onDragOver: (event: DragEvent) => {
+      if (!fileDrag(event)) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = draftBusy ? 'none' : 'copy';
+    },
+    onDragLeave: (event: DragEvent) => {
+      if (!fileDrag(event)) return;
+      dragDepth.current = Math.max(0, dragDepth.current - 1);
+      if (!dragDepth.current) setDraggingFiles(false);
+    },
+    onDropCapture: (event: DragEvent) => {
+      if (!fileDrag(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      dragDepth.current = 0;
+      setDraggingFiles(false);
+      void attach(event.dataTransfer.files);
+    },
+  };
+
   const appliedInitialAction = useRef(false);
   useEffect(() => {
     if (!editor || !inline || !initialAction || appliedInitialAction.current) return;
@@ -445,14 +486,24 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
       onMouseDown={(e) => e.preventDefault()} onClick={run}>{glyph}</button>
   );
 
+  const formattingToggle = (
+    <button type="button" className={`icon-btn ${formattingOpen ? 'active' : ''}`}
+      aria-expanded={formattingOpen} aria-controls={formattingId}
+      title="Full formatting toolbar" aria-label="Full formatting toolbar"
+      onMouseDown={(event) => event.preventDefault()} onClick={toggleFormatting}>
+      {formattingOpen ? <CaretUpIcon /> : <CaretDownIcon />}
+    </button>
+  );
+
   const formattingControls = (
     <>
-      {tb(false, 'Undo', <UndoIcon />, () => editor?.chain().focus().undo().run())}
-      {tb(false, 'Redo', <RedoIcon />, () => editor?.chain().focus().redo().run())}
-      <span className="sep" />
+      {formattingOpen && tb(false, 'Undo', <UndoIcon />, () => editor?.chain().focus().undo().run())}
+      {formattingOpen && tb(false, 'Redo', <RedoIcon />, () => editor?.chain().focus().redo().run())}
+      {formattingOpen && <span className="sep" />}
       {tb(!!editor?.isActive('bold'), 'Bold', <BoldIcon />, () => editor?.chain().focus().toggleBold().run())}
       {tb(!!editor?.isActive('italic'), 'Italic', <ItalicIcon />, () => editor?.chain().focus().toggleItalic().run())}
       {tb(!!editor?.isActive('underline'), 'Underline', <UnderlineIcon />, () => editor?.chain().focus().toggleUnderline().run())}
+      {formattingOpen && <>
       {tb(!!editor?.isActive('strike'), 'Strikethrough', <StrikethroughIcon />, () => editor?.chain().focus().toggleStrike().run())}
       <input type="color" title="Text color" aria-label="Text color" onChange={(e) => editor?.chain().focus().setColor(e.target.value).run()} />
       {tb(!!editor?.isActive('highlight'), 'Highlight', <HighlightIcon />, () => editor?.chain().focus().toggleHighlight({ color: '#fff3a3' }).run())}
@@ -486,17 +537,19 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
       })}
       {tb(false, 'Insert image', <ImageIcon />, insertImage)}
       {tb(false, 'Clear formatting', <ClearFormatIcon />, () => editor?.chain().focus().clearNodes().unsetAllMarks().run())}
+      </>}
     </>
   );
 
   if (inline) {
     return (
-      <div className="inline-compose" aria-label="Quick reply">
+      <div className="inline-compose" aria-label="Quick reply" data-file-drop={draggingFiles || undefined} {...dropHandlers}>
         <div className="inline-compose-recipient">
+          <span>From <strong>{draft.identity?.email ?? 'Choose a sender'}</strong></span>
           <span>To <strong>{draft.to.map((person) => person.name || person.email).join(', ') || '—'}</strong></span>
           <button className="btn ghost small" disabled={draftBusy} onClick={() => update(draft.key, { inlineThread: undefined })}>Open in composer</button>
           <button className="icon-btn" aria-label="Close reply (saves draft)" title="Close reply (saves draft)"
-            disabled={draftBusy} onClick={() => void doSaveDraft()}><CloseIcon /></button>
+            disabled={draftBusy || uploading} onClick={() => void doSaveDraft()}><CloseIcon /></button>
         </div>
         {draft.replyNotice && <p className="dim">{draft.replyNotice}</p>}
         {draftStatusLine}
@@ -505,20 +558,13 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
             <button type="button" aria-label={`Remove ${file.filename}`} onClick={() => update(draft.key, { attachments: draft.attachments.filter((entry) => entry.id !== file.id) })}><CloseIcon /></button>
           </span>
         ))}</div>}
-        {formattingOpen && <div className="editor-toolbar inline-formatting-toolbar" id={formattingId} role="group" aria-label="Formatting toolbar">
+        <div className="editor-toolbar inline-formatting-toolbar" id={formattingId} role="group" aria-label="Formatting toolbar">
           {formattingControls}
-        </div>}
+          {formattingToggle}
+        </div>
         <div className="inline-compose-row">
-          <div className="inline-compose-editor" ref={inlineEditorScroll}><EditorContent editor={editor} /></div>
+          <div className="inline-compose-editor"><EditorContent editor={editor} /></div>
           <div className="inline-compose-controls">
-            <button className={`icon-btn ${formattingOpen ? 'active' : ''}`} aria-expanded={formattingOpen}
-              aria-controls={formattingOpen ? formattingId : undefined}
-              aria-label={formattingOpen ? 'Collapse formatting toolbar' : 'Expand formatting toolbar'}
-              title={formattingOpen ? 'Collapse formatting toolbar' : 'Expand formatting toolbar'}
-              onMouseDown={(event) => event.preventDefault()} onClick={() => {
-                setFormattingOpen(!formattingOpen);
-                setAlignOpen(false);
-              }}>{formattingOpen ? <CaretDownIcon /> : <CaretUpIcon />}</button>
             <button className="icon-btn" aria-label="Attach files" title="Attach files" disabled={uploading} onClick={() => fileRef.current?.click()}><AttachIcon /></button>
             <input ref={fileRef} type="file" multiple hidden onChange={(event) => { void attach(event.target.files); event.target.value = ''; }} />
             <button className="icon-btn" aria-label="Insert emoji" title="Insert emoji" aria-expanded={emojiOpen} onClick={() => setEmojiOpen((value) => !value)}><Smiley /></button>
@@ -526,7 +572,7 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
               <button type="button" key={emoji} onClick={() => { editor?.chain().focus().insertContent(emoji).run(); setEmojiOpen(false); }}>{emoji}</button>
             ))}</div>}
             {!formattingOpen && <button className="icon-btn" aria-label="Insert image" title="Insert image" onClick={insertImage}><ImageIcon /></button>}
-            <button className="btn primary" disabled={draftBusy || uploading || !(draft.inlineEdited || draft.attachments.length)} onClick={() => void doSend()}>{sending ? 'Sending…' : 'Send'}</button>
+            <button className="btn primary" disabled={draftBusy || uploading || viewingMode || !(draft.inlineEdited || draft.attachments.length)} onClick={() => void doSend()}>{sending ? 'Sending…' : 'Send'}</button>
             <button className="btn" disabled={draftBusy} onClick={() => void doDiscard()}>Discard</button>
           </div>
         </div>
@@ -540,7 +586,7 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
       <div className="compose-win minimized">
         <div className="compose-head" onClick={() => update(draft.key, { minimized: false })}>
           <span className="t">{draft.subject || 'New message'}</span>
-          <button className="icon-btn" onClick={(e) => { e.stopPropagation(); void doSaveDraft(); }} title="Close (saves draft)" disabled={draftBusy}><CloseIcon /></button>
+          <button className="icon-btn" onClick={(e) => { e.stopPropagation(); void doSaveDraft(); }} title="Close (saves draft)" disabled={draftBusy || uploading}><CloseIcon /></button>
         </div>
       </div>
       </IconContext.Provider>
@@ -554,13 +600,12 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
   return (
     <IconContext.Provider value={{ weight: 'regular', size: 16 }}>
     <div className={`compose-win ${draft.maximized ? 'maximized' : ''}`} data-animate-entry={draft.animateEntry || undefined}
-      onDragOver={(e) => e.preventDefault()}
-      onDrop={(e) => { e.preventDefault(); void attach(e.dataTransfer.files); }}>
+      data-file-drop={draggingFiles || undefined} {...dropHandlers}>
       <div className="compose-head" onClick={() => update(draft.key, { minimized: true })}>
         <span className="t">{draft.subject || 'New message'}</span>
         <button className="icon-btn" title="Minimize" onClick={(e) => { e.stopPropagation(); update(draft.key, { minimized: true }); }}><MinimizeIcon /></button>
         <button className="icon-btn" title={draft.maximized ? 'Restore' : 'Maximize'} onClick={(e) => { e.stopPropagation(); update(draft.key, { maximized: !draft.maximized }); }}>{draft.maximized ? <RestoreIcon /> : <MaximizeIcon />}</button>
-        <button className="icon-btn" title="Close (saves draft)" disabled={draftBusy} onClick={(e) => { e.stopPropagation(); void doSaveDraft(); }}><CloseIcon /></button>
+        <button className="icon-btn" title="Close (saves draft)" disabled={draftBusy || uploading} onClick={(e) => { e.stopPropagation(); void doSaveDraft(); }}><CloseIcon /></button>
       </div>
       <div className="compose-body">
         <div className="compose-row">
@@ -599,8 +644,9 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
           <input value={draft.subject} onChange={(e) => update(draft.key, { subject: e.target.value })} placeholder="Subject" aria-label="Subject" />
         </div>
 
-        <div className="editor-toolbar">
+        <div className="editor-toolbar" id={formattingId} role="group" aria-label="Formatting toolbar">
           {formattingControls}
+          {formattingToggle}
           <button className={`icon-btn ${cryptoShown ? 'active' : ''}`} title={cryptoShown ? 'Hide signing and encryption' : 'More: signing and encryption'} aria-pressed={cryptoShown}
             onMouseDown={(e) => e.preventDefault()} onClick={() => setToolsMore((v) => !v)}><MoreToolsIcon /></button>
           {cryptoShown && (<>
@@ -649,8 +695,8 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
         <div className="compose-foot">
           <div className="compose-primary">
             <div className="send-split">
-              <button className="btn primary" disabled={draftBusy || viewingMode} title={viewingMode ? 'Viewing mode: mail cannot be sent' : undefined} onClick={doSend}>{sending ? 'Sending…' : 'Send'}</button>
-              <button className="btn primary split-caret" disabled={draftBusy || viewingMode} title="Send later" aria-label="Send later" aria-expanded={scheduleOpen} onClick={() => setScheduleOpen((v) => !v)}><CaretDownIcon /></button>
+              <button className="btn primary" disabled={draftBusy || uploading || viewingMode} title={viewingMode ? 'Viewing mode: mail cannot be sent' : undefined} onClick={doSend}>{sending ? 'Sending…' : 'Send'}</button>
+              <button className="btn primary split-caret" disabled={draftBusy || uploading || viewingMode} title="Send later" aria-label="Send later" aria-expanded={scheduleOpen} onClick={() => setScheduleOpen((v) => !v)}><CaretDownIcon /></button>
               {scheduleOpen && (
                 <div className="schedule-menu">
                   <div className="schedule-head"><ScheduledIcon /> Send later</div>

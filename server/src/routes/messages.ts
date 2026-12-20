@@ -6,7 +6,7 @@ import type { FastifyInstance } from 'fastify';
 import { getBlob } from '../s3.ts';
 import { getEmailBody, getParsed, getTracking } from '../mail/body.ts';
 import { buildOriginalPage } from '../mail/original.ts';
-import { getMsgRow, historyMoveReady, setNote, undoMessageMove } from '../mail/store.ts';
+import { getMsgRow, getPrivateNote, historyMoveReady, setNote, undoMessageMove } from '../mail/store.ts';
 import { broadcast } from '../ws.ts';
 import { attachmentThumbnail } from '../mail/imagePreview.ts';
 import { uid } from './util.ts';
@@ -94,10 +94,18 @@ export function register(app: FastifyInstance): void {
     return reply.send(att.content);
   });
 
-  app.put('/api/message/:id/note', async (req) => {
-    await setNote(uid(req), (req.params as any).id, String((req.body as any)?.body ?? ''));
+  app.get<{ Params: { id: string }; Querystring: { scope?: string } }>('/api/message/:id/note', async (req, reply) => {
+    const note = await getPrivateNote(uid(req), req.params.id, req.query.scope === 'thread');
+    if (!note) return reply.code(404).send({ error: 'Message not found.' });
+    return note;
+  });
+
+  app.put<{ Params: { id: string }; Body: { body?: string; scope?: string; pinned?: boolean } }>('/api/message/:id/note', async (req, reply) => {
+    const note = await setNote(uid(req), req.params.id, String(req.body?.body ?? ''), req.body?.scope === 'thread',
+      typeof req.body?.pinned === 'boolean' ? req.body.pinned : undefined);
+    if (!note) return reply.code(404).send({ error: 'Message not found.' });
     broadcast({ type: 'stateChange' }, uid(req));
-    return { ok: true };
+    return note;
   });
 
   app.get('/api/message/:id/original', async (req, reply) => {

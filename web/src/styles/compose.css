@@ -1,0 +1,31 @@
+.compose-win:not(.minimized):not(.maximized) {
+  height: auto;
+  min-height: min(28rem, calc(100dvh - 4rem));
+}
+.compose-win:not(.minimized) .editor-scroll {
+  min-height: min(11rem, 24dvh);
+}
+.inline-compose-editor {
+  height: auto;
+  max-height: min(40dvh, 18rem);
+}
+.inline-compose-editor .tiptap {
+  min-height: 3rem;
+}
+.inline-compose-recipient {
+  flex-wrap: wrap;
+}
+.compose-win[data-file-drop], .inline-compose[data-file-drop] {
+  outline: 2px dashed var(--color-accent);
+  outline-offset: -4px;
+}
+.toast:has(.send-countdown-progress) {
+  flex-wrap: wrap;
+  column-gap: 12px;
+  row-gap: 6px;
+}
+.send-countdown-progress {
+  flex: 1 0 100%;
+  height: 4px;
+  accent-color: var(--color-accent);
+}

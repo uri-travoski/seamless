@@ -1,6 +1,7 @@
 /** Archive old mail (T8.4): `config.json` — the app data a viewer needs so archived mail looks and works like the live app.
  *  Explicit column lists (never SELECT *) and a final scrub: no passwords, tokens, API/storage keys or private keys. */
-import { q } from '../db.ts';
+import { q, one } from '../db.ts';
+import { threadNoteKey } from '../mail/store.ts';
 import { getBlob } from '../s3.ts';
 
 export const SECRET_KEY = /pass|secret|token|api[_-]?key|private|creds|_enc$|credential|signing|hmac/i;
@@ -19,6 +20,65 @@ export function scrub<T>(v: T): T {
 
 const lk = (id: number | null | undefined) => (id == null ? null : `L${id}`);
 const parseJson = (s: string, fb: any) => { try { return JSON.parse(s); } catch { return fb; } };
+
+export interface ArchiveNote {
+  messageKey: string;
+  threadMessageKeys?: string[];
+  scope?: 'message' | 'thread';
+  body: string;
+  pinned?: boolean;
+  updatedAt: number;
+}
+
+export function noteMessageKeys(note: ArchiveNote): string[] {
+  return note.scope === 'thread' && Array.isArray(note.threadMessageKeys)
+    ? [note.messageKey, ...note.threadMessageKeys]
+    : [note.messageKey];
+}
+
+export async function restoreNote(userId: number, messageId: number, note: ArchiveNote): Promise<boolean> {
+  if (typeof note.body !== 'string' || !note.body.trim()) return false;
+  const row = await one<{ account_id: number; thread_id: string }>(
+    'SELECT m.account_id, m.thread_id FROM messages m JOIN accounts a ON a.id = m.account_id WHERE m.id = ? AND a.user_id = ?',
+    [messageId, userId],
+  );
+  if (!row) return false;
+  const key = note.scope === 'thread' ? threadNoteKey(row) : `m${messageId}`;
+  const date = Number(note.updatedAt);
+  return !!await one(
+    'INSERT INTO notes(user_id, email_id, body, updated_at, pinned) VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING RETURNING email_id',
+    [userId, key, note.body, Number.isSafeInteger(date) && date > 0 ? date : Date.now(), note.pinned === true],
+  );
+}
+
+async function exportNotes(userId: number, messageIds: number[]): Promise<ArchiveNote[]> {
+  if (!messageIds.length) return [];
+  const messages = await q<{ id: number; account_id: number; thread_id: string }>(
+    'SELECT m.id, m.account_id, m.thread_id FROM messages m JOIN accounts a ON a.id = m.account_id WHERE m.id = ANY(?) AND a.user_id = ? ORDER BY m.id',
+    [messageIds, userId],
+  );
+  const threads = new Map<string, string[]>();
+  for (const message of messages) {
+    const key = threadNoteKey(message);
+    const messageKey = `M${message.id}`;
+    const keys = threads.get(key);
+    if (keys) keys.push(messageKey);
+    else threads.set(key, [messageKey]);
+  }
+  const keys = [...messages.map((message) => `m${message.id}`), ...threads.keys()];
+  const rows = await q<{ email_id: string; body: string; updated_at: number; pinned: boolean }>(
+    'SELECT email_id, body, updated_at, pinned FROM notes WHERE user_id = ? AND email_id = ANY(?)',
+    [userId, keys],
+  );
+  return rows.map((note) => {
+    const members = threads.get(note.email_id);
+    return {
+      messageKey: members?.[0] ?? `M${note.email_id.slice(1)}`,
+      ...(members ? { scope: 'thread' as const, threadMessageKeys: members.slice(1) } : {}),
+      body: note.body, updatedAt: Number(note.updated_at), pinned: note.pinned,
+    };
+  });
+}
 
 export async function buildConfig(userId: number, archiveId: number, messageIds: number[]): Promise<Record<string, unknown>> {
   const labels = await q<any>(
@@ -75,9 +135,7 @@ export async function buildConfig(userId: number, archiveId: number, messageIds:
   const trusted = await q<any>(`SELECT kind, value FROM trusted_senders WHERE user_id = ? ORDER BY id`, [userId]);
   const settings = (await q<any>(`SELECT key, value FROM user_settings WHERE user_id = ? ORDER BY key`, [userId])).filter((s) => !SECRET_KEY.test(s.key));
   const guidance = await q<any>(`SELECT enabled, guidance FROM preferences WHERE user_id = ? AND active ORDER BY id`, [userId]);
-  const notes = messageIds.length
-    ? await q<any>(`SELECT email_id, body, updated_at FROM notes WHERE user_id = ? AND email_id = ANY(?)`, [userId, messageIds.map((id) => `m${id}`)])
-    : [];
+  const notes = await exportNotes(userId, messageIds);
 
   return scrub({
     format: 'seamless-archive-config', version: 1, archiveId,
@@ -96,7 +154,7 @@ export async function buildConfig(userId: number, archiveId: number, messageIds:
     })),
     contacts, businesses, identities,
     vipSenders: vip, trustedSenders: trusted,
-    notes: notes.map((n) => ({ messageKey: `M${String(n.email_id).slice(1)}`, body: n.body, updatedAt: Number(n.updated_at) })),
+    notes,
     appearance: { settings }, aiGuidance: guidance,
   });
 }

@@ -6,6 +6,8 @@ import '@fontsource-variable/inter';
 import './styles/app.css';
 import './styles/modern-themes.css';
 import './styles/motion.css';
+import './styles/workspace.css';
+import './styles/compose.css';
 import { applyCachedAppearance } from './state/session.ts';
 
 applyCachedAppearance();

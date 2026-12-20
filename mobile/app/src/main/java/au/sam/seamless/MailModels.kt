@@ -143,3 +143,10 @@ data class ApiNotificationSummary(
     val id: Int, val name: String, val email: String, val enabled: Boolean, val defaultEnabled: Boolean, val muted: Boolean, val mailboxDisabled: Boolean = false,
 )
 @Serializable data class MobileNotificationAccounts(val accounts: List<MobileNotificationAccount>)
+
+@Serializable
+data class ApiDirectoryContact(
+    val id: Int,
+    val displayName: String? = null,
+    val emails: List<String> = emptyList(),
+)

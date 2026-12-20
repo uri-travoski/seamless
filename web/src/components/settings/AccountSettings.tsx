@@ -98,7 +98,7 @@ export function SafeDeletePanel({ account, onClose, onSaved }: { account: any; o
     : account.safeDeleteMode !== 'expunge_all' && (account.safeDeleteEnabled
       || (account.inboundKind === 'pop3' && (account.pop3LeaveOnServer === false || account.pop3DeleteAfterDays > 0)));
   const [enabled, setEnabled] = useState<boolean>(!!account.safeDeleteEnabled || legacy);
-  const [graceDays, setGraceDays] = useState(account.safeDeleteEnabled && !account.catchall ? account.safeDeleteGraceDays : 0);
+  const [graceDays, setGraceDays] = useState(account.safeDeleteEnabled ? account.safeDeleteGraceDays ?? 0 : 0);
   const [saving, setSaving] = useState(false);
   const scope = account.inboundKind === 'pop3' ? 'all mail available over POP3' : 'mail from every provider folder';
   type Preview = { count: number; oldest: string | null; mirror: { count: number; createdAt: number } | null };
@@ -145,22 +145,23 @@ export function SafeDeletePanel({ account, onClose, onSaved }: { account: any; o
         <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
         <strong>Remove archived mail from the provider</strong>
       </label>
-      <div className="mailbox-settings-fields">
+      {enabled && <div className="mailbox-settings-fields">
         <label className="field">
           <span>Keep mail at the provider for (days)</span>
           <input className="text-input" type="number" min={0} max={36500} step={1}
             value={graceDays} onChange={(e) => setGraceDays(Number(e.target.value))} />
           <span className="hint">Set 0 to remove verified copies at the next cleanup.</span>
         </label>
-      </div>
-      {preview && (
-        <p className="mailbox-settings-preview">
+      </div>}
+      {enabled && preview && (
+        <details className="mailbox-settings-preview">
+          <summary>Advanced · verification and backup coverage</summary>
           <b>{preview.count}</b> messages qualify for a checksum check before removal
           {preview.oldest ? ` (oldest: ${new Date(preview.oldest).toLocaleDateString()})` : ''}.
           {preview.count > 0 && <><br />{preview.mirror
             ? `${preview.mirror.count} of these messages are listed in the separate email backup from ${new Date(preview.mirror.createdAt).toLocaleString()}.`
             : 'Separate email backup coverage is unavailable.'}</>}
-        </p>
+        </details>
       )}
       <div className="settings-actions">
         <button className="btn primary" disabled={saving || !Number.isInteger(graceDays) || graceDays < 0 || graceDays > 36500} onClick={() => void save()}>Save</button>

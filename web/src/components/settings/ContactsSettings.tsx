@@ -71,7 +71,7 @@ function ContactActions({ contact, busy, onView, onAction }: {
   </>;
 }
 
-export default function ContactsSettings({ standalone = false }: { standalone?: boolean }) {
+export default function ContactsSettings({ standalone = false, initialSearch = '' }: { standalone?: boolean; initialSearch?: string }) {
   const viewing = useSession((state) => state.mode === 'viewing');
   const [mailboxes, setMailboxes] = useState<ApiContactMailbox[]>([]);
   const [mailbox, setMailbox] = useState('');
@@ -88,7 +88,7 @@ export default function ContactsSettings({ standalone = false }: { standalone?: 
   const [filter, setFilter] = useState<Filter>('all');
   const [sort, setSort] = useState<Sort>('name');
   const [groupId, setGroupId] = useState(0);
-  const [term, setTerm] = useState('');
+  const [term, setTerm] = useState(initialSearch);
   const [sel, setSel] = useState<Set<number>>(new Set());
   const [edit, setEdit] = useState<ContactDraft | null>(null);
   const panelHeading = useRef<HTMLHeadingElement>(null);

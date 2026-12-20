@@ -1,3 +1,5 @@
+import { dayBoundary } from '../../snoozeTimes.ts';
+import { displayZone, displayLocale } from '../../displayTime.ts';
 /** Settings → Audit log (T6 F-42): who did what. Admins see everyone, members see their own. Append-only on the server. */
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../api/client.ts';
@@ -12,12 +14,7 @@ interface Listing { items: Row[]; total: number; scope: 'all' | 'own'; retention
 interface UserLite { id: number; email: string }
 
 const PAGE = 50;
-const TZ = 'Australia/Perth';
-const fmt = (ms: number) => new Intl.DateTimeFormat('en-AU', { timeZone: TZ, dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(ms));
-// the date inputs are calendar days in the user's zone (Perth has no DST: UTC+8)
-const dayStart = (d: string) => (d ? Date.parse(`${d}T00:00:00+08:00`) : undefined);
-const dayEnd = (d: string) => (d ? Date.parse(`${d}T00:00:00+08:00`) + 86_400_000 : undefined);
-
+const fmt = (ms: number) => new Intl.DateTimeFormat(displayLocale(), { timeZone: displayZone(), dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(ms));
 export default function AuditSettings() {
   const isAdmin = useSession((s) => s.user?.role === 'admin');
   const [listing, setListing] = useState<Listing | null>(null);
@@ -35,7 +32,7 @@ export default function AuditSettings() {
   const qs = useCallback((extra: Record<string, string | number | undefined> = {}) => {
     const p = new URLSearchParams();
     const all: Record<string, string | number | undefined> = {
-      actor, action, target, from: dayStart(from), to: dayEnd(to), ...extra,
+      actor, action, target, from: dayBoundary(from), to: dayBoundary(to, 1), ...extra,
     };
     for (const [k, v] of Object.entries(all)) if (v !== undefined && v !== '') p.set(k, String(v));
     return p.toString();

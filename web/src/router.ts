@@ -25,7 +25,7 @@ export type Route =
   | { page: 'opens'; emailId: string }
   | { page: 'notifications'; params: Record<string, string> }
   | { page: 'leads'; params: Record<string, string> }
-  | { page: 'contacts' }
+  | { page: 'contacts'; q?: string }
   | { page: 'settings'; tab: string; section?: 'disposable' }
   | { page: 'help'; chapter?: string };
 
@@ -33,7 +33,7 @@ export function parsePath(pathname: string, search: string): Route {
   const parts = pathname.split('/').filter(Boolean).map(decodeURIComponent);
   const qs = Object.fromEntries(new URLSearchParams(search));
   if (parts[0] === 'help') return { page: 'help', chapter: parts[1] };
-  if (parts[0] === 'contacts') return { page: 'contacts' };
+  if (parts[0] === 'contacts') return { page: 'contacts', q: qs.q };
   if (parts[0] === 'settings') {
     if (parts[1] === 'disposable') return { page: 'settings', tab: 'mailboxes', section: 'disposable' };
     return { page: 'settings', tab: parts[1] || 'general', ...(qs.section === 'disposable' ? { section: 'disposable' } : {}) };
@@ -56,7 +56,7 @@ export function parsePath(pathname: string, search: string): Route {
 export function routePath(r: Route): string {
   switch (r.page) {
     case 'help': return r.chapter ? `/help/${encodeURIComponent(r.chapter)}` : '/help';
-    case 'contacts': return '/contacts';
+    case 'contacts': return r.q ? '/contacts?q=' + encodeURIComponent(r.q) : '/contacts';
     case 'settings': return `/settings/${r.tab}${r.section ? `?section=${r.section}` : ''}`;
     case 'notifications': {
       const qs = new URLSearchParams(Object.entries(r.params).filter(([, v]) => v !== '' && v != null)).toString();

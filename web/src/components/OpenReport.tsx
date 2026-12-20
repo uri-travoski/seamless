@@ -1,6 +1,7 @@
+import { displayZone, displayLocale } from '../displayTime.ts';
 /**
  * Open report (T1 F-15, /mail/msg/:id/opens): summary, a timeline, and every open —
- * recipient (per-recipient sends), time (Perth), client, location, proxied flag.
+ * recipient (per-recipient sends), local time, client, location, proxied flag.
  */
 import { useEffect, useMemo, useState } from 'react';
 import type { ApiOpenReport } from '@seamless/shared';
@@ -9,8 +10,7 @@ import { navigate } from '../router.ts';
 import { useMail } from '../state/mail.ts';
 import { BackIcon, EyeIcon, RefreshIcon } from '../icons.tsx';
 
-const TZ = 'Australia/Perth';
-const fmt = (ms: number | null) => (ms ? new Date(ms).toLocaleString('en-AU', { timeZone: TZ, dateStyle: 'medium', timeStyle: 'short' }) : '—');
+const fmt = (ms: number | null) => (ms ? new Date(ms).toLocaleString(displayLocale(), { timeZone: displayZone(), dateStyle: 'medium', timeStyle: 'short' }) : '—');
 
 function Timeline({ report }: { report: ApiOpenReport }) {
   const bars = useMemo(() => {
@@ -39,7 +39,7 @@ function Timeline({ report }: { report: ApiOpenReport }) {
           const ha = (b.auto / bars.max) * 36;
           return (
             <g key={i}>
-              <title>{`${new Date(b.at).toLocaleString('en-AU', { timeZone: TZ, ...(bars.hourly ? { hour: 'numeric', day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short' }) })}: ${b.real} real, ${b.auto} automatic`}</title>
+              <title>{`${new Date(b.at).toLocaleString(displayLocale(), { timeZone: displayZone(), ...(bars.hourly ? { hour: 'numeric', day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short' }) })}: ${b.real} real, ${b.auto} automatic`}</title>
               <rect x={i * W + W * 0.15} width={W * 0.7} y={40 - hr} height={hr} className="bar-real" />
               <rect x={i * W + W * 0.15} width={W * 0.7} y={40 - hr - ha} height={ha} className="bar-auto" />
             </g>
@@ -103,7 +103,7 @@ export default function OpenReport({ emailId }: { emailId: string }) {
             <table className="tbl">
               <thead><tr>
                 {report.perRecipient && <th>Recipient</th>}
-                <th>When (Perth)</th><th>Client</th><th>Location</th><th>IP</th><th>Kind</th>
+                <th>When ({displayZone()})</th><th>Client</th><th>Location</th><th>IP</th><th>Kind</th>
               </tr></thead>
               <tbody>
                 {opens.length === 0 && <tr><td colSpan={6} className="dim">No opens recorded.</td></tr>}

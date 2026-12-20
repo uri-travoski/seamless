@@ -24,15 +24,15 @@ export default function QuickStrip({ view, unread }: { view: View; unread: numbe
     route.page === 'mail' && route.folder === 'search' && route.q === v.query && route.scope === scopeToSlug(v.scope, overview);
 
   return (
-    <div className="quick-strip" role="group" aria-label="Quick filters and smart views">
+    <div className="quick-strip inbox-quick-strip" role="group" aria-label="Quick filters and smart views">
       {([[undefined, 'All'], ['unread', 'Unread'], ['attach', 'Attachments']] as const).map(([q, name]) => (
         <button key={name} className={`quick-pill ${view.quick === q ? 'on' : ''}`}
-          onClick={() => { if (route.page === 'mail') navigate({ ...route, quick: q }); }}>{name}{q === 'unread' && unread > 0 ? ` (${unread})` : ''}</button>
+          aria-pressed={view.quick === q} onClick={() => { if (route.page === 'mail') navigate({ ...route, quick: q }); }}>{name}{q === 'unread' && unread > 0 ? ` (${unread})` : ''}</button>
       ))}
       {pinned.length > 0 && <span className="strip-sep" aria-hidden="true" />}
       {pinned.map((v) => (
         <span key={v.id} className={`quick-pill view-pill ${active(v) ? 'on' : ''}`}>
-          <button className="view-pill-open" onClick={() => open(v)} title={v.query}>
+          <button className="view-pill-open" aria-pressed={active(v)} onClick={() => open(v)} title={v.query}>
             <ViewGlyph icon={v.icon} className="glyph" />{v.name}
             {v.showCount && counts[String(v.id)] !== undefined && <span className="pill-count">{counts[String(v.id)]}</span>}
           </button>
@@ -40,7 +40,7 @@ export default function QuickStrip({ view, unread }: { view: View; unread: numbe
         </span>
       ))}
       {!viewing && <><span className="strip-sep" aria-hidden="true" />
-      <button className={`quick-pill ${route.page === 'leads' ? 'on' : ''}`} onClick={() => navigate({ page: 'leads', params: {} })} title="Leads captured from web forms">
+      <button className={`quick-pill ${route.page === 'leads' ? 'on' : ''}`} onClick={() => navigate({ page: 'leads', params: {} })} title="Leads captured from web forms" aria-pressed={route.page === 'leads'}>
         <UserPlus size={14} className="glyph" />Leads{newLeads > 0 && <span className="pill-count">{newLeads}</span>}
       </button></>}
     </div>

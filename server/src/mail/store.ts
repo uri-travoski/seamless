@@ -1,3 +1,4 @@
+import { isViewing } from '../mode.ts';
 import { protectedCatchAllAddress, stoppableCatchAllRecipient } from './disposable.ts';
 import { CONTACT_PARTICIPANT_MATCH } from './contact-match.ts';
 import type { ApiEmail, ApiMailbox, EmailQueryRequest, EmailQueryResponse, MailboxRole } from '@seamless/shared';
@@ -88,7 +89,7 @@ export interface MsgRow {
   subject: string; snippet: string; from_name: string; from_addr: string;
   to_json: string; cc_json: string; reply_to_json: string; delivered_to: string | null;
   date: number; size: number; unread: boolean; flagged: boolean; answered: boolean; draft: boolean;
-  has_attachments: boolean; tracking_token: string | null; s3_key: string | null;
+  has_attachments: boolean; attachments_json: string | null; tracking_token: string | null; s3_key: string | null;
   account_email: string; account_color: string; mailbox_role: string | null;
   message_id: string | null; references_ids: string;
   disposition: string; delete_at: number | null; classify_state: string; keep_reason: string | null; disposable_id: number | null;
@@ -136,7 +137,7 @@ export async function rowToApi(r: MsgRow, viewerId: number = r.user_id): Promise
        WHERE sm.thread_id = ? AND sm.user_id = ? AND sm.tracking_token IS NOT NULL`, [r.thread_id, r.user_id]);
     if (ta && ta.c > 0) { threadOpenCount = ta.c; threadOpenAt = new Date(ta.last!).toISOString(); }
   }
-  const hasNote = !!(await one('SELECT 1 FROM notes WHERE user_id = ? AND email_id = ?', [viewerId, `m${r.id}`]));
+  const hasNote = !!(await one('SELECT 1 FROM notes WHERE user_id = ? AND email_id IN (?, ?)', [viewerId, `m${r.id}`, threadNoteKey(r)]));
   const risk = await one<{ level: string; reasons: any }>('SELECT level, reasons FROM message_risk WHERE message_id = ?', [r.id]);
   const fu = await one<{ id: number; due_at: number; status: string }>(
     `SELECT id, due_at, status FROM followups WHERE message_id = ? AND user_id = ? AND status IN ('waiting','due') ORDER BY id DESC LIMIT 1`, [r.id, r.user_id]);
@@ -151,6 +152,7 @@ export async function rowToApi(r: MsgRow, viewerId: number = r.user_id): Promise
       `, [r.account_id, catchAllStopAddress]) : null;
   const asg = await one<any>(`SELECT a.*, u.name AS assignee_name FROM assignments a LEFT JOIN users u ON u.id = a.assignee_id
     WHERE a.account_id = ? AND a.message_thread_id = ?`, [r.account_id, r.thread_id]);
+  const attachments = r.has_attachments ? listAttachmentNames(r.attachments_json) : [];
   return {
     assignment: asg ? { accountId: asg.account_id, threadId: asg.message_thread_id, assigneeId: asg.assignee_id, assigneeName: asg.assignee_name ?? null,
       status: asg.status, dueAt: asg.due_at == null ? null : Number(asg.due_at), updatedAt: Number(asg.updated_at) } : null,
@@ -181,6 +183,8 @@ export async function rowToApi(r: MsgRow, viewerId: number = r.user_id): Promise
     messageId: r.message_id,
     size: r.size,
     hasAttachment: r.has_attachments,
+    attachmentCount: attachments.length,
+    ...(attachments.length && isViewing() ? { attachmentNames: attachments.filter(Boolean).slice(0, 6) } : {}),
     hasNote,
     openCount,
     autoOpenCount,
@@ -209,23 +213,51 @@ export async function rowToApi(r: MsgRow, viewerId: number = r.user_id): Promise
   };
 }
 
+function listAttachmentNames(json: string | null): string[] {
+  try {
+    const list = JSON.parse(json ?? '[]');
+    return Array.isArray(list) ? list.filter((part) => part && !part.inline)
+      .map((part) => typeof part.filename === 'string' ? part.filename : '') : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function getNote(userId: number, emailId: string): Promise<string> {
   const row = await one<{ body: string }>('SELECT body FROM notes WHERE user_id = ? AND email_id = ?', [userId, emailId]);
   return row?.body ?? '';
 }
 
-export async function setNote(userId: number, emailId: string, body: string): Promise<void> {
-  if (!(await getMsgRow(userId, emailId))) return; // notes are private, but only on mail you can see
-  const trimmed = body.trim();
-  if (trimmed === '') {
-    await run('DELETE FROM notes WHERE user_id = ? AND email_id = ?', [userId, emailId]);
+export function threadNoteKey(row: { account_id: number; thread_id: string }): string {
+  return `thread:${row.account_id}:${row.thread_id}`;
+}
+
+export async function getPrivateNote(userId: number, emailId: string, thread: boolean) {
+  const row = await getMsgRow(userId, emailId);
+  if (!row) return null;
+  const note = await one<{ body: string; pinned: boolean; updated_at: number }>(
+    'SELECT body, pinned, updated_at FROM notes WHERE user_id = ? AND email_id = ?',
+    [userId, thread ? threadNoteKey(row) : emailId],
+  );
+  return { body: note?.body ?? '', pinned: note?.pinned ?? false, updatedAt: note ? Number(note.updated_at) : null };
+}
+
+export async function setNote(userId: number, emailId: string, body: string, thread = false, pinned?: boolean) {
+  const row = await getMsgRow(userId, emailId);
+  if (!row) return null;
+  const key = thread ? threadNoteKey(row) : emailId;
+  const updatedAt = Date.now();
+  if (body.trim() === '') {
+    await run('DELETE FROM notes WHERE user_id = ? AND email_id = ?', [userId, key]);
   } else {
     await run(`
-      INSERT INTO notes(user_id, email_id, body, updated_at) VALUES (?,?,?,?)
-      ON CONFLICT(user_id, email_id) DO UPDATE SET body = excluded.body, updated_at = excluded.updated_at
-    `, [userId, emailId, body, Date.now()]);
+      INSERT INTO notes(user_id, email_id, body, updated_at, pinned) VALUES (?,?,?,?,COALESCE(?, false))
+      ON CONFLICT(user_id, email_id) DO UPDATE SET body = excluded.body, updated_at = excluded.updated_at,
+        pinned = COALESCE(?, notes.pinned)
+    `, [userId, key, body, updatedAt, pinned ?? null, pinned ?? null]);
   }
   await bumpState();
+  return { ok: true, updatedAt: body.trim() ? updatedAt : null };
 }
 
 export async function getEmails(userId: number, ids: string[]): Promise<ApiEmail[]> {
@@ -399,6 +431,12 @@ export async function queryEmails(userId: number, req: EmailQueryRequest, option
     if (p.unread !== null) where.push(`m.unread = ${p.unread ? 'true' : 'false'}`);
     if (p.starred) where.push('m.flagged = true');
     if (p.hasAttachment) where.push('m.has_attachments = true');
+    if (p.newsletter) where.push('m.is_newsletter = true');
+    if (p.needsReply) where.push(`m.ai_needs_reply AND NOT m.answered
+      AND NOT ('sent' = ANY(${MESSAGE_ROLES}))
+      AND NOT EXISTS (SELECT 1 FROM messages sent JOIN mailboxes sent_box ON sent_box.id = sent.mailbox_id
+        WHERE sent.account_id = m.account_id AND sent.thread_id = m.thread_id AND sent.date >= m.date
+          AND 'sent' = ANY(COALESCE(sent.gmail_folder_roles, ARRAY[sent_box.role])))`);
     if (p.disposable) {
       if (p.disposable === 'any') where.push('m.disposable_id IS NOT NULL');
       else { where.push('m.disposable_id = ?'); params.push(p.disposable); }
@@ -438,9 +476,11 @@ export async function queryEmails(userId: number, req: EmailQueryRequest, option
   const total = await countMatches(state, whereSql, params);
   const ftsQ = f.text ? parseSearch(f.text).fts : null;
   const bodyFirst = ftsQ && ftsInAttachments ? "(CASE WHEN m.id IN (SELECT message_id FROM message_fts WHERE tsv @@ to_tsquery('simple', ?)) THEN 0 ELSE 1 END)," : '';
+  const pins = Array.isArray(f.pinnedThreads) ? f.pinnedThreads.filter((id) => typeof id === 'string').slice(0, 250) : [];
+  const pinnedFirst = pins.length ? "(m.account_id::text || ':' || m.thread_id = ANY(?::text[])) DESC," : '';
   const rows = await q<MsgRow>(
-    `${BASE_SELECT} ${whereSql} ORDER BY ${bodyFirst} ${f.snoozed ? 'm.snoozed_until ASC' : f.readLater ? 'm.read_later_at DESC' : 'COALESCE(m.sort_date, m.date) DESC'}, m.id DESC LIMIT ? OFFSET ?`,
-    [...params, ...(ftsQ && ftsInAttachments ? [ftsQ] : []), req.limit, req.position]);
+    `${BASE_SELECT} ${whereSql} ORDER BY ${pinnedFirst} ${bodyFirst} ${f.snoozed ? 'm.snoozed_until ASC' : f.readLater ? 'm.read_later_at DESC' : 'COALESCE(m.sort_date, m.date) DESC'}, m.id DESC LIMIT ? OFFSET ?`,
+    [...params, ...(pins.length ? [pins] : []), ...(ftsQ && ftsInAttachments ? [ftsQ] : []), req.limit, req.position]);
   const attachmentMatches = rows.length ? await attachmentMatchSnippets(f.text, rows.map((r) => r.id)) : undefined;
 
   return {

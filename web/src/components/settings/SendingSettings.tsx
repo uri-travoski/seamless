@@ -1,3 +1,4 @@
+import SendingPreferences from './SendingPreferences.tsx';
 /** Settings → Sending (T3 F-22): outbound transports (SMTP relays and API providers). Secrets are write-only. */
 import { useCallback, useEffect, useState } from 'react';
 import type { ApiTransport, TransportKind, TransportTestResult } from '@seamless/shared';
@@ -148,6 +149,8 @@ export default function SendingSettings() {
   return (
     <div>
       <h2>Sending</h2>
+      <SendingPreferences />
+      <h3>Sending providers</h3>
       <p className="settings-desc">
         By default each mailbox sends through its own SMTP server. Add a provider here (SendGrid, Brevo, Amazon SES, Mailgun, Postmark or an SMTP relay),
         then <a href="/settings/mailboxes">open Accounts</a> and choose it under Edit → Send through. A fallback is tried once if the first provider is down or rate-limited.

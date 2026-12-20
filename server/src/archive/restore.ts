@@ -8,6 +8,7 @@ import { audit } from '../audit/log.ts';
 import { broadcast } from '../ws.ts';
 import type { BlobStore } from '../s3.ts';
 import { archiveStore, archivePrefix, getArchive, type ArchiveRow } from './run.ts';
+import { noteMessageKeys, restoreNote, type ArchiveNote } from './config.ts';
 import { ArchiveError } from './select.ts';
 
 export interface IndexEntry {
@@ -82,6 +83,17 @@ export async function downloadEml(userId: number, id: number, key: string): Prom
   throw new ArchiveError(404, 'message not found in this archive');
 }
 
+async function archivedNotes(a: ArchiveRow, store: BlobStore) {
+  try {
+    const cfg = JSON.parse((await store.get(`${archivePrefix(a.id)}config.json`)).toString('utf8'));
+    if (cfg?.format === 'seamless-archive-config' && Array.isArray(cfg.notes)) return cfg.notes as ArchiveNote[];
+    return [];
+  } catch (error) {
+    if (/no blob|NoSuchKey/i.test(String((error as Error)?.message))) return [];
+    throw error;
+  }
+}
+
 export interface RestoreResult { expected: number; restored: number; alreadyPresent: number; noAccount: number; failed: number; ok: boolean }
 
 /** Re-ingest matching messages into their original mailbox (non-live: no filters, no AI, no notifications). Idempotent. */
@@ -97,6 +109,22 @@ export async function restoreArchive(userId: number, id: number, f: ArchiveFilte
     const row = await one<{ id: number }>('SELECT id FROM labels WHERE user_id = ? AND name = ?', [userId, l.name]);
     if (row) labelByKey.set(l.key, row.id);
   }
+  const notesByMessage = new Map<string, ArchiveNote[]>();
+  for (const note of await archivedNotes(a, store)) {
+    for (const key of noteMessageKeys(note)) {
+      const notes = notesByMessage.get(key);
+      if (notes) notes.push(note);
+      else notesByMessage.set(key, [note]);
+    }
+  }
+  const restoredNotes = new Set<ArchiveNote>();
+  const restoreMessageNotes = async (messageKey: string, messageId: number) => {
+    for (const note of notesByMessage.get(messageKey) ?? []) {
+      if (restoredNotes.has(note)) continue;
+      await restoreNote(userId, messageId, note);
+      restoredNotes.add(note);
+    }
+  };
   const mailboxIds = new Map<string, number>();
   const res: RestoreResult = { expected: 0, restored: 0, alreadyPresent: 0, noAccount: 0, failed: 0, ok: false };
 
@@ -106,7 +134,12 @@ export async function restoreArchive(userId: number, id: number, f: ArchiveFilte
     const accountId = acctFor.get(e.accountKey);
     if (!accountId) { res.noAccount++; continue; }
     try {
-      if (await one('SELECT 1 FROM messages WHERE account_id = ? AND s3_key = ?', [accountId, `msg/${accountId}/${e.sha256}.eml`])) { res.alreadyPresent++; continue; }
+      const existing = await one<{ id: number }>('SELECT id FROM messages WHERE account_id = ? AND s3_key = ?', [accountId, `msg/${accountId}/${e.sha256}.eml`]);
+      if (existing) {
+        await restoreMessageNotes(e.messageKey, existing.id);
+        res.alreadyPresent++;
+        continue;
+      }
       const raw = await store.get(e.emlPath);
       if (sha256(raw) !== e.sha256) { res.failed++; continue; }
       const mk = `${accountId}\u0000${e.mailboxPath}`;
@@ -125,6 +158,7 @@ export async function restoreArchive(userId: number, id: number, f: ArchiveFilte
       if (!r) { res.alreadyPresent++; continue; }
       await run(`UPDATE messages SET origin_state = 'removed', classify_state = 'classified', disposition = 'keep', keep_reason = 'restored' WHERE id = ?`, [r.rowId]);
       for (const k of e.labelKeys) { const lid = labelByKey.get(k); if (lid) await run('INSERT INTO message_labels(message_id, label_id) VALUES (?,?) ON CONFLICT DO NOTHING', [r.rowId, lid]); }
+      await restoreMessageNotes(e.messageKey, r.rowId);
       res.restored++;
     } catch (err: any) {
       if (/no blob|NoSuchKey/i.test(String(err?.message))) res.failed++; else throw err;   // a down store retries the job

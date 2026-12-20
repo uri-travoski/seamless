@@ -37,7 +37,7 @@ In Seamless, open **Settings > Accounts > Mailboxes** and uncheck **Show notific
 
 The **Mailbox space** rows warn you (and the administrators) at 80 % and 100 % of your storage limit; they never stop mail arriving ([details](29-administrator.md)).
 
-Browser push needs to be enabled once per browser in **Settings → General → Push notifications**. In Android Settings, check **New mail**, **Mailboxes that can notify**, and system notification permission. "New sign-in" notifications are off by default; turn them on here if you want one every time someone signs in.
+Browser push needs to be enabled once per browser in **Settings → Notifications → Push notifications**. In Android Settings, check **New mail**, **Mailboxes that can notify**, and system notification permission. "New sign-in" notifications are off by default; turn them on here if you want one every time someone signs in.
 
 ## VIPs
 

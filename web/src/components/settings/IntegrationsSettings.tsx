@@ -1,3 +1,4 @@
+import { displayZone, displayLocale } from '../../displayTime.ts';
 /** Settings → Integrations (T5 F-36): outgoing webhooks, delivery log, and the admin allow-list. */
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { api } from '../../api/client.ts';
@@ -16,7 +17,7 @@ const INCLUDE_HELP: Record<string, string> = {
   raw: 'Everything + a 1-hour download link to the original .eml',
 };
 
-const when = (ms: number) => new Date(ms).toLocaleString('en-AU', { timeZone: 'Australia/Perth', dateStyle: 'short', timeStyle: 'medium' });
+const when = (ms: number) => new Date(ms).toLocaleString(displayLocale(), { timeZone: displayZone(), dateStyle: 'short', timeStyle: 'medium' });
 
 function SecretNotice({ secret, onClose }: { secret: string; onClose: () => void }) {
   return (

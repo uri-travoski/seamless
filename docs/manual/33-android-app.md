@@ -18,7 +18,7 @@ Seamless and Viewer can run on the same machine, but the supplied stacks keep se
 2. Open the downloaded file. If Android asks whether to allow installs from that source, follow the prompt for your browser or file manager, then return to the installer and tap **Install**.
 3. Open **Seamless**. When upgrading, install an APK signed with the same key over your current app to keep its settings and sign-in. A signing mismatch can prevent an update. Ask your administrator for the matching APK before removing an existing installation.
 
-For builds installed from GitHub, open **Menu → Settings → About → Check for updates**. If the app offers an update, open the release and install its APK. Developers can build the app from `mobile/` and use `adb install -r seamless-1.2.14.apk` from a connected computer. An administrator can also arrange for their server to serve the file at `/downloads/seamless.apk` using `SEAMLESS_APK_PATH`. In Docker, the configured path must be readable inside the app container.
+For builds installed from GitHub, open **More → Settings → About → Check for updates**. If the app offers an update, open the release and install its APK. Developers can build the app from `mobile/` and use `adb install -r seamless-1.2.14.apk` from a connected computer. An administrator can also arrange for their server to serve the file at `/downloads/seamless.apk` using `SEAMLESS_APK_PATH`. In Docker, the configured path must be readable inside the app container.
 
 ## Connect and sign in
 
@@ -28,19 +28,23 @@ For builds installed from GitHub, open **Menu → Settings → About → Check f
 4. Enter the email and password for that Seamless or Viewer instance, then tap **Sign in**. If you enabled two-factor sign-in, enter your current six-digit code or use a recovery code.
 5. Choose whether to allow Android notifications. You can change this later in **Settings → Notifications**.
 
-The app accepts plain HTTP on a private network. Use HTTPS for a public server. To change servers, sign out via the menu and choose **Change** beside the displayed server address. In the web app, **Settings → Security → Where you're signed in** lets you revoke a phone's session. Android may also ask you to sign in again if the session expired or an administrator disabled the account.
+The app accepts plain HTTP on a private network. Use HTTPS for a public server. To change servers, sign out through **More** and choose **Change** beside the displayed server address. In the web app, **Settings → Security → Where you're signed in** lets you revoke a phone's session. Android may also ask you to sign in again if the session expired or an administrator disabled the account.
 
 ## Find and organise mail
 
 - **Switch mailboxes.** Tap the selector at the top right for **All mailboxes**, a category such as Work, or a single mailbox. Your selection scopes the list, counts and local search. The app remembers your choice.
-- **Browse and refresh.** Use the **All**, **Unread**, and **Attachments** chips or a pinned smart view. Pull down to refresh. More messages load as you scroll.
-- **Read the indicators.** Unread mail appears in bold. A star marks flagged mail, the paperclip marks a real attachment, and **Note** marks a personal note. A coloured dot identifies the mailbox in mixed lists.
-- **File mail in live Seamless.** Swipe right to archive or left to delete with the default settings. Use the **Undo** action when shown. Long-press to select several messages, then choose a toolbar action. You can change the swipe actions in **Settings**.
-- **Use the drawer.** The menu contains your folders, labels, saved searches, Settings and Help. **Manage labels** lets you create, rename, nest or delete labels. Removing a label keeps the messages. Shared labels are subject to your mailbox permissions.
+- **Browse and refresh.** Tap **Inbox** in the bottom navigation to return to your inbox. Use the **All**, **Unread**, and **Attachments** chips or a pinned smart view. Pull down to refresh. More messages load as you scroll.
+- **Read the indicators.** Unread mail appears in bold with a blue dot. A star marks flagged mail, the paperclip marks a real attachment, and **Note** marks a personal note. A coloured dot identifies the mailbox in mixed lists.
+- **File mail in live Seamless.** Swipe right to archive or left to delete with the default settings. Use the **Undo** action when shown. Long-press to select several messages, then choose a toolbar action. You can change either direction in **More → Settings → Mail**.
+- **Open More.** Find your folders, labels, smart views, Settings and Help. **Manage labels** lets you create, rename, nest or delete labels. Removing a label keeps the messages. Shared labels are subject to your mailbox permissions.
+
+## Contacts
+
+Tap **Contacts** in the bottom navigation to browse or search your address book. In live Seamless, tap the compose icon beside an address to start a message to that contact.
 
 ## Search mail and attachments
 
-Tap **Search mail** to use recent searches, contact suggestions or operators such as `from:`, `label:` and `has:attachment`. Tap the tune icon to choose sender, recipient, subject, terms, mailbox, label, attachment type, filename, size or date range. Use `filename:invoice*.pdf` for a filename pattern and `attachment:vermilion` to search text the server extracted from attachments.
+Tap **Search** in the bottom navigation to use recent searches, contact suggestions or operators such as `from:`, `label:` and `has:attachment`. Tap the tune icon to choose sender, recipient, subject, terms, mailbox, label, attachment type, filename, size or date range. Use `filename:invoice*.pdf` for a filename pattern and `attachment:vermilion` to search text the server extracted from attachments.
 
 When a file matches, the result shows its filename and a text snippet. OCR matches in scanned PDFs can also show the page number. To enable recognition for English text in scanned PDFs and attached images, visit **Settings → Health → Scanned attachment search** on the server. The server does the indexing and recognition. Allow time for existing mail to be indexed after you enable it. See [Searching your mail](03-searching.md) for operators and scope.
 
@@ -53,11 +57,11 @@ When a file matches, the result shows its filename and a text snippet. OCR match
 
 ## Read a conversation
 
-Tap a message. Older read replies are collapsed so you can reach the newest messages first. Tap a sender row to expand or collapse it, and tap the recipient line for the full addresses, mailbox and date. On larger screens, the conversation is centered in a capped reading column.
+Tap a message. Older read replies are collapsed so you can reach the newest messages first. Tap a sender row to expand or collapse it, and tap the recipient line to open **Message details** with the full addresses, mailbox and date. On larger screens, the conversation is centered in a capped reading column.
 
-- **Personal notes.** Below the message header, tap **Add note** or **Personal note** to open the note card, enter your text, then tap **Save note**. Only your account can see the note. It stays with the message on the server and is never sent in a reply.
-- **Message Open Info.** Expanded tracked mail in live Seamless shows real and likely automatic open counts and the last real open when available.
-- **Activity.** Tap **Activity** below the header to see available rule or AI decisions, assignment changes, and folder moves. Tap **Show older activity** for more entries. Live Seamless offers **Undo move** when the server says the latest move can still be reversed and you have permission.
+- **Personal notes.** Below the message body, tap **Add note** or **Personal note** to open the note card, enter your text, then tap **Save note**. Only your account can see the note. It stays with the message on the server and is never sent in a reply.
+- **Message Open Info.** For tracked mail in live Seamless, **Message details** shows estimated opens, likely automatic opens and the last estimated open when available.
+- **Activity.** Tap **Activity** below the message to see available rule or AI decisions, assignment changes, and folder moves. Tap **Show older activity** for more entries. Live Seamless offers **Undo move** when the server says the latest move can still be reversed and you have permission.
 - **Images and links.** Remote images start hidden. Tap **Show images** for this message, or **Always from this sender** to remember the sender on this phone. Inline images come from the server. When you tap a link in HTML mail, the app shows its real destination before opening it. JavaScript is disabled in message bodies.
 - **Attachments.** Tap a file and choose **Save to…** to save it through Android's file picker, or **Open with…** to use another app. Temporary open-with copies share a 24 MiB cache. Use **Save to…** for larger files.
 - **Invitations and warnings.** Supported invites show an RSVP card. Seamless shows phishing warnings and the OpenPGP or S/MIME status supplied by the server. Use live Seamless to send an RSVP.
@@ -65,12 +69,12 @@ Tap a message. Older read replies are collapsed so you can reach the newest mess
 
 ## Write, reply and send in live Seamless
 
-1. Tap **Compose**, or choose **Reply**, **Reply all** or **Forward** below a conversation.
+1. Tap the floating **Compose** button, or choose **Reply**, **Reply all** or **Forward** below a conversation.
 2. Check **From**, especially with more than one business identity. Add recipients with a comma, the keyboard action or a contact suggestion. Expand the recipient area for **Cc** and **Bcc**.
 3. Write your message. Use the formatting toolbar and the paperclip to add files from Android's file picker. The server adds the selected identity's signature.
 4. Tap **Send**, or use the clock to schedule sending. The send countdown starts at 10 seconds by default. Tap **Cancel** before zero to bring the message back into the editor. Turn it off or change the duration in **Settings > Mail**.
 
-The app prompts you to save or discard unfinished work when you close the editor. Reopen saved drafts from **Drafts**. If sending fails because you are offline, your draft remains available. Other apps can open Seamless through **Share → Seamless** or a `mailto:` link.
+Compose opens in a full-screen editor. The app prompts you to save or discard unfinished work when you close it. Reopen saved drafts from **More → Drafts**. If sending fails because you are offline, your draft remains available. Other apps can open Seamless through **Share → Seamless** or a `mailto:` link.
 
 ## Notifications, app lock and other settings
 
@@ -115,4 +119,4 @@ For Viewer use `192.168.1.20:4902:4902` in its own override. Start the stack wit
 
 ## Privacy and help
 
-Open **Menu → Help** in Android for the short guide, or use **Help → Seamless for Android** in the web app for this chapter. Your server's privacy policy is available at `/privacy` without signing in. See [Security](12-security.md) for session management and two-factor authentication.
+Open **More → Help** in Android for the short guide, or use **Help → Seamless for Android** in the web app for this chapter. Your server's privacy policy is available at `/privacy` without signing in. See [Security](12-security.md) for session management and two-factor authentication.

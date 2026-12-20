@@ -2000,6 +2000,15 @@ CREATE INDEX contacts_account ON contacts(account_id) WHERE account_id IS NOT NU
     id: 69,
     sql: `ALTER TABLE contacts ADD COLUMN profile JSONB NOT NULL DEFAULT '{}'::jsonb;`,
   },
+  {
+    id: 70,
+    sql: `ALTER TABLE notes ADD COLUMN pinned BOOLEAN NOT NULL DEFAULT false;`,
+  },
+  {
+    id: 71,
+    sql: `ALTER TABLE messages ADD COLUMN ai_needs_reply BOOLEAN NOT NULL DEFAULT false;
+CREATE INDEX messages_ai_needs_reply ON messages (account_id, date DESC) WHERE ai_needs_reply;`,
+  },
 ];
 
 /** Run `fn` in one transaction. Events emitted through the client are only turned into

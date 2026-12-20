@@ -14,6 +14,38 @@ const quote = (v: string) => (/\s/.test(v) ? `"${v.replace(/"/g, '')}"` : v);
 interface Form { mailbox: string; label: string; after: string; before: string; filetype: string; filename: string; viewer: boolean; from: string; to: string; subject: string; words: string; sizeOp: '>' | '<'; sizeNum: string; sizeUnit: 'kb' | 'mb'; within: string; hasAttachment: boolean; unread: boolean }
 const EMPTY: Form = { mailbox: '', label: '', after: '', before: '', filetype: '', filename: '', viewer: false, from: '', to: '', subject: '', words: '', sizeOp: '>', sizeNum: '', sizeUnit: 'mb', within: '', hasAttachment: false, unread: false };
 
+const searchFields = {
+  from: 'from', to: 'to', subject: 'subject', mailbox: 'mailbox', label: 'label',
+  after: 'after', before: 'before', filetype: 'filetype', filename: 'filename', newer_than: 'within',
+} as const;
+
+export function searchTokens(query: string): string[] {
+  return query.match(/\w+:"[^"]*"|"[^"]*"|[^\s]+/g) ?? [];
+}
+
+function parseForm(initial: string): Form {
+  const query = viewerSearchQuery(initial);
+  const form = { ...EMPTY, viewer: query.requested };
+  const words: string[] = [];
+  for (const token of searchTokens(query.text)) {
+    const match = /^(\w+):("?)(.+?)\2$/.exec(token);
+    const key = match?.[1].toLowerCase() ?? '';
+    const field = searchFields[key as keyof typeof searchFields];
+    if (match && Object.hasOwn(searchFields, key) && !form[field]) form[field] = match[3];
+    else if (token === 'has:attachment') form.hasAttachment = true;
+    else if (token === 'is:unread') form.unread = true;
+    else {
+      const size = /^size([<>])(\d+(?:\.\d+)?)(kb|mb)$/i.exec(token);
+      if (size && !form.sizeNum) {
+        form.sizeOp = size[1] as Form['sizeOp'];
+        form.sizeNum = size[2];
+        form.sizeUnit = size[3].toLowerCase() as Form['sizeUnit'];
+      } else words.push(token);
+    }
+  }
+  return { ...form, words: words.join(' ') };
+}
+
 export function buildQuery(f: Form): string {
   const p: string[] = [];
   if (f.from.trim()) p.push(`from:${quote(f.from.trim())}`);
@@ -55,10 +87,7 @@ export default function AdvancedSearch({ initial, onSearch, onClose }: { initial
     void api.get<{ available: boolean; connected: boolean }>('/api/viewer-search')
       .then((r) => setPaired(r.available && r.connected)).catch(() => {});
   }, [viewing]);
-  const [f, setF] = useState<Form>(() => {
-    const initialQuery = viewerSearchQuery(initial ?? '');
-    return { ...EMPTY, words: initialQuery.text, viewer: initialQuery.requested };
-  });
+  const [f, setF] = useState<Form>(() => parseForm(initial ?? ''));
   const [step, setStep] = useState<'search' | 'filter'>('search');
   const [skipInbox, setSkipInbox] = useState(false);
   const [markRead, setMarkRead] = useState(false);

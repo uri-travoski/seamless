@@ -1,3 +1,4 @@
+import TimePreferences from './TimePreferences.tsx';
 import GettingStarted from '../GettingStarted.tsx';
 import { navigate } from '../../router.ts';
 import ViewerSearchSettings from './ViewerSearchSettings.tsx';
@@ -6,57 +7,11 @@ import { useSession } from '../../state/session.ts';
 import { api } from '../../api/client.ts';
 import { toast } from '../../toast.ts';
 
-function urlBase64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
-  const padding = '='.repeat((4 - (base64.length % 4)) % 4);
-  const b64 = (base64 + padding).replace(/-/g, '+').replace(/_/g, '/');
-  const raw = window.atob(b64);
-  const out = new Uint8Array(new ArrayBuffer(raw.length));
-  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
-  return out;
-}
-
 export default function GeneralSettings() {
   const viewing = useSession((s) => s.mode === 'viewing');
   const settings = useSession((s) => s.settings);
   const save = useSession((s) => s.saveSettings);
-  const [pushState, setPushState] = useState<'idle' | 'busy' | 'on'>('idle');
   const [appName, setAppName] = useState(settings.appName);
-  const [domains, setDomains] = useState(settings.noTrackDomains.join(', '));
-
-  const [savingSendDelay, setSavingSendDelay] = useState(false);
-  const [srv, setSrv] = useState<{ undoSendSeconds: number; snoozeWakeOnReply: boolean } | null>(null);
-  useEffect(() => { api.get<{ undoSendSeconds: number; snoozeWakeOnReply: boolean }>('/api/settings/server').then(setSrv).catch(() => {}); }, []);
-  const saveSrv = async (patch: Partial<{ undoSendSeconds: number; snoozeWakeOnReply: boolean }>) => {
-    if (!srv) return;
-    const prev = srv;
-    setSrv({ ...srv, ...patch });
-    try { await api.put('/api/settings/server', patch); } catch { setSrv(prev); toast('Could not save', 'error'); }
-  };
-
-  const saveSendDelay = async (seconds: number) => {
-    setSavingSendDelay(true);
-    try { await saveSrv({ undoSendSeconds: seconds }); }
-    finally { setSavingSendDelay(false); }
-  };
-
-  const enablePush = async () => {
-    setPushState('busy');
-    try {
-      if (!('serviceWorker' in navigator) || !('PushManager' in window)) throw new Error('Push needs HTTPS and a supporting browser');
-      const reg = (await navigator.serviceWorker.getRegistration()) ?? (await navigator.serviceWorker.register('/sw.js'));
-      const perm = await Notification.requestPermission();
-      if (perm !== 'granted') throw new Error('Notification permission denied');
-      const { key } = await api.get<{ key: string }>('/api/push/key');
-      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(key) });
-      await api.post('/api/push/subscribe', sub.toJSON());
-      setPushState('on');
-      toast('Push notifications enabled');
-    } catch (e: any) {
-      setPushState('idle');
-      toast(e?.message ?? 'Could not enable push', 'error');
-    }
-  };
-
   return (
     <div>
       <h2>General</h2>
@@ -71,6 +26,7 @@ export default function GeneralSettings() {
         {settings.appName !== 'Seamless' && <button className="btn" onClick={() => { setAppName('Seamless'); save({ appName: 'Seamless' }); }}>Reset</button>}
       </div>
 
+      <TimePreferences />
       <ModeSection />
       <ViewerSearchSettings />
 
@@ -80,58 +36,12 @@ export default function GeneralSettings() {
         Always load remote images (otherwise blocked until you click "Load images")
       </label>
 
-      <h3 id="open-tracking" tabIndex={-1}>Open tracking</h3>
-      <p className="settings-desc">
-        A tiny image in the message tells you when it's opened. Each message has its own on/off eye on the compose toolbar; this sets the default.
-        Australian privacy and spam law apply when you track customers — check before relying on it.
-      </p>
-      <label className="checkbox-line">
-        <input type="checkbox" checked={settings.trackByDefault} onChange={(e) => save({ trackByDefault: e.target.checked })} />
-        Track opens by default when composing
-      </label>
-      <label className="checkbox-line">
-        <input type="checkbox" checked={settings.perRecipientTracking} onChange={(e) => save({ perRecipientTracking: e.target.checked })} />
-        Track each recipient separately by default (sends one copy per recipient, so the report shows who opened)
-      </label>
-      <div className="field">
-        <label>Never track mail to these domains</label>
-        <input className="text-input" value={domains} placeholder="government.gov.au, bigclient.com"
-          onChange={(e) => setDomains(e.target.value)}
-          onBlur={() => save({ noTrackDomains: domains.split(/[\s,;]+/).map((d) => d.trim().replace(/^@/, '').toLowerCase()).filter(Boolean) })} />
-        <span className="hint">Mail to your own mailboxes is never tracked.</span>
-      </div>
-
-      <h3 id="send-countdown" tabIndex={-1}>Sending and snoozing</h3>
-      <label className="checkbox-line">
-        <input type="checkbox" checked={(srv?.undoSendSeconds ?? 10) > 0} disabled={!srv || savingSendDelay}
-          onChange={(e) => void saveSendDelay(e.target.checked ? 10 : 0)} />
-        Show a countdown before sending
-      </label>
-      {(srv?.undoSendSeconds ?? 10) > 0 && <div className="field">
-        <label htmlFor="send-countdown-duration">Countdown duration</label>
-        <select id="send-countdown-duration" className="text-input compact" style={{ maxWidth: 220 }}
-          disabled={!srv || savingSendDelay} value={srv?.undoSendSeconds ?? 10}
-          onChange={(e) => void saveSendDelay(Number(e.target.value))}>
-          {[5, 10, 20, 30, 45, 60].map((n) => <option key={n} value={n}>{n} seconds</option>)}
-        </select>
-        <span className="hint">Cancel during the countdown to reopen the message for editing.</span>
-      </div>}
-      <label className="checkbox-line">
-        <input type="checkbox" disabled={!srv} checked={srv?.snoozeWakeOnReply ?? true} onChange={(e) => void saveSrv({ snoozeWakeOnReply: e.target.checked })} />
-        Snooze: bring a conversation back early when someone replies
-      </label>
-
       <h3 id="keyboard-shortcuts" tabIndex={-1}>Keyboard shortcuts</h3>
       <label className="checkbox-line">
         <input type="checkbox" checked={settings.shortcuts} onChange={(e) => save({ shortcuts: e.target.checked })} />
         Gmail-style shortcuts (press <kbd>?</kbd> for the list)
       </label>
 
-      <h3 id="browser-push" tabIndex={-1}>Push notifications</h3>
-      <p className="settings-desc">Native notifications on this browser. <a href="/settings/notifications#notification-delivery">View notification delivery</a> to see which mailboxes and event types can notify.</p>
-      <button className="btn" disabled={pushState !== 'idle'} onClick={enablePush}>
-        {pushState === 'on' ? '✓ Push enabled' : pushState === 'busy' ? 'Enabling…' : 'Enable push on this device'}
-      </button>
       {!viewing && <details className="settings-card" id="continue-setup" tabIndex={-1}>
         <summary>Seamless setup checklist</summary>
         <GettingStarted inline openSettings={(tab) => navigate({ page: 'settings', tab })} />

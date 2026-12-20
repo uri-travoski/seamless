@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import type { ComposePayload } from '@seamless/shared';
 import { q } from '../db.ts';
 import { randomToken } from '../crypto.ts';
-import { queueSend, undoSend, pendingSends } from '../mail/undoSend.ts';
+import { queueSend, undoSend, pendingSends, releaseSendNow } from '../mail/undoSend.ts';
 import { saveDraft, saveUpload, scheduleEmail } from '../mail/send.ts';
 import { matchReplyIdentity } from '../mail/replyfrom.ts';
 import { getMsgRow } from '../mail/store.ts';
@@ -57,6 +57,14 @@ export function register(app: FastifyInstance): void {
     if (!payload) return reply.code(409).send({ error: 'The send window has closed.' });
     broadcast({ type: 'stateChange' }, uid(req));
     return { payload };
+  });
+
+  app.post('/api/send/now', async (req, reply) => {
+    const { jobId } = (req.body ?? {}) as { jobId?: number };
+    if (!await releaseSendNow(uid(req), Number(jobId))) {
+      return reply.code(409).send({ error: 'The send window has closed.' });
+    }
+    return { ok: true };
   });
 
   app.get('/api/send/pending', async (req) => pendingSends(uid(req)));

@@ -74,6 +74,22 @@ describe('F-17 undo send', () => {
     expect(sent).toHaveLength(1);
   });
 
+  it('Send now authorizes the owner and releases the held job exactly once', async () => {
+    const queued = await queueSend(TEST_USER, payload(acct));
+    if (!queued.queued) throw new Error('expected queued');
+    const otherId = await makeUser('other@x.test');
+    const { releaseSendNow } = await import('../src/mail/undoSend.ts');
+    expect(await releaseSendNow(otherId, queued.jobId)).toBe(false);
+
+    const cookie = await login(app);
+    const release = () => app.inject({ method: 'POST', url: '/api/send/now', headers: { cookie }, payload: { jobId: queued.jobId } });
+    const attempts = await Promise.all([release(), release()]);
+    expect(attempts.map(({ statusCode }) => statusCode).sort()).toEqual([200, 409]);
+    expect(await undoSend(TEST_USER, queued.jobId)).toBeNull();
+    await Promise.all([runDueJobs(Date.now(), queued.jobId), runDueJobs(Date.now(), queued.jobId)]);
+    expect(sent).toHaveLength(1);
+  });
+
   it('setting 0 sends immediately', async () => {
     await setUserSetting(TEST_USER, 'undo_send_seconds', '0');
     const r = await queueSend(TEST_USER, payload(acct));

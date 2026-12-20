@@ -1,6 +1,7 @@
-/** Snooze picker (T2 F-18): presets in Perth time + a custom date/time. */
+import { displayZone } from '../displayTime.ts';
+/** Snooze picker (T2 F-18): presets in the display time zone + a custom date/time. */
 import { useEffect, useRef, useState } from 'react';
-import { snoozePresets, fmtSnooze, fromLocalInput, SNOOZE_TZ } from '../snoozeTimes.ts';
+import { snoozePresets, fmtSnooze, fromLocalInput } from '../snoozeTimes.ts';
 import { SnoozeIcon } from '../icons.tsx';
 import { useUi } from '../state/ui.ts';
 import { actions } from '../state/actions.ts';
@@ -12,7 +13,7 @@ export function SnoozeList({ onPick }: { onPick: (at: number) => void }) {
   const presets = snoozePresets();
   return (
     <>
-      <div className="switch-head">Snooze until… <span className="dim">({SNOOZE_TZ.split('/')[1]} time)</span></div>
+      <div className="switch-head">Snooze until… <span className="dim">({displayZone().replaceAll('_', ' ')} time)</span></div>
       {presets.map((p) => (
         <button key={p.id} className="side-item" role="menuitem" onClick={() => onPick(p.at)}>
           <span className="name">{p.label}</span><span className="dim snooze-when">{fmtSnooze(p.at)}</span>

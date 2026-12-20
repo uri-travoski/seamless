@@ -19,6 +19,8 @@ export interface ParsedSearch {
   inRole: string | null;
   unread: boolean | null;
   starred: boolean | null;
+  newsletter: boolean | null;
+  needsReply: boolean | null;
   hasAttachment: boolean | null;
   attachment: string | null;  // T6.2: attachment:"invoice 1234" → tsquery over extracted attachment text
   filename: string | null;    // T6.2: filename:quote*.pdf → glob on attachment file names
@@ -80,7 +82,7 @@ const yesNo = (v: string): boolean | null => (/^(yes|true|y)$/i.test(v) ? true :
 export function parseSearch(query: string, textTerms?: string[]): ParsedSearch {
   const out: ParsedSearch = {
     fts: null, from: null, contacts: [], to: null, subject: null, label: null, mailbox: null, attachmentType: null, category: null, inRole: null,
-    unread: null, starred: null, hasAttachment: null, attachment: null, filename: null, disposable: null, stopped: null, disposableAddr: null, business: null, assigned: null, status: null, risk: null,
+    unread: null, starred: null, newsletter: null, needsReply: null, hasAttachment: null, attachment: null, filename: null, disposable: null, stopped: null, disposableAddr: null, business: null, assigned: null, status: null, risk: null,
     opened: null, replied: null, olderThanMs: null, newerThanMs: null, sizeMin: null, sizeMax: null, waiting: null, snoozed: null, vip: null, before: null, after: null,
   };
   const ftsTerms: string[] = [];
@@ -115,6 +117,8 @@ export function parseSearch(query: string, textTerms?: string[]): ParsedSearch {
           else if (val === 'read') out.unread = false;
           else if (val === 'disposable') out.disposable = 'any';
           else if (val === 'stopped') out.stopped = true;
+          else if (val === 'newsletter') out.newsletter = true;
+          else if (val === 'needs-reply') out.needsReply = true;
           else if (val === 'waiting') out.waiting = true;
           else if (val === 'snoozed') out.snoozed = true;
           else if (val === 'vip') out.vip = true;

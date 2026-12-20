@@ -2,6 +2,12 @@
 
 Seamless is a self-hosted, AI-native webmail app. It unifies all your email accounts into one inbox, files mail automatically, and keeps only what is worth keeping. This manual covers every feature — use the list on the left to jump around.
 
+## Find a setting or message
+
+Press **Ctrl+K** (Mac **Cmd+K**) to search actions, settings, mailboxes, contacts and mail. Type **safe delete** to find provider cleanup, then choose the mailbox whose copies you want to manage. Use the arrow keys and Enter to choose a result, or Escape to close.
+
+Settings groups related pages under General, Accounts, Email, Notifications, Organisation, AI & automation, and System & security. Your role and Viewer mode determine which pages are available. Under **General → Message dates and times**, keep **Device** to follow this device or select a time zone and regional date format. The preview uses the selected zone. Quiet hours have their own time zone. Check the zone on the schedule picker before choosing a send time.
+
 ## First run
 
 The very first account you create becomes the **admin**. Pick an email and password on the login screen and you are in. Admins can add more users under **Settings > Users** (reset passwords, disable people, set storage limits: see [Administrator tools](29-administrator.md)); each user has their own accounts, labels, filters, AI configuration, and mail — nothing is shared between users.
@@ -12,7 +18,7 @@ Nothing shows up until you connect a mailbox. Open **Settings > Accounts > Add m
 
 ## The layout
 
-- **Top bar** — the app name, **search**, a small **dot** that is green while you're connected live to the server (amber while it reconnects), the **mailbox switcher** (Unified, Work, Personal, Disposable or a single mailbox) and the **notification bell** and, at the far right, the **menu**. The **magnifier bar** has a small **sliders** button at its right end that opens the search options (see [Searching](03-searching.md)).
+- **Top bar** — the app name, **search**, a **connection indicator** when the server or a mailbox needs attention, the **mailbox switcher** (Unified, Work, Personal, Disposable or a single mailbox) and the **notification bell** and, at the far right, the **menu**. The **magnifier bar** has a small **sliders** button at its right end that opens the search options (see [Searching](03-searching.md)).
 - **Sidebar** (left) — Compose, your folders and labels, and a footer bar (see below).
 - **Message list** (middle) — the mail in the current view.
 - **Reading pane** (right) — the open conversation.

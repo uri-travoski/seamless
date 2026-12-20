@@ -356,6 +356,14 @@ export function Wizard({ initial, categories, onDone }: { initial: Form; categor
 
 // ---- list ----
 
+function explainSyncError(reason: string) {
+  if (/auth|password|credential|login failed/i.test(reason)) return 'Sign-in failed. Check the mailbox password or reconnect the account.';
+  if (/quota|storage full|over limit/i.test(reason)) return 'The provider reports that the mailbox is full. Check available storage.';
+  if (/certificate|TLS|SSL/i.test(reason)) return 'The secure connection failed. Check the server name, port and encryption settings.';
+  if (/timeout|timed out|ECONN|ENOTFOUND|EAI_AGAIN/i.test(reason)) return 'Seamless could not reach the mail server. Check the provider and connection settings.';
+  return 'This mailbox could not sync. Check the connection details or open Health for more information.';
+}
+
 const STATUS: Record<string, [string, string]> = {
   ok: ['OK', 'ok'], connecting: ['Syncing', 'busy'], error: ['Error', 'error'], paused: ['Paused', 'muted'],
 };
@@ -510,6 +518,12 @@ export default function MailboxSettings() {
   }, [load]);
   const [showTakeout, setShowTakeout] = useState(false);
   useEffect(load, []);
+  useEffect(() => {
+    if (location.hash === '#safe-delete') {
+      setForm(null);
+      setTab('mailboxes');
+    }
+  }, [route]);
   // status pills follow the live sync state
   useEffect(() => { const t = setInterval(() => void api.get<any[]>('/api/accounts').then(setAccounts).catch(() => {}), 10_000); return () => clearInterval(t); }, []);
 
@@ -581,13 +595,17 @@ export default function MailboxSettings() {
       {disposable ? <DisposableSettings /> : tab === 'categories' ? <CategoryManager categories={categories} mailboxes={accounts} reload={load} onCatchAll={setCatchAllSource} /> : (
         <>
           <p className="settings-desc">Each connected email account is a mailbox. Group them into categories (Work, Personal, Disposable…) and switch between them from the top-right.</p>
+          {location.hash === '#safe-delete' && <section id="safe-delete" tabIndex={-1}>
+            <h3>Safe delete</h3>
+            <p className="settings-desc">Choose Safe delete on the mailbox you want to manage. Each mailbox has its own waiting period.</p>
+          </section>}
           <div className="mbx-cards">
             {accounts.map((a) => {
               const [label, cls] = a.gmailTakeout ? ['Gmail archive', ''] : STATUS[a.status] ?? STATUS.paused;
               return (
                 <div key={a.id} className="mbx-card" style={{ borderLeftColor: a.color }}>
                   <div className="mbx-main">
-                    <div className="mbx-title"><strong>{a.name || a.email}</strong><span className={`pill ${cls}`} title={a.lastError || undefined}>{label}</span></div>
+                    <div className="mbx-title"><strong>{a.name || a.email}</strong>{a.status !== 'ok' && <span className={`pill ${cls}`}>{label}</span>}</div>
                     <div className="dim">{a.email}{!a.gmailTakeout && ` · ${providerName(a)}`}</div>
                     <div className="mbx-cats">
                       {(a.categoryIds ?? []).map((id: number) => {
@@ -596,8 +614,12 @@ export default function MailboxSettings() {
                       })}
                       {!(a.categoryIds ?? []).length && <span className="dim">No category</span>}
                     </div>
-                    {a.status === 'error' && a.lastError && <div className="mbx-error"><WarningIcon size={13} /> {a.lastError}</div>}
-                    {!a.gmailTakeout && <div className="dim small">Last sync {ago(a.lastSyncAt)}</div>}
+                    {a.status === 'error' && <div className="mbx-error"><WarningIcon size={13} /> {explainSyncError(a.lastError || '')}</div>}
+                    {!a.gmailTakeout && <details className="dim small">
+                      <summary>{a.status === 'error' ? 'Technical details' : 'Sync details'}</summary>
+                      Last sync {ago(a.lastSyncAt)}
+                      {a.status === 'error' && a.lastError && <p>{a.lastError}</p>}
+                    </details>}
                     <MailboxNotificationsCheckbox accountId={a.id} accountName={a.name || a.email} checked={a.showNotifications !== false}
                       onSaved={(showNotifications) => setAccounts((current) => current.map((account) =>
                         account.id === a.id ? { ...account, showNotifications } : account))} />
@@ -609,7 +631,7 @@ export default function MailboxSettings() {
                     {a.catchall && <button className="btn ghost" onClick={openDisposable}>Manage catch-all</button>}
                     {a.inboundKind === 'push' && <button className="btn ghost" aria-expanded={panel?.kind === 'push' && panel.id === a.id} onClick={() => setPanel(panel?.kind === 'push' && panel.id === a.id ? null : { kind: 'push', id: a.id })}>Cloudflare setup</button>}
                     <button className="btn ghost" aria-expanded={panel?.kind === 'share' && panel.id === a.id} onClick={() => setPanel(panel?.kind === 'share' && panel.id === a.id ? null : { kind: 'share', id: a.id })}>Share with…</button>
-                    {!a.gmailTakeout && (a.catchall || a.inboundKind === 'pop3' || (a.inboundKind === 'imap' && !a.categoryIds?.includes(monitorCategory?.id))) && <button className="btn ghost" aria-expanded={panel?.kind === 'safe' && panel.id === a.id} onClick={() => setPanel(panel?.kind === 'safe' && panel.id === a.id ? null : { kind: 'safe', id: a.id })}>Safe delete</button>}
+                    {!a.gmailTakeout && (a.catchall || a.inboundKind === 'pop3' || (a.inboundKind === 'imap' && !a.categoryIds?.includes(monitorCategory?.id))) && <button className="btn ghost" aria-expanded={panel?.kind === 'safe' && panel.id === a.id} onClick={() => setPanel(panel?.kind === 'safe' && panel.id === a.id ? null : { kind: 'safe', id: a.id })}>Safe delete{a.safeDeleteEnabled ? ' · On' : ''}</button>}
                     {a.kind === 'gmail' && <button className="btn ghost" aria-expanded={panel?.kind === 'learn' && panel.id === a.id} onClick={() => setPanel(panel?.kind === 'learn' && panel.id === a.id ? null : { kind: 'learn', id: a.id })}>Learn</button>}
                     <button className="btn ghost danger" onClick={() => void remove(a)}>Remove</button>
                   </div>

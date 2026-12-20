@@ -18,7 +18,7 @@ import { DAY_MS } from '../src/archive/select.ts';
 import { planArchive, runArchiveSlice, setArchiveStoreFactory } from '../src/archive/run.ts';
 import { setSourceStoreFactory, scanSource, testSource, readOnly, zipStore } from '../src/archive/source.ts';
 import { queueImport, runImportSlice, retryImport, removeImport, pauseImport, resumeImport } from '../src/archive/import.ts';
-import { queryEmails } from '../src/mail/store.ts';
+import { getPrivateNote, queryEmails, setNote } from '../src/mail/store.ts';
 import { loadFilters } from '../src/mail/filters.ts';
 
 let objects: Map<string, Buffer>;           // the bucket A archived into = the bucket B reads from
@@ -82,6 +82,7 @@ async function buildArchive(): Promise<string> {
   await run("INSERT INTO vip_senders(user_id, kind, value, created_at) VALUES (?,?,?,?)", [TEST_USER, 'address', 'boss@old.test', NOW]);
   await run("INSERT INTO trusted_senders(user_id, kind, value, created_at) VALUES (?,?,?,?)", [TEST_USER, 'domain', 'old.test', NOW]);
   await run("INSERT INTO notes(user_id, email_id, body, updated_at) VALUES (?,?,?,?)", [TEST_USER, `m${msgs.one}`, 'remember the PO number', NOW]);
+  await setNote(TEST_USER, `m${msgs.one}`, 'Invoice conversation reminder', true, true);
   await run("INSERT INTO user_settings(user_id, key, value) VALUES (?,?,?), (?,?,?)", [TEST_USER, 'theme', 'midnight', TEST_USER, 'api_token_x', 'secret']);
 
   await runDueJobs();    // attachment text for A
@@ -296,7 +297,7 @@ describe('app data arrives and works', () => {
     const r = imp.config_result;
     expect(r.labels.created).toBe(3);
     for (const k of ['rules', 'filters', 'views', 'templates', 'contacts', 'businesses', 'senders', 'appearance'] as const) expect(r[k].created, k).toBeGreaterThan(0);
-    expect(r.notes.created).toBe(1);
+    expect(r.notes.created).toBe(2);
 
     const work = (await one<any>("SELECT id FROM labels WHERE user_id = ? AND name = 'Work'", [B]))!.id;
     const clients = (await one<any>("SELECT id FROM labels WHERE user_id = ? AND name = 'Clients'", [B]))!.id;
@@ -319,6 +320,8 @@ describe('app data arrives and works', () => {
     expect((await q<any>("SELECT 1 FROM trusted_senders WHERE user_id = ? AND value = 'old.test'", [B])).length).toBe(1);
     const one_ = (await one<any>("SELECT message_id FROM mail_archive_imports WHERE import_id = ? AND message_key = ?", [imp.id, `M${msgs.one}`]))!.message_id;
     expect((await one<any>("SELECT body FROM notes WHERE user_id = ? AND email_id = ?", [B, `m${one_}`]))!.body).toBe('remember the PO number');
+    expect(await getPrivateNote(B, `m${one_}`, true)).toMatchObject({ body: 'Invoice conversation reminder', pinned: true });
+    expect(await getPrivateNote(TEST_USER, `m${one_}`, true)).toBeNull();
 
     // they WORK: the filter's "run on existing mail" labels imported inbox mail; the saved view and label search list the right messages
     const app = await makeApp(); const cookie = await login(app, 'bob@viewer.test');

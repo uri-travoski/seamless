@@ -182,6 +182,11 @@ class Api(
         getJson(baseUrl, "/api/labels" + if (scope != "unified") "?scope=$scope" else "") { json.decodeFromString<List<ApiLabel>>(it) }
     fun views(baseUrl: String) = getJson(baseUrl, "/api/views") { json.decodeFromString<List<ApiSavedView>>(it) }
     fun alerts(baseUrl: String) = getJson(baseUrl, "/api/alerts/summary") { json.decodeFromString<AlertSummary>(it) }
+    fun contacts(baseUrl: String, query: String) =
+        getJson(baseUrl, "/api/contacts?q=" + java.net.URLEncoder.encode(query, "UTF-8")) {
+            json.decodeFromString<List<ApiDirectoryContact>>(it)
+        }
+
     fun suggestContacts(baseUrl: String, q: String) =
         getJson(baseUrl, "/api/contacts/suggest?q=" + java.net.URLEncoder.encode(q, "UTF-8")) { json.decodeFromString<List<ApiContactSuggestion>>(it) }
     fun mode(baseUrl: String) = getJson(baseUrl, "/api/mode") { json.decodeFromString<ModeResponse>(it) }

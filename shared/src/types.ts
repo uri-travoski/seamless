@@ -138,6 +138,8 @@ export interface ApiEmail {
   messageId: string | null;
   size: number;
   hasAttachment: boolean;
+  attachmentCount?: number;
+  attachmentNames?: string[];
   hasNote: boolean;        // a personal note is attached (private, never sent)
   openCount: number;       // real tracking-pixel opens (own sent mail), -1 = not tracked
   autoOpenCount?: number;  // probable automatic opens (mail privacy proxies, scanners) — not in openCount
@@ -245,6 +247,7 @@ export interface ApiInvite {
 }
 
 export interface EmailQueryFilter {
+  pinnedThreads?: string[];
   readLater?: boolean;       // T6.3: only mail in the Read later folder, newest first
   snoozed?: boolean;         // T2: only mail currently snoozed, soonest first
   waiting?: boolean;         // T2: sent mail with a live follow-up reminder
@@ -358,6 +361,7 @@ export interface AiVerdict {
   label: string | null;
   is_real_document: boolean;
   requires_action: boolean;
+  needs_reply?: boolean;
   worth_keeping: boolean;
   retention: 'keep' | 'delete' | 'keep_1y' | 'keep_2y' | 'keep_3y';
   warranty_months: number | null;

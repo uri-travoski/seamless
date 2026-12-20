@@ -4,7 +4,7 @@ Short numbered steps for features that are described in more detail on other pag
 will see on screen.
 
 ## Undo send
-1. **Settings → General**, scroll to **Sending and snoozing**.
+1. **Settings → Sending**, scroll to **Sending and snoozing**.
 2. Set **Undo send** to *Hold for 5, 10, 20 or 30 seconds* (or *Off — send immediately*).
 3. Write a message and press **Send**. A countdown with **Undo** appears; press it to get the message back as a draft.
 
@@ -14,7 +14,7 @@ Scheduled (send-later) mail is not delayed. More: [Composing & sending](04-compo
 1. Hover a message and click the **clock**, or select it and press **b**.
 2. Pick *Later today*, *Tomorrow*, *Next week*… or *Pick date and time…*.
 3. See what is waiting under **Snoozed** in the sidebar.
-4. To stop a conversation coming back early on a reply, untick **Settings → General → Snooze: bring a conversation back
+4. To stop a conversation coming back early on a reply, untick **Settings → Sending → Snooze: bring a conversation back
    early when someone replies**.
 
 ## Follow-up reminders

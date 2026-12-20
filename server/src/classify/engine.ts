@@ -267,8 +267,8 @@ export async function classifyMessage(row: PendingRow, rules: RuleRow[]): Promis
     }
   }
 
-  await run('UPDATE messages SET classify_state = ?, review_reason = ? WHERE id = ?',
-    [needsReview ? 'needs_review' : 'classified', reviewReason, row.id]);
+  await run('UPDATE messages SET classify_state = ?, review_reason = ?, ai_needs_reply = ? WHERE id = ?',
+    [needsReview ? 'needs_review' : 'classified', reviewReason, !needsReview && verdict?.needs_reply === true, row.id]);
 
   // ---- grow the memory: remember this labelling for the similarity tier ----
   if (labelApplied && embedProvider && !needsReview) {

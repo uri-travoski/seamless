@@ -1,0 +1,251 @@
+.list-pane .msg-row.unread:not(.selected, .checked, :hover) {
+  background: var(--color-surface);
+}
+:root:not([data-mode="dark"]) .list-pane .msg-row.unread:not(.selected, .checked, :hover) {
+  background: #fff;
+}
+.list-pane .msg-row.read:not(.selected, .checked, :hover) {
+  background: color-mix(in srgb, var(--color-surface) 95%, var(--color-text) 5%);
+}
+.list-pane .msg-row.unread :is(.from, .subject, .tbl-from, .tbl-subject) {
+  font-weight: 700;
+}
+.list-pane .row-avatar {
+  position: relative;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  border-radius: 50%;
+  background: var(--color-accent-soft);
+  color: var(--color-accent-strong);
+  font-size: 10px;
+  font-weight: 700;
+}
+.list-pane .row-mailbox {
+  position: absolute;
+  right: -2px;
+  bottom: -1px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--color-surface);
+  border-radius: 50%;
+}
+.list-pane .row-attachments {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.list-pane .msg-row .chips {
+  flex-wrap: nowrap;
+  min-width: 0;
+  align-items: center;
+}
+.list-pane .msg-row .chip {
+  min-width: 0;
+  max-width: 14ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row-label-overflow {
+  font-size: 11px;
+  flex: 0 0 auto;
+  color: var(--color-text-soft);
+}
+.list-pane .msg-row .row-actions {
+  display: flex;
+  opacity: 0;
+  pointer-events: none;
+}
+.list-pane .msg-row:is(:focus-within, .keyboard-focused) .row-actions,
+.list-pane .msg-row .row-actions.has-pin {
+  opacity: 1;
+  pointer-events: auto;
+}
+.list-pane .msg-row:not(:hover, :focus-within, .keyboard-focused) .row-actions.has-pin {
+  right: 6px;
+  top: auto;
+  bottom: 2px;
+  transform: none;
+  background: none;
+  box-shadow: none;
+  border: 0;
+  padding: 0;
+}
+.list-pane .msg-row:not(:hover, :focus-within, .keyboard-focused) .row-actions.has-pin > :not(.row-pin) {
+  opacity: 0;
+  position: absolute;
+  pointer-events: none;
+}
+.list-pane .row-pin[aria-pressed="true"] {
+  color: var(--color-accent-strong);
+}
+@media (hover: hover) {
+  .list-pane .msg-row:hover .row-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+.list-pane .incoming-mail {
+  position: sticky;
+  z-index: 4;
+  top: 6px;
+  height: 0;
+  display: flex;
+  justify-content: center;
+}
+.incoming-mail .btn {
+  align-self: flex-start;
+  background: var(--color-accent);
+  color: var(--color-accent-contrast);
+  box-shadow: var(--shadow-1);
+}
+.sidebar .inbox-side-header {
+  padding: 0 8px 0 0;
+}
+.side-section-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  background: none;
+  color: var(--color-text-soft);
+  cursor: pointer;
+  text-align: start;
+  text-transform: uppercase;
+  font: inherit;
+  letter-spacing: inherit;
+}
+.sidebar .side-section-toggle:hover {
+  color: var(--color-text-strong);
+}
+.sidebar .side-config-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.side-config-row .side-item {
+  flex: 1;
+  min-width: 0;
+}
+.side-config-row .icon-btn {
+  flex: 0 0 25px;
+  width: 25px;
+  padding: 0;
+}
+.side-config-row .smart-edit {
+  opacity: 0;
+}
+.side-config-row:is(:hover, :focus-within) .smart-edit {
+  opacity: 1;
+}
+.sidebar .hide-empty-folders {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+.sidebar.collapsed .mailbox-account-list,
+.sidebar.collapsed .hide-empty-folders,
+.sidebar.collapsed .side-config-row > .icon-btn,
+.sidebar.collapsed .side-section > .side-section-toggle {
+  display: none;
+}
+.list-pane .inbox-quick-strip .quick-pill,
+.list-pane .inbox-quick-strip .view-pill-open {
+  color: var(--color-text-soft);
+}
+.list-pane .inbox-quick-strip .quick-pill.on,
+.list-pane .inbox-quick-strip .quick-pill.on .view-pill-open {
+  color: var(--color-accent-contrast);
+}
+.list-pane .inbox-quick-strip :is(.view-pill-open, .view-pill-edit):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
+}
+@media (max-width: 650px) {
+  .list-pane .msg-row.table {
+    display: grid;
+    grid-template-columns: 22px 18px 18px minmax(0, 1fr) minmax(48px, auto) 26px;
+    grid-template-rows: 1fr 1fr;
+    gap: 0 5px;
+    padding-inline: 6px;
+    line-height: 16px;
+  }
+  .list-pane .msg-row.table > :is(.row-avatar, .row-check, .star, .row-actions) {
+    grid-row: 1 / 3;
+  }
+  .list-pane .msg-row.table > .row-avatar { grid-column: 1; }
+  .list-pane .msg-row.table > .row-check { grid-column: 2; }
+  .list-pane .msg-row.table > .star { grid-column: 3; }
+  .list-pane .msg-row.table > .row-actions { grid-column: 6; }
+  .list-pane .msg-row.table .row-avatar {
+    width: 22px;
+    height: 22px;
+  }
+  .list-pane .msg-row.table .tbl-from {
+    width: auto;
+    grid-column: 4;
+    grid-row: 1;
+    align-self: end;
+  }
+  .list-pane .msg-row.table .tbl-main {
+    grid-column: 4 / 6;
+    grid-row: 2;
+    align-self: start;
+    gap: 4px;
+  }
+  .list-pane .msg-row.table .tbl-subject {
+    max-width: 75%;
+    flex-shrink: 1;
+  }
+  .list-pane .msg-row.table .tbl-main :is(.chip, .row-label-overflow, .attachment-match) {
+    display: none;
+  }
+  .list-pane .msg-row.table .tbl-metas {
+    grid-column: 5;
+    grid-row: 1;
+    align-self: end;
+    justify-content: end;
+    gap: 4px;
+  }
+  .list-pane .msg-row.table .tbl-metas > :not(.tbl-date, .unread-dot, .row-attachments) {
+    display: none;
+  }
+  .list-pane .msg-row.table .tbl-date {
+    min-width: 0;
+    white-space: nowrap;
+  }
+  .list-pane .msg-row .row-actions,
+  .list-pane .msg-row:not(:hover, :focus-within, .keyboard-focused) .row-actions.has-pin {
+    display: flex;
+    position: static;
+    align-self: center;
+    transform: none;
+    opacity: 1;
+    pointer-events: auto;
+    background: none;
+    box-shadow: none;
+    border: 0;
+    padding: 0;
+  }
+  .list-pane .msg-row:not(:hover, :focus-within, .keyboard-focused) .row-actions.has-pin > .row-more {
+    opacity: 1;
+    position: static;
+    pointer-events: auto;
+  }
+  .list-pane .msg-row .row-actions > :not(.row-more) {
+    display: none;
+  }
+  .list-pane .msg-row .row-actions .row-more {
+    width: 26px;
+  }
+}

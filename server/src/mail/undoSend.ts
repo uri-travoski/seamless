@@ -61,6 +61,21 @@ export async function undoSend(userId: number, jobId: number): Promise<ComposePa
   return row?.payload.payload ?? null;
 }
 
+/** Release the existing hold through the same job worker that handles its deadline. */
+export async function releaseSendNow(userId: number, jobId: number): Promise<boolean> {
+  assertLive('sending mail');
+  if (!Number.isSafeInteger(jobId) || jobId < 1) return false;
+  const releaseAt = Date.now();
+  const row = await one<{ id: number }>(`
+    UPDATE jobs SET run_at = LEAST(?, FLOOR(EXTRACT(EPOCH FROM clock_timestamp()) * 1000)::bigint - 1)
+    WHERE id = ? AND user_id = ? AND kind = 'send.release' AND status = 'pending'
+      AND run_at > EXTRACT(EPOCH FROM clock_timestamp()) * 1000
+    RETURNING id
+  `, [releaseAt, jobId, userId]);
+  if (row) wakeJobAt(jobId, releaseAt);
+  return Boolean(row);
+}
+
 export async function pendingSends(userId: number): Promise<{ id: number; releaseAt: number; subject: string }[]> {
   const rows = await q<{ id: string; run_at: string; payload: any }>(
     `SELECT id, run_at, payload FROM jobs WHERE user_id = ? AND kind = 'send.release' AND status = 'pending' ORDER BY run_at`, [userId]);

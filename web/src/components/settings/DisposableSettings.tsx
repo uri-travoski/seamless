@@ -22,12 +22,19 @@ export async function stopWithUndo(id: number, after?: () => void): Promise<void
   } catch (e: any) { toast(e?.message ?? 'Could not stop', 'error'); }
 }
 
+async function confirmStop(address: string): Promise<boolean> {
+  const { stopBinDays, stopCap, stoppedDeleteDays } = await api.get<Rules>('/api/disposable/settings');
+  const expiry = stoppedDeleteDays
+    ? `The stop expires after ${stoppedDeleteDays} days. After that, new mail follows the domain’s policy for unknown addresses.`
+    : 'The stop stays in place until you start the address again.';
+  return window.confirm(`Stop receiving mail at ${address}?\n\nNew mail goes straight to the Bin as read, without a notification or Inbox entry. This lasts for up to ${stopBinDays} days or ${stopCap} messages, whichever comes first. Later arrivals are discarded while the stop is in place. Existing mail stays where it is. Normal Bin retention applies.\n\n${expiry}`);
+}
+
 export async function stopReceivingMail(email: ApiEmail, after?: () => void): Promise<void> {
   const address = email.disposable?.address ?? email.catchAllStopAddress;
   if (!address) return;
   try {
-    const { stopBinDays, stopCap } = await api.get<{ stopBinDays: number; stopCap: number }>('/api/disposable/settings');
-    if (!window.confirm(`Stop receiving mail at ${address}?\n\nNew mail will go straight to the Bin, marked as read, without a notification or Inbox entry. This lasts for up to ${stopBinDays} days or ${stopCap} messages, whichever comes first. Later arrivals are discarded. Existing mail stays where it is, and normal Bin retention applies.`)) return;
+    if (!(await confirmStop(address))) return;
     if (email.disposable) {
       await stopWithUndo(email.disposable.id, after);
       return;
@@ -153,9 +160,17 @@ export default function DisposableSettings() {
   const act = async (id: number, action: string) => {
     try { await api.post(`/api/disposable/${id}/${action}`); await load(); } catch (e: any) { toast(e?.message ?? 'Failed', 'error'); }
   };
+  const stopAddress = async (address: ApiDisposable) => {
+    try {
+      if (await confirmStop(address.address)) await stopWithUndo(address.id, load);
+    } catch (e) { toast(e instanceof Error ? e.message : 'Could not load stop settings', 'error'); }
+  };
   const bulk = async (action: string) => {
-    const r = await api.post<{ updated: number }>('/api/disposable/bulk', { ids: [...sel], action });
-    toast(`${r.updated} address${r.updated === 1 ? '' : 'es'} updated`); setSel(new Set()); await load();
+    try {
+      if (action === 'stop' && !(await confirmStop(`${sel.size} selected addresses`))) return;
+      const r = await api.post<{ updated: number }>('/api/disposable/bulk', { ids: [...sel], action });
+      toast(`${r.updated} address${r.updated === 1 ? '' : 'es'} updated`); setSel(new Set()); await load();
+    } catch (e) { toast(e instanceof Error ? e.message : 'Could not update addresses', 'error'); }
   };
   const toggle = (id: number) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
@@ -190,7 +205,7 @@ export default function DisposableSettings() {
                   <td style={{ whiteSpace: 'nowrap' }}>
                     <button className="btn ghost" onClick={() => navigate({ page: 'mail', scope: 'unified', folder: 'inbox', q: `disposable:${a.id}` })}>Mail</button>
                     {a.status === 'active'
-                      ? <button className="btn ghost danger" onClick={() => void stopWithUndo(a.id, load)}>Stop</button>
+                      ? <button className="btn ghost danger" onClick={() => void stopAddress(a)}>Stop receiving</button>
                       : <button className="btn ghost" onClick={() => void act(a.id, 'start')}>Start</button>}
                     <button className="btn ghost" title="Never delete mail from this address" disabled={a.keepAll} onClick={() => void keepAllFrom(a.id, load)}>{a.keepAll ? 'Keeping all' : 'Keep all'}</button>
                   </td>

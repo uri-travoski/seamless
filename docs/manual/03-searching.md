@@ -4,6 +4,8 @@ Open a folder or label, type your query in the top search box, and press **Enter
 
 Press **Escape** or use **Clear search** to remove the query and keep the folder and quick filter. Opening a saved smart view uses the scope stored in that view.
 
+Click the search box for recent and saved searches. Type a contact name and choose a suggestion to see mail to and from that address. Use the filter controls to change or clear individual conditions. In Viewer, start with **Attachments**, select a file type and narrow the date range. Use the bookmark button to save a search for later.
+
 ## What you can search
 
 Plain words match the subject, body, and participants (full-text). Combine them with any of these operators:

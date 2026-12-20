@@ -64,9 +64,9 @@ Find an address's mail with the search `disposable:<address or part of it>` (or 
 
 ## Stop and Start
 
-Open a delivered message to the address and choose **Stop receiving emails on this email address**. You can use the action beside the address in the reading pane, in the message’s **More** menu, or from its right-click menu. The confirmation shows the current Bin window and message cap. For catch-all mail, the action works even if you never created the recipient as a disposable address. Seamless protects the main intake address, such as `catchall@mydomain.com`, from being stopped.
+Open a delivered message to the address and choose **Stop receiving**. You can use the action beside the address in the reading pane, in the message’s **More** menu, or from its right-click menu. The confirmation shows the destination address, current Bin window and message cap, and when the stop record expires. After expiry, new arrivals follow the domain’s policy for unknown addresses. For catch-all mail, the action works even if you never created the recipient as a disposable address. Seamless protects the main intake address, such as `catchall@mydomain.com`, from being stopped.
 
-**Settings → Accounts → Disposable addresses** lists stop records and provides **Start**, **Stop**, and bulk controls. An address with an expiry is stopped automatically when its expiry arrives. When a domain holds unknown mail outside the Inbox, use **Unknown addresses** to create the address and open the held mail, or choose **Block** to discard future mail to it immediately.
+**Settings → Accounts → Disposable addresses** lists stop records and provides **Start**, **Stop receiving**, and bulk controls. An address with an expiry is stopped automatically when its expiry arrives. When a domain holds unknown mail outside the Inbox, use **Unknown addresses** to create the address and open the held mail, or choose **Block** to discard future mail to it immediately.
 
 ## The one-week rule and Keep
 Every message that arrives on an active disposable address is **deleted after 7 days** (change it in Settings → Accounts → Disposable addresses, 1–90 days): the daily
@@ -99,7 +99,7 @@ addresses marked **Stopped**. The separate **Block** action under **Unknown addr
 
 ### Example using 123@mydomain.com
 
-1. You open an email sent to `123@mydomain.com`, choose **Stop receiving emails on this email address**, and confirm. Existing Inbox messages stay where they are. New messages to that address go
+1. You open an email sent to `123@mydomain.com`, choose **Stop receiving**, and confirm. Existing Inbox messages stay where they are. New messages to that address go
    straight to the **Bin**, marked read, with no Inbox entry or notification.
 2. Suppose the 100th message arrives on day 4. It can enter the Bin, and later arrivals are dropped. If only 20 messages
    arrive in the first 15 days, the 15-day limit ends the Bin window instead. Emptying the Bin does not reset the count.

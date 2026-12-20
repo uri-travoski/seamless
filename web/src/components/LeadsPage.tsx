@@ -1,3 +1,4 @@
+import { displayZone, displayLocale } from '../displayTime.ts';
 /** Leads (T5.4 F-38): table with filters + inline status, detail drawer, and a Stats tab. Filters live in the URL. */
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api/client.ts';
@@ -16,7 +17,7 @@ export interface Lead {
 interface Stat { businessId: number | null; businessName: string | null; source: string; month: string; count: number; won: number; wonPct: number; medianFirstReplyMs: number | null; replied: number }
 interface Biz { id: number; name: string }
 
-const when = (ms: number) => new Date(ms).toLocaleString('en-AU', { timeZone: 'Australia/Perth', dateStyle: 'short', timeStyle: 'short' });
+const when = (ms: number) => new Date(ms).toLocaleString(displayLocale(), { timeZone: displayZone(), dateStyle: 'short', timeStyle: 'short' });
 export function duration(ms: number | null): string {
   if (ms == null) return '—';
   const m = Math.round(ms / 60_000);

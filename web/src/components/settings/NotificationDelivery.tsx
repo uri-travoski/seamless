@@ -74,7 +74,7 @@ export default function NotificationDelivery({ prefs, mutedAccountIds, quiet }: 
     <section className="settings-card notification-delivery">
       <h3 id="notification-delivery" tabIndex={-1}>Notification delivery</h3>
       <p className="settings-desc">Check new-mail settings by mailbox. Android permissions and device settings can also affect delivery.</p>
-      <p><strong>Browser:</strong> {status?.browser ?? 'Checking…'} <a href="/settings/general#browser-push">Browser push settings</a></p>
+      <p><strong>Browser:</strong> {status?.browser ?? 'Checking…'} <a href="#browser-push">Browser push settings</a></p>
       <p><strong>Android:</strong> {status?.push === true ? 'Push configured on this server.'
         : status?.push === false ? 'Server push is off. The app checks periodically when Android allows background work.' : 'Server delivery mode unavailable.'}
         {status?.push === true && status.devices && status.devices.length === 0 && ' No Android push registrations for your sign-in.'}

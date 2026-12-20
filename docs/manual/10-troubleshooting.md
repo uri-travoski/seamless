@@ -44,7 +44,7 @@ Remote images are blocked by default for privacy. Click **Load images** on a mes
 
 ## Push notifications
 
-Enable native push under **Settings > General > Push notifications**, then choose which kinds push in **Settings > Notifications**. It works best when Seamless is installed as an app (PWA).
+Enable native push under **Settings > Notifications > Push notifications**, then choose which kinds push in **Settings > Notifications**. It works best when Seamless is installed as an app (PWA).
 
 ## Still stuck
 

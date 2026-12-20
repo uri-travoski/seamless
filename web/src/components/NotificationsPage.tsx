@@ -1,3 +1,5 @@
+import { displayLocale, displayZone, dayKey } from '../displayTime.ts';
+import { dayBoundary } from '../snoozeTimes.ts';
 /**
  * Notifications page (T1 F-14): sticky filters (read state, types, mailbox/category,
  * date range, text), paginated list with 25/50/100 per page and the total, multi-select
@@ -20,13 +22,13 @@ const PRESETS: [string, string][] = [['', 'Any time'], ['today', 'Today'], ['7d'
 
 function rangeFor(p: Record<string, string>): { from?: number; to?: number } {
   const now = Date.now();
-  if (p.range === 'today') { const d = new Date(); d.setHours(0, 0, 0, 0); return { from: d.getTime() }; }
+  if (p.range === 'today') { return { from: dayBoundary(dayKey(new Date())) }; }
   if (p.range === '7d') return { from: now - 7 * DAY };
   if (p.range === '30d') return { from: now - 30 * DAY };
   if (p.range === 'custom') {
     return {
-      from: p.from ? new Date(`${p.from}T00:00:00`).getTime() : undefined,
-      to: p.to ? new Date(`${p.to}T23:59:59.999`).getTime() : undefined,
+      from: p.from ? dayBoundary(p.from) : undefined,
+      to: p.to ? dayBoundary(p.to, 1)! - 1 : undefined,
     };
   }
   return {};
@@ -169,7 +171,7 @@ export default function NotificationsPage({ params }: { params: Record<string, s
             <input type="checkbox" className="row-check" checked={checked.has(n.id)} aria-label="Select"
               onChange={(e) => { const s = new Set(checked); if (e.target.checked) s.add(n.id); else s.delete(n.id); setChecked(s); }} />
             <NotifRow n={n} onOpen={() => openNotification(n)} />
-            <span className="notif-date">{new Date(n.updatedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</span>
+            <span className="notif-date">{new Date(n.updatedAt).toLocaleString(displayLocale(), { timeZone: displayZone(), dateStyle: 'medium', timeStyle: 'short' })}</span>
           </div>
         ))}
       </div>

@@ -2,7 +2,7 @@ import { useSession } from '../../state/session.ts';
 /**
  * Top-right scope switcher (T1 F-08): categories first (Unified, Work, Personal,
  * Disposable, custom), then every mailbox A–Z. Keyboard: g u / g w / g p / g x,
- * Ctrl/Cmd+K to open with type-to-filter, arrows + Enter. Mobile: bottom sheet.
+ * Ctrl/Cmd+Shift+K to open with type-to-filter, arrows + Enter. Mobile: bottom sheet.
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
@@ -135,7 +135,7 @@ export default function ScopeSwitcher({ dot }: { dot?: React.ReactNode }) {
     let gAt = 0;
     const folders: Record<string, string> = { i: 'inbox', s: 'starred', b: 'snoozed', t: 'sent', d: 'drafts' };
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setOpen('keyboard'); return; }
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'k') { e.preventDefault(); setOpen('keyboard'); return; }
       const t = e.target as HTMLElement;
       if (!useSession.getState().settings.shortcuts || t.closest('input, textarea, select, [contenteditable], [role="dialog"]')
         || document.querySelector('[role="dialog"]') || e.ctrlKey || e.metaKey || e.altKey || e.repeat) { gAt = 0; return; }
@@ -197,7 +197,7 @@ export default function ScopeSwitcher({ dot }: { dot?: React.ReactNode }) {
   const visible = virtual.getVirtualItems();
   return (
     <div className="scope-switcher" ref={ref}>
-      <button ref={buttonRef} className="scope-btn" onClick={(e) => setOpen(open ? false : e.detail === 0 ? 'keyboard' : 'pointer')} aria-haspopup="listbox" aria-expanded={!!open} title="Switch mailbox (Ctrl+K)">
+      <button ref={buttonRef} className="scope-btn" onClick={(e) => setOpen(open ? false : e.detail === 0 ? 'keyboard' : 'pointer')} aria-haspopup="listbox" aria-expanded={!!open} title="Switch mailbox (Ctrl+Shift+K)">
         {dot}
         {!current.icon && <span className="acct-dot" style={{ background: current.color }} />}
         <span className="scope-name">{current.name}</span>
