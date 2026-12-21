@@ -62,6 +62,7 @@ fun LabelsScreen(mail: MailViewModel, onBack: () -> Unit) {
                     Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
                         Text(l.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (l.description.isNotBlank()) Text(l.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (l.shared) Text("Shared by ${l.sharedBy}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (l.unread > 0) Text(Format.count(l.unread), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

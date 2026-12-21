@@ -33,11 +33,19 @@ import kotlinx.serialization.Serializable
     val attachmentMatch: ApiAttachmentMatch? = null,
     val snoozedUntil: String? = null,
     val risk: ApiRisk? = null,
+    val deliveredTo: String? = null,
+    val catchAllStopAddress: String? = null,
+    val disposable: ApiDisposableRecipient? = null,
+    val followupId: Long? = null,
+    val followupDueAt: Long? = null,
+    val followupStatus: String? = null,
 ) {
     val unread: Boolean get() = keywords["\$seen"] != true
     val starred: Boolean get() = keywords["\$flagged"] == true
     val sender: String get() = from.firstOrNull()?.let { it.name.ifBlank { it.email } } ?: "(unknown sender)"
 }
+
+@Serializable data class ApiDisposableRecipient(val address: String = "")
 
 @Serializable data class ApiRiskReason(val code: String = "", val severity: String = "medium", val text: String = "")
 
@@ -72,7 +80,7 @@ data class EmailPage(val total: Int, val emails: List<ApiEmail>)
 
 @Serializable data class ApiLabel(
     val id: Int, val name: String = "", val color: String = "", val parentId: Int? = null, val unread: Int = 0,
-    val shared: Boolean = false, val sharedBy: String = "", val sidebarVisibility: String = "always",
+    val shared: Boolean = false, val sharedBy: String = "", val sidebarVisibility: String = "always", val description: String = "",
 )
 
 @Serializable data class ApiOfferLabel(val id: Int, val name: String = "", val color: String = "")
@@ -149,4 +157,8 @@ data class ApiDirectoryContact(
     val id: Int,
     val displayName: String? = null,
     val emails: List<String> = emptyList(),
+    val phones: List<ApiDirectoryPhone> = emptyList(),
+    val autoCreated: Boolean = false,
 )
+
+@Serializable data class ApiDirectoryPhone(val value: String = "")

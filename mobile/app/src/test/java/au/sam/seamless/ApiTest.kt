@@ -1,5 +1,14 @@
 package au.sam.seamless
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -29,6 +38,46 @@ class ApiTest {
         assertTrue(inn.loggedIn); assertEquals("reallybasic@gmail.com", inn.user?.email); assertEquals("admin", inn.user?.role)
         val cfg = Api(PersistentCookieJar(MemoryStore()), "0", "d").json.decodeFromString<MobileConfig>(res("mobile_config.json"))
         assertEquals("live", cfg.mode)
+    }
+
+    @Test fun mailChangesUseTheSessionAndEmitOnNewMail() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"ok":true}""").addHeader("Set-Cookie", "smsession=abc; Path=/; Max-Age=3600"))
+        assertTrue(api.login(base, "a@b.c", "pw") is ApiResult.Ok)
+        server.takeRequest()
+        val peer = CompletableDeferred<WebSocket>()
+        server.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) { peer.complete(webSocket) }
+        }))
+        var count = 0
+        val updates = withTimeout(5_000) {
+            api.mailChanges(base).onEach {
+                if (++count == 1) peer.await().send("""{"type":"newMail"}""")
+            }.take(2).toList()
+        }
+        assertEquals(2, updates.size)
+        val request = server.takeRequest()
+        assertEquals("/api/ws", request.path)
+        assertEquals("smsession=abc", request.getHeader("Cookie"))
+    }
+
+    @Test fun contactSourcesAndFollowupRequestsMatchServerRoutes() {
+        server.enqueue(MockResponse().setBody("[]"))
+        assertTrue(api.contacts(base, "") is ApiResult.Ok)
+        assertEquals("/api/contacts?filter=mine&q=", server.takeRequest().path)
+        server.enqueue(MockResponse().setBody("""[{"id":4,"autoCreated":true,"phones":[{"value":"+61412345678"}]}]"""))
+        val contacts = (api.contacts(base, "Jane Smith", autoSaved = true) as ApiResult.Ok).value
+        assertTrue(contacts.single().autoCreated)
+        assertEquals("+61412345678", contacts.single().phones.single().value)
+        assertEquals("/api/contacts?filter=auto&q=Jane+Smith", server.takeRequest().path)
+
+        server.enqueue(MockResponse().setBody("""{"id":4}"""))
+        assertEquals(4L, (api.createFollowup(base, "m17", 1234L) as ApiResult.Ok).value)
+        assertEquals("""{"emailId":"m17","dueAt":1234}""", server.takeRequest().body.readUtf8())
+        server.enqueue(MockResponse().setBody("""{"ok":true}"""))
+        assertTrue(api.cancelFollowup(base, 4) is ApiResult.Ok)
+        val cancel = server.takeRequest()
+        assertEquals("DELETE", cancel.method)
+        assertEquals("/api/followups/4", cancel.path)
     }
 
     @Test fun serverInfoShowsNameAndVersion() {

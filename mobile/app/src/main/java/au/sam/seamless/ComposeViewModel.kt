@@ -58,6 +58,7 @@ class ComposeViewModel(
     var quoteVisible by mutableStateOf(false)
     var attachments by mutableStateOf<List<Attachment>>(emptyList()); private set
     var scheduleAt by mutableStateOf<Long?>(null)
+    var followupDays by mutableStateOf<Int?>(null)
     var loading by mutableStateOf(true); private set
     var sending by mutableStateOf(false); private set
     var error by mutableStateOf<String?>(null)
@@ -127,8 +128,11 @@ class ComposeViewModel(
         val match = (withContext(Dispatchers.IO) { api.matchIdentity(base, e.id) } as? ApiResult.Ok)?.value
         val mEmail = match?.get("email")?.jsonPrimitive?.contentOrNull
         val mAcc = match?.get("accountId")?.jsonPrimitive?.intOrNull
-        identity = identities.firstOrNull { it.email.equals(mEmail, true) && it.accountId == (mAcc ?: it.accountId) }
-            ?: ComposeLogic.pickIdentity(identities, "", e.accountId)
+        val disposable = match?.get("viaDisposable")?.jsonPrimitive?.contentOrNull ?: e.disposable?.address
+        val eligible = identities.filterNot { disposable != null && it.email.equals(disposable, true) }
+        identity = eligible.firstOrNull { it.email.equals(mEmail, true) && (mAcc == null || it.accountId == mAcc) }
+            ?: ComposeLogic.pickIdentity(eligible, "", e.accountId)
+        if (disposable != null) notice = "This message arrived at $disposable. Check From before sending."
         val own = identities.map { it.email.lowercase() }.toSet() + session.email.lowercase()
         val (t, c) = ComposeLogic.replyRecipients(r.kind, e, own)
         to = t; cc = c; if (c.isNotEmpty()) showCcBcc = true
@@ -137,7 +141,7 @@ class ComposeViewModel(
         if (r.kind == "forward") focusField = "to"
         signatureHtml = loadSignature(identity)
         val body = (withContext(Dispatchers.IO) { api.body(base, e.id, false) } as? ApiResult.Ok)?.value
-        if (body == null) notice = "Couldn't load the original message to quote. You can still write your reply."
+        if (body == null) notice = notice ?: "Couldn't load the original message to quote. You can still write your reply."
         else quotedHtml = ComposeLogic.quotedHtml(r.kind, e, body.html, body.text)
         quoteVisible = false
     }
@@ -157,7 +161,7 @@ class ComposeViewModel(
         text = TextFieldValue(ComposeLogic.htmlToText(head))
         signatureHtml = sig; quotedHtml = quote
         replyToEmailId = null
-        if (body == null) notice = "Couldn't load the draft's text."
+        if (body == null) notice = notice ?: "Couldn't load the draft's text."
     }
 
     private suspend fun startRestore(r: ComposeRequest.Restore) {
@@ -177,6 +181,7 @@ class ComposeViewModel(
         inReplyTo = p["inReplyTo"]?.jsonPrimitive?.contentOrNull
         replyToEmailId = p["replyToEmailId"]?.jsonPrimitive?.contentOrNull
         draftId = p["draftId"]?.jsonPrimitive?.contentOrNull
+        followupDays = p["followupDays"]?.jsonPrimitive?.intOrNull
         // The uploads are still on the server (undo hands them back), so the chips can be rebuilt.
         val ids = p["attachmentIds"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
         val meta = p["attachments"]?.jsonArray?.map { it.jsonObject }.orEmpty()
@@ -280,7 +285,7 @@ class ComposeViewModel(
 
     /** Everything that makes two states of the screen "the same message". */
     fun snapshot(): String = listOf(identity?.email, to.joinToString { it.email }, cc.joinToString { it.email }, bcc.joinToString { it.email },
-        subject, text.text, toInput, ccInput, bccInput, attachments.joinToString { it.uploadId.ifEmpty { it.name } }).joinToString("\u0001")
+        subject, text.text, toInput, ccInput, bccInput, followupDays, attachments.joinToString { it.uploadId.ifEmpty { it.name } }).joinToString("\u0001")
 
     val dirty: Boolean get() = !loading && snapshot() != baseline
     /** Worth saving as a draft: something was written, chosen or attached. */
@@ -300,6 +305,7 @@ class ComposeViewModel(
             put("attachmentIds", JsonArray(done.map { JsonPrimitive(it.uploadId) }))
             put("attachments", JsonArray(done.map { a -> buildJsonObject { put("id", a.uploadId); put("filename", a.name); put("size", a.size) } }))
             put("track", false)
+            if (scheduleAt == null) followupDays?.let { put("followupDays", it) }
             draftId?.let { put("draftId", it) }
         }
     }

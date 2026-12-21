@@ -10,6 +10,9 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+internal val followupPresets = listOf(1, 2, 3, 7)
+internal fun followupTiming(days: Int) = if (days == 1) "In 1 day" else "In $days days"
+
 /** The quick-filter chips under the search pill (same ones as the web app). */
 sealed interface Quick {
     data object All : Quick

@@ -8,6 +8,8 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
@@ -98,6 +100,27 @@ class MailViewModel(
         scope.launch { main.reload(keep = false); checkSignedOut(main) }
         loadSide()
         loadNotifications()
+    }
+
+    /** The screen owns this coroutine, so the socket closes when the app goes into the background. */
+    suspend fun liveUpdates() {
+        suspend fun update() {
+            if (main.loaded && folder == "u:inbox") {
+                main.reload()
+                checkSignedOut(main)
+            }
+            val ov = withContext(Dispatchers.IO) { api.categories(base) }
+            (ov as? ApiResult.Ok)?.let { overview = it.value }
+            loadNotifications()
+        }
+        while (currentCoroutineContext().isActive) {
+            api.mailChanges(base).collect {
+                delay(300)
+                update()
+            }
+            delay(20_000)
+            update()
+        }
     }
 
     /** Overview, banners and the label/view lists – small calls, failures are quietly ignored (the list shows its own error). */

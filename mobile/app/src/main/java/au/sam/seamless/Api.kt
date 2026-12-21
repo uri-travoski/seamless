@@ -8,6 +8,11 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.conflate
 import java.io.IOException
 import okio.source
 import java.util.concurrent.TimeUnit
@@ -182,10 +187,40 @@ class Api(
         getJson(baseUrl, "/api/labels" + if (scope != "unified") "?scope=$scope" else "") { json.decodeFromString<List<ApiLabel>>(it) }
     fun views(baseUrl: String) = getJson(baseUrl, "/api/views") { json.decodeFromString<List<ApiSavedView>>(it) }
     fun alerts(baseUrl: String) = getJson(baseUrl, "/api/alerts/summary") { json.decodeFromString<AlertSummary>(it) }
-    fun contacts(baseUrl: String, query: String) =
-        getJson(baseUrl, "/api/contacts?q=" + java.net.URLEncoder.encode(query, "UTF-8")) {
+    fun contacts(baseUrl: String, query: String, autoSaved: Boolean = false) =
+        getJson(baseUrl, "/api/contacts?filter=${if (autoSaved) "auto" else "mine"}&q=" + java.net.URLEncoder.encode(query, "UTF-8")) {
             json.decodeFromString<List<ApiDirectoryContact>>(it)
         }
+
+    fun keepContact(baseUrl: String, id: Int) = call(baseUrl, "/api/contacts/$id/promote", "{}") { }
+
+    fun addSender(baseUrl: String, sender: ApiAddress, accountId: Int) =
+        call(baseUrl, "/api/contacts/add-sender", buildJsonObject {
+            put("email", sender.email); put("name", sender.name); put("accountId", accountId)
+        }.toString()) { }
+
+    fun createFollowup(baseUrl: String, emailId: String, dueAt: Long) =
+        call(baseUrl, "/api/followups", buildJsonObject { put("emailId", emailId); put("dueAt", dueAt) }.toString()) {
+            json.parseToJsonElement(it).jsonObject.getValue("id").jsonPrimitive.long
+        }
+
+    fun cancelFollowup(baseUrl: String, id: Long) = call(baseUrl, "/api/followups/$id", null, method = "DELETE") { }
+
+    /** Mailbox notifications use the same logged-in session as the inbox. */
+    fun mailChanges(baseUrl: String) = callbackFlow {
+        val request = Request.Builder().url(baseUrl.trimEnd('/') + "/api/ws").build()
+        val socket = client.newWebSocket(request, object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) { trySend(Unit) }
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                val event = runCatching { json.parseToJsonElement(text).jsonObject["type"]?.jsonPrimitive?.content }.getOrNull()
+                if (event in setOf("newMail", "stateChange", "notifications")) trySend(Unit)
+            }
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { close() }
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { close() }
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { close() }
+        })
+        awaitClose { socket.cancel() }
+    }.conflate()
 
     fun suggestContacts(baseUrl: String, q: String) =
         getJson(baseUrl, "/api/contacts/suggest?q=" + java.net.URLEncoder.encode(q, "UTF-8")) { json.decodeFromString<List<ApiContactSuggestion>>(it) }

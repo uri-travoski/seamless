@@ -1,6 +1,6 @@
 # Seamless for Android
 
-Seamless for Android is a small, native app for your own Seamless server. It uses the same sign-in, mailboxes, labels and saved searches as the web app. This guide covers Android app **1.2.14** with a current Seamless server. The app supports **Android 8.0 and later**.
+Seamless for Android is a small, native app for your own Seamless server. It uses the same sign-in, mailboxes, labels and saved searches as the web app. This guide covers Android app **1.2.17** with a current Seamless server. The app supports **Android 8.0 and later**.
 
 ## Choose live Seamless or Viewer
 
@@ -18,7 +18,7 @@ Seamless and Viewer can run on the same machine, but the supplied stacks keep se
 2. Open the downloaded file. If Android asks whether to allow installs from that source, follow the prompt for your browser or file manager, then return to the installer and tap **Install**.
 3. Open **Seamless**. When upgrading, install an APK signed with the same key over your current app to keep its settings and sign-in. A signing mismatch can prevent an update. Ask your administrator for the matching APK before removing an existing installation.
 
-For builds installed from GitHub, open **More → Settings → About → Check for updates**. If the app offers an update, open the release and install its APK. Developers can build the app from `mobile/` and use `adb install -r seamless-1.2.14.apk` from a connected computer. An administrator can also arrange for their server to serve the file at `/downloads/seamless.apk` using `SEAMLESS_APK_PATH`. In Docker, the configured path must be readable inside the app container.
+For builds installed from GitHub, open **More → Settings → About → Check for updates**. If the app offers an update, open the release and install its APK. Developers can build the app from `mobile/` and use `adb install -r seamless-1.2.17.apk` from a connected computer. An administrator can also arrange for their server to serve the file at `/downloads/seamless.apk` using `SEAMLESS_APK_PATH`. In Docker, the configured path must be readable inside the app container.
 
 ## Connect and sign in
 
@@ -33,14 +33,20 @@ The app accepts plain HTTP on a private network. Use HTTPS for a public server. 
 ## Find and organise mail
 
 - **Switch mailboxes.** Tap the selector at the top right for **All mailboxes**, a category such as Work, or a single mailbox. Your selection scopes the list, counts and local search. The app remembers your choice.
-- **Browse and refresh.** Tap **Inbox** in the bottom navigation to return to your inbox. Use the **All**, **Unread**, and **Attachments** chips or a pinned smart view. Pull down to refresh. More messages load as you scroll.
-- **Read the indicators.** Unread mail appears in bold with a blue dot. A star marks flagged mail, the paperclip marks a real attachment, and **Note** marks a personal note. A coloured dot identifies the mailbox in mixed lists.
+- **Browse and refresh.** Tap **Inbox** in the bottom navigation to return to your inbox. Use the **All**, **Unread**, and **Attachments** chips or a pinned smart view. New messages appear automatically while the app is open. Pull down to check manually. More messages load as you scroll.
+- **Read the indicators.** Unread mail appears in bold with a blue dot. A star marks flagged mail, the paperclip marks a real attachment, and **Note** marks a personal note. A coloured dot identifies the mailbox in mixed lists. Message labels use their configured colours, and selecting a message places the checkmark in the sender’s initials circle. Open **Message details** for the original catch-all recipient.
 - **File mail in live Seamless.** Swipe right to archive or left to delete with the default settings. Use the **Undo** action when shown. Long-press to select several messages, then choose a toolbar action. You can change either direction in **More → Settings → Mail**.
 - **Open More.** Find your folders, labels, smart views, Settings and Help. **Manage labels** lets you create, rename, nest or delete labels. Removing a label keeps the messages. Shared labels are subject to your mailbox permissions.
 
 ## Contacts
 
-Tap **Contacts** in the bottom navigation to browse or search your address book. In live Seamless, tap the compose icon beside an address to start a message to that contact.
+Tap **Contacts** to search **My contacts** or inspect **Auto-saved** recipients. Choose **Keep** to add a suggestion to My contacts. With Seamless 2.12.2 or later, receiving mail alone creates no contact. After sending, eligible recipients are available in Compose autocomplete, including a phone number when the server can match one. Open a message’s details and use **Keep contact** to save its sender manually.
+
+## Follow-up reminders and catch-all replies
+
+Before sending, open **Send options → Remind me if no reply…**. For a sent message, open **More → Remind if unanswered…**. Choose a delay. Use **Waiting for reply** above the inbox to find your active or due reminders, and **Cancel reminder** on the sent message to stop one.
+
+With Seamless 2.12.1 or later, reply to mail sent to a configured catch-all alias and check the selected address in **From**. Tap **From** to choose another authorised sender in a reply or new message. See [Sending from a catch-all alias](01-getting-started.md#sending-from-a-catch-all-alias) for setup.
 
 ## Search mail and attachments
 

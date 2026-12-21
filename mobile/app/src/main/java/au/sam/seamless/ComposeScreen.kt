@@ -79,10 +79,11 @@ fun ComposeScreen(c: ComposeViewModel) {
     }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> uris.forEach { c.addAttachment(it.toString()) } }
     var schedule by remember { mutableStateOf(false) }
+    var reminders by remember { mutableStateOf(false) }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().statusBarsPadding().imePadding().navigationBarsPadding()) {
-            ComposeTopBar(c, onAttach = { pick.launch(arrayOf("*/*")) }, onSchedule = { schedule = true })
+            ComposeTopBar(c, onAttach = { pick.launch(arrayOf("*/*")) }, onSchedule = { schedule = true }, onReminder = { reminders = true })
             if (c.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (c.viewingMode) NoticeBanner("Viewing mode: this server is not sending mail, so Send is off.")
             c.error?.let { Text(it, Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.errorContainer).padding(12.dp).semantics { contentDescription = "Error: $it" },
@@ -120,6 +121,9 @@ fun ComposeScreen(c: ComposeViewModel) {
                 if (c.attachments.isNotEmpty()) Attachments(c)
                 Spacer(Modifier.height(24.dp))
             }
+            c.followupDays?.takeIf { c.scheduleAt == null }?.let { days ->
+                TextButton(onClick = { reminders = true }) { Text("Remind if no reply in $days ${if (days == 1) "day" else "days"}") }
+            }
             c.scheduleAt?.let { at ->
                 Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Schedule, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
@@ -130,7 +134,18 @@ fun ComposeScreen(c: ComposeViewModel) {
         }
     }
 
-    if (schedule) SchedulePicker(initial = c.scheduleAt, onDismiss = { schedule = false }, onPick = { c.scheduleAt = it; schedule = false })
+    if (reminders) AlertDialog(
+        onDismissRequest = { reminders = false },
+        title = { Text("Remind me if no reply") },
+        text = { Column {
+            followupPresets.forEach { days ->
+                TextButton(onClick = { c.followupDays = days; reminders = false }) { Text(followupTiming(days)) }
+            }
+        } },
+        confirmButton = { TextButton({ c.followupDays = null; reminders = false }) { Text("No reminder") } },
+        dismissButton = { TextButton({ reminders = false }) { Text("Cancel") } },
+    )
+    if (schedule) SchedulePicker(initial = c.scheduleAt, onDismiss = { schedule = false }, onPick = { c.scheduleAt = it; c.followupDays = null; schedule = false })
     if (c.confirmDiscard) AlertDialog(
         onDismissRequest = { c.confirmDiscard = false },
         title = { Text("Keep this message?") },
@@ -153,7 +168,7 @@ fun ComposeScreen(c: ComposeViewModel) {
 }
 
 @Composable
-private fun ComposeTopBar(c: ComposeViewModel, onAttach: () -> Unit, onSchedule: () -> Unit) {
+private fun ComposeTopBar(c: ComposeViewModel, onAttach: () -> Unit, onSchedule: () -> Unit, onReminder: () -> Unit) {
     val title = when (val r = c.request) {
         is ComposeRequest.Reply -> when (r.kind) { "forward" -> "Forward"; "replyAll" -> "Reply all"; else -> "Reply" }
         is ComposeRequest.Draft -> "Draft"
@@ -163,7 +178,14 @@ private fun ComposeTopBar(c: ComposeViewModel, onAttach: () -> Unit, onSchedule:
         IconButton(c::requestClose, Modifier.size(48.dp)) { Icon(Icons.Filled.Close, "Close and keep or discard") }
         Text(title, Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         IconButton(onAttach, Modifier.size(48.dp), enabled = !c.viewingMode) { Icon(Icons.Filled.AttachFile, "Attach a file") }
-        IconButton(onSchedule, Modifier.size(48.dp), enabled = !c.viewingMode) { Icon(Icons.Filled.Schedule, "Schedule send") }
+        var options by remember { mutableStateOf(false) }
+        Box {
+            IconButton({ options = true }, Modifier.size(48.dp), enabled = !c.viewingMode) { Icon(Icons.Filled.MoreVert, "Send options") }
+            DropdownMenu(options, { options = false }) {
+                DropdownMenuItem({ Text("Schedule send") }, { options = false; onSchedule() })
+                DropdownMenuItem({ Text("Remind me if no reply…") }, { options = false; onReminder() }, enabled = c.scheduleAt == null)
+            }
+        }
         IconButton({ c.send() }, Modifier.size(48.dp), enabled = c.canSend) {
             if (c.sending) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
             else Icon(Icons.AutoMirrored.Filled.Send, if (c.scheduleAt != null) "Schedule" else "Send", tint = if (c.canSend) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)

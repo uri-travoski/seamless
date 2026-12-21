@@ -45,6 +45,8 @@ class ConversationViewModel(
     var moreOpen by mutableStateOf(false)
     var sheet by mutableStateOf<ConvSheet?>(null)
     var fixFor by mutableStateOf<ConvMessage?>(null)
+    var followupMessage by mutableStateOf<ApiEmail?>(null)
+    var actionNotice by mutableStateOf<String?>(null)
     var confirmLink by mutableStateOf<String?>(null)
     var blockedLink by mutableStateOf<String?>(null)
     private var readJob: Job? = null
@@ -206,6 +208,54 @@ class ConversationViewModel(
     fun spam() { mail.act("spam", ids); leave() }
     fun markUnread() { readJob?.cancel(); mail.act("unread", ids); leave() }
     fun move(folderId: String) { mail.act("move", ids, target = folderId); leave() }
+    fun keepSender(email: ApiEmail) {
+        val sender = email.from.firstOrNull()?.takeIf { it.email.isNotBlank() } ?: return
+        scope.launch {
+            actionNotice = when (val result = withContext(Dispatchers.IO) { api.addSender(base, sender, email.accountId) }) {
+                is ApiResult.Ok -> "Contact kept."
+                is ApiResult.Failed -> result.message
+                is ApiResult.Network -> result.message
+                ApiResult.Unauthorized -> null
+            }
+        }
+    }
+
+    fun remind(email: ApiEmail, days: Int) {
+        scope.launch {
+            val due = System.currentTimeMillis() + days * 86_400_000L
+            when (val result = withContext(Dispatchers.IO) { api.createFollowup(base, email.id, due) }) {
+                is ApiResult.Ok -> {
+                    messages = messages.map { entry ->
+                        if (entry.email.id == email.id) entry.copy(email = entry.email.copy(followupId = result.value, followupDueAt = due, followupStatus = "waiting")) else entry
+                    }
+                    mail.refreshMailList()
+                    actionNotice = "Follow-up reminder set."
+                }
+                is ApiResult.Failed -> actionNotice = result.message
+                is ApiResult.Network -> actionNotice = result.message
+                ApiResult.Unauthorized -> Unit
+            }
+        }
+    }
+
+    fun cancelReminder(email: ApiEmail) {
+        val id = email.followupId ?: return
+        scope.launch {
+            when (val result = withContext(Dispatchers.IO) { api.cancelFollowup(base, id) }) {
+                is ApiResult.Ok -> {
+                    messages = messages.map { entry ->
+                        if (entry.email.id == email.id) entry.copy(email = entry.email.copy(followupId = null, followupDueAt = null, followupStatus = null)) else entry
+                    }
+                    mail.refreshMailList()
+                    actionNotice = "Follow-up reminder cancelled."
+                }
+                is ApiResult.Failed -> actionNotice = result.message
+                is ApiResult.Network -> actionNotice = result.message
+                ApiResult.Unauthorized -> Unit
+            }
+        }
+    }
+
     fun snooze(preset: SnoozePreset) { mail.act("snooze", ids, value = mail.snoozeUntil(preset)); leave() }
 
     fun toggleStar(id: String) {

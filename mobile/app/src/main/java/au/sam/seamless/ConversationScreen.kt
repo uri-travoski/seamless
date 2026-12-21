@@ -82,6 +82,22 @@ fun ConversationScreen(mail: MailViewModel, conv: ConversationViewModel, api: Ap
         AlertDialog(onDismissRequest = { conv.blockedLink = null }, confirmButton = { TextButton({ conv.blockedLink = null }) { Text("OK") } },
             title = { Text("Link blocked") }, text = { Text(why) })
     }
+    conv.followupMessage?.let { email ->
+        AlertDialog(
+            onDismissRequest = { conv.followupMessage = null },
+            title = { Text("Remind if unanswered") },
+            text = { Column {
+                followupPresets.forEach { days ->
+                    TextButton(onClick = { conv.followupMessage = null; conv.remind(email, days) }) { Text(followupTiming(days)) }
+                }
+            } },
+            confirmButton = { TextButton({ conv.followupMessage = null }) { Text("Cancel") } },
+        )
+    }
+    conv.actionNotice?.let { message ->
+        AlertDialog(onDismissRequest = { conv.actionNotice = null }, text = { Text(message) },
+            confirmButton = { TextButton({ conv.actionNotice = null }) { Text("OK") } })
+    }
     conv.fixFor?.let { FixSheet(mail, conv, it) }
 }
 
@@ -110,6 +126,14 @@ private fun ConvTopBar(conv: ConversationViewModel, viewing: Boolean) {
                 DropdownMenu(conv.moreOpen, { conv.moreOpen = false }) {
                     DropdownMenuItem({ Text("Move to…") }, { conv.moreOpen = false; conv.sheet = ConvSheet.Move })
                     DropdownMenuItem({ Text("Report spam") }, { conv.moreOpen = false; conv.spam() })
+                    val sent = conv.messages.firstOrNull { it.email.id == conv.openedId && it.email.mailboxRole == "sent" }?.email
+                        ?: conv.messages.lastOrNull { it.email.mailboxRole == "sent" }?.email
+                    if (sent != null) {
+                        DropdownMenuItem({ Text("Remind if unanswered…") }, { conv.moreOpen = false; conv.followupMessage = sent })
+                        if (sent.followupId != null) DropdownMenuItem({ Text("Cancel reminder") }, {
+                            conv.moreOpen = false; conv.cancelReminder(sent)
+                        })
+                    }
                 }
             }
         }
@@ -199,9 +223,19 @@ private fun ExpandedMessage(mail: MailViewModel, conv: ConversationViewModel, m:
             ) {
                 Text("Message details", style = MaterialTheme.typography.titleLarge)
                 DetailLine("From", e.from.joinToString { if (it.name.isBlank()) it.email else "${it.name} <${it.email}>" })
+                if (e.from.any { it.email.isNotBlank() } && e.from.first().email.lowercase() !in conv.me) {
+                    TextButton({ conv.keepSender(e) }) { Text("Keep contact") }
+                }
                 DetailLine("To", e.to.joinToString { it.email })
                 if (e.cc.isNotEmpty()) DetailLine("Cc", e.cc.joinToString { it.email })
                 if (e.accountEmail.isNotBlank()) DetailLine("Mailbox", e.accountEmail)
+                val deliveredTo = e.deliveredTo ?: e.disposable?.address ?: e.catchAllStopAddress
+                if (!deliveredTo.isNullOrBlank()) DetailLine("Delivered to", deliveredTo)
+                val labels = mail.labels.filter { it.id in e.labelIds }
+                if (labels.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    labels.forEach { MessageLabel(it) }
+                }
+                if (e.followupId != null) DetailLine("Follow-up", if (e.followupStatus == "due") "Reminder due" else "Waiting for reply")
                 DetailLine("Date", ConvFormat.full(e.receivedAt))
                 if (!mail.viewingMode && e.openCount >= 0) {
                     HorizontalDivider()
