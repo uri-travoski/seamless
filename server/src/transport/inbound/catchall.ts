@@ -2,7 +2,7 @@ import { assertLive } from '../../mode.ts';
 /**
  * Catch-all mailbox for disposable addresses (T10.1). An IMAP or POP3 account flagged `catchall` is not synced
  * as a normal mailbox. Every message in it is read, its original recipient found (mail/recipient.ts), and the
- * message routed through the same path as pushed mail (`ingestPush`) into the destination push inbox:
+ * message routed through the same path as pushed mail (`ingestPush`) into the selected mailbox:
  *   active address → Inbox · stopped → as before · unknown address → the domain's policy (quarantine/deliver/drop).
  * The provider copy is only moved / deleted after the message is verifiably stored, and a message that was
  * stored but not yet moved is never stored twice (catchall_seen + the push dedupe key).
@@ -60,6 +60,18 @@ export async function routeMessage(dest: PushInboxRow, raw: Buffer, intakeEmail:
       return { ok: true, outcome: 'test' };
     }
     const intake = intakeEmail.trim().toLowerCase();
+    // The first pass can see messages already synced before routing was enabled.
+    // Preserve their folder, flags and notes and recover the original envelope address.
+    if (dest.account_id === dest.source_account_id) {
+      const existing = await one<{ id: number }>(`
+        SELECT m.id FROM messages m JOIN mailboxes b ON b.id = m.mailbox_id
+        WHERE m.account_id = ? AND m.s3_key = ? AND b.role = 'inbox' LIMIT 1
+      `, [dest.account_id, `msg/${dest.account_id}/${sha256(raw)}.eml`]);
+      if (existing && await verifiedStored(existing.id)) {
+        if (rec) await run('UPDATE messages SET delivered_to = ? WHERE id = ?', [rec.address, existing.id]);
+        return { ok: true, outcome: 'duplicate' };
+      }
+    }
     const out = await ingestPush(dest, raw, rec?.address ?? null, { intake });
     if (out.status === 500) return { ok: false, outcome: out.error };
     if ('dropped' in out) return { ok: true, outcome: `dropped:${out.reason}` };

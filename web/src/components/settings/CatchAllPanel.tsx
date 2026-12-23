@@ -24,7 +24,7 @@ const PROVIDERS: { id: string; name: string; steps: string[] }[] = [
   { id: 'migadu', name: 'Migadu', steps: ['Add the domain, create a mailbox (for example <code>catchall</code>).', 'Domain → Aliases/Catch-all: tick “Catch-all” and choose that mailbox.', 'IMAP is <code>imap.migadu.com</code>, port 993.'] },
   { id: 'fastmail', name: 'Fastmail', steps: ['Settings → Domains: add the domain and use Fastmail DNS or copy its MX records.', 'Add an alias <code>*@yourdomain</code> that delivers to one mailbox.', 'Create an app password and use IMAP <code>imap.fastmail.com</code>, port 993.'] },
   { id: 'cpanel', name: 'cPanel / DirectAdmin', steps: ['Email → Default Address (cPanel) or Email Accounts → Catch-all (DirectAdmin).', 'Send unrouted mail to one mailbox (not “:fail:” and not “/dev/null”).', 'Use that mailbox with IMAP, or POP3 if IMAP is not offered.'] },
-  { id: 'other', name: 'Other provider', steps: ['Make the provider deliver every address of the domain to one mailbox (a “catch-all” or “wildcard alias”).', 'Use a mailbox that has nothing else in it: Seamless takes over reading it.', 'IMAP is best (new mail arrives at once); POP3 is checked every 2 minutes.'] },
+  { id: 'other', name: 'Other provider', steps: ['Make the provider deliver every address of the domain to one mailbox (a “catch-all” or “wildcard alias”).', 'Select the mailbox that receives catch-all mail.', 'IMAP is best (new mail arrives at once); POP3 is checked every 2 minutes.'] },
 ];
 
 function Health({ m }: { m: Mailbox }) {
@@ -63,7 +63,7 @@ function Setup({ data, onDone, onCancel }: { data: Data; onDone: () => void; onC
         {choices.length === 0
           ? <p className="settings-desc">Add the catch-all mailbox first in Settings → Accounts (IMAP or POP3), then come back here.</p>
           : <select value={accountId} onChange={(e) => setAccountId(Number(e.target.value))}>{choices.map((c) => <option key={c.accountId} value={c.accountId}>{c.email} ({c.kind.toUpperCase()})</option>)}</select>}
-        <p className="settings-desc">Seamless reads this mailbox and routes each message; it is not shown in your mailbox list. Use one that holds nothing else.</p>
+        <p className="settings-desc">Seamless applies the domain’s routing rules to the selected mailbox. Its Inbox stays in your mailbox list.</p>
       </div>
       <div className="field"><label>3 · Domain</label><input className="text-input" value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="burn.example.com" /></div>
       <p className="settings-desc">Manage provider copies with Safe delete on the account card.</p>

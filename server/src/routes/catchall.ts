@@ -1,13 +1,13 @@
 /** Catch-all mailbox for disposable addresses (T10.1) and the unknown-address list. All per-user. */
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { randomBytes } from 'node:crypto';
-import { q, one, run, insertId, bumpState } from '../db.ts';
-import { encrypt } from '../crypto.ts';
+import { q, one, run, clientQuery, withTransaction, bumpState } from '../db.ts';
+import { encrypt, randomToken } from '../crypto.ts';
 import { broadcast } from '../ws.ts';
 import { uid } from './util.ts';
 import { ensureLocalMailboxes } from '../mail/localbox.ts';
 import { syncManager, type AccountRow } from '../imap/sync.ts';
-import { createInbox, ingestPush, type PushInboxRow } from '../transport/inbound/push.ts';
+import { ingestPush, type PushInboxRow } from '../transport/inbound/push.ts';
 import { checkNow, testResults, destInboxFor, serialized } from '../transport/inbound/catchall.ts';
 import { createDisposable, protectedCatchAllAddress } from '../mail/disposable.ts';
 import { listUnknown, getUnknown, heldRaw, blockUnknown, removeUnknown, POLICIES, normalizePolicy } from '../mail/unknown.ts';
@@ -27,7 +27,7 @@ const supportedSource = (account: CatchAllAccount) =>
   ['imap', 'pop3'].includes(account.inbound_kind ?? 'imap') && (account.kind ?? 'imap') === 'imap' && !account.archived;
 
 const conflictingDomain = (domains: string[], accountId: number) => one<{ d: string }>(
-  `SELECT d FROM push_inboxes p, unnest(p.domains) AS d WHERE d = ANY(?::text[]) AND p.source_account_id IS DISTINCT FROM ? LIMIT 1`,
+  `SELECT d FROM push_inboxes p, unnest(p.domains) AS d WHERE d = ANY(?::text[]) AND COALESCE(p.source_account_id, p.account_id) <> ? LIMIT 1`,
   [domains, accountId]);
 
 async function changed(userId: number) { await bumpState(); broadcast({ type: 'stateChange' }, userId); }
@@ -91,39 +91,38 @@ export function register(app: FastifyInstance): void {
       const clean = Math.min(365, Math.max(1, Number(b.cleanDays) || acct.catchall_clean_days || 14));
       const policy = POLICIES.includes(b.policy as any) ? String(b.policy) : requireVerification ? 'deliver' : 'quarantine';
 
-      let dest = await destInboxFor(acct.id);
-      if (!dest) {
-        const email = `catch-all@${domains[0]}`;
-        const destId = await insertId(`
-          INSERT INTO accounts(user_id, name, email, aliases, imap_host, imap_port, imap_secure, imap_user, imap_pass_enc,
-            smtp_host, smtp_port, smtp_secure, smtp_user, smtp_pass_enc, color, signature, sent_copy, ai_categorize, enabled, created_at, inbound_kind)
-          VALUES (?,?,?,?,'',0,false,'',?,'',0,false,'',?,?,'',true,false,true,?,'push')
-        `, [userId, `Disposable (${acct.email})`, email, '[]', encrypt(''), encrypt(''), '#8a6fd1', Date.now()]);
-        await ensureLocalMailboxes(destId);
-        const { token } = await createInbox(destId, domains);
-        await run('UPDATE push_inboxes SET source_account_id = ?, unknown_policy = ? WHERE token = ?', [acct.id, policy, token]);
-        await run('UPDATE accounts SET catchall_dest_account_id = ? WHERE id = ?', [destId, acct.id]);
-        dest = (await destInboxFor(acct.id))!;
-      } else {
-        const merged = [...new Set([...dest.domains, ...domains])];
-        await run('UPDATE push_inboxes SET domains = ? WHERE token = ?', [merged, dest.token]);
-        const dp = { ...(dest.domain_policies ?? {}) };
-        for (const d of domains) if (!dest.domains.includes(d)) dp[d] = policy;
-        await run('UPDATE push_inboxes SET domain_policies = ? WHERE token = ?', [JSON.stringify(dp), dest.token]);
-      }
-      await run('UPDATE accounts SET catchall = true, catchall_after = ?, catchall_clean_days = ? WHERE id = ?', [after, clean, acct.id]);
-      if (proof) {
-        await ensureBuiltinCategories(userId);
-        await run(`
+      // Older installations may already have a separate destination holding mail.
+      // Keep it linked. New routes use the selected account and its existing folders.
+      const dest = await destInboxFor(acct.id) ?? await one<PushInboxRow>(
+        'SELECT * FROM push_inboxes WHERE account_id = ? AND source_account_id IS NULL', [acct.id]);
+      const destId = dest?.account_id ?? acct.id;
+      await ensureLocalMailboxes(destId);
+      if (requireVerification) await ensureBuiltinCategories(userId);
+      await withTransaction(async (tx) => {
+        if (dest) {
+          const merged = [...new Set([...dest.domains, ...domains])];
+          const policies = { ...dest.domain_policies };
+          for (const d of domains) if (!dest.domains.includes(d)) policies[d] = policy;
+          await clientQuery(tx, 'UPDATE push_inboxes SET source_account_id = ?, domains = ?, domain_policies = ? WHERE token = ?',
+            [acct.id, merged, JSON.stringify(policies), dest.token]);
+        } else {
+          await clientQuery(tx, `
+            INSERT INTO push_inboxes(token, account_id, source_account_id, secret_enc, domains, catch_all, unknown_policy, created_at)
+            VALUES (?,?,?,?,?,true,?,?)
+          `, [randomToken(24), acct.id, acct.id, encrypt(randomToken(32)), domains, policy, Date.now()]);
+        }
+        await clientQuery(tx, `UPDATE accounts SET catchall = true, catchall_dest_account_id = ?,
+          catchall_after = ?, catchall_clean_days = ? WHERE id = ?`, [destId, after, clean, acct.id]);
+        if (requireVerification) await clientQuery(tx, `
           INSERT INTO mailbox_category_members(category_id, account_id)
           SELECT id, ? FROM mailbox_categories WHERE user_id = ? AND key = 'disposable'
           ON CONFLICT DO NOTHING
-        `, [dest.account_id, userId]);
-      }
+        `, [acct.id, userId]);
+      });
       await audit(req, 'catchall.enable', { type: 'account', id: acct.id }, { domains });
       await syncManager.restartAccount(acct.id);
       await changed(userId);
-      return { ok: true, accountId: acct.id, destAccountId: dest.account_id };
+      return { ok: true, accountId: acct.id, destAccountId: destId };
     });
   };
   app.post('/api/catchall', (req, reply) => activate(req, reply, false));
@@ -230,7 +229,7 @@ export function register(app: FastifyInstance): void {
     const domain = String((req.body as any)?.domain ?? dest?.domains[0] ?? '').toLowerCase();
     if (!dest || !dest.domains.includes(domain)) return reply.code(400).send({ error: 'pick one of the catch-all domains' });
     const sender = await one<AccountRow>(
-      `SELECT * FROM accounts WHERE user_id = ? AND catchall = false AND inbound_kind <> 'push' AND smtp_host <> '' AND enabled = true ORDER BY id LIMIT 1`, [userId]);
+      `SELECT * FROM accounts WHERE user_id = ? AND NOT archived AND inbound_kind <> 'push' AND smtp_host <> '' AND enabled = true ORDER BY catchall, id LIMIT 1`, [userId]);
     if (!sender) return reply.code(400).send({ error: 'add a mailbox that can send mail first (the test mail is sent from it)' });
     const token = randomBytes(6).toString('hex').slice(0, 8);
     const address = `seamless-test-${token}@${domain}`;

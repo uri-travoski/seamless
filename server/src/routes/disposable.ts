@@ -56,7 +56,7 @@ export function register(app: FastifyInstance): void {
     assertLive('stopping a catch-all address');
     const userId = uid(req);
     const message = await getMsgRow(userId, String((req.params as any).id));
-    if (!message || message.user_id !== userId || message.inbound_kind !== 'push' || !message.delivered_to) {
+    if (!message || message.user_id !== userId || (!message.catchall && message.inbound_kind !== 'push') || !message.delivered_to) {
       return reply.code(404).send({ error: 'Catch-all message not found.' });
     }
     const address = await stoppableCatchAllRecipient(message.account_id, message.delivered_to);

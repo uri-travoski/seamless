@@ -120,11 +120,10 @@ Prefer to host the mail server yourself? Run [Stalwart](https://stalw.art) (or a
 mailboxes there, and add it in Seamless as an ordinary **IMAP / SMTP account**. No extra code is needed.
 
 ## A catch-all mailbox for disposable addresses
-Configure catch-all delivery at your mail provider so uncreated addresses on the domain reach a dedicated mailbox. Add that
+Configure catch-all delivery at your mail provider so uncreated addresses on the domain reach your mailbox. Select or add that
 mailbox under **Settings → Accounts**, assign the **Disposable** category, and [verify catch-all delivery](16-disposable.md#set-up-a-catch-all-mailbox-from-accounts).
 For a mailbox already assigned to **Disposable**, choose **Set up catch-all** on its card. Seamless tests a random address
-on the domain before you enable routing. After activation, the intake mailbox leaves the switcher and the routed mail
-appears in a dedicated mailbox under **Disposable**. IMAP is watched continuously. POP3 checks every two minutes after
+on the domain before you enable routing. The same mailbox stays in the switcher and appears under **Disposable**. IMAP is watched continuously. POP3 checks every two minutes after
 activation.
 
 ## Managing accounts

@@ -85,6 +85,7 @@ export interface MsgRow {
   gmail_folder_roles: string[] | null;
   imap_backup_missing: boolean;
   inbound_kind?: string;
+  catchall?: boolean;
   origin_state?: string;
   subject: string; snippet: string; from_name: string; from_addr: string;
   to_json: string; cc_json: string; reply_to_json: string; delivered_to: string | null;
@@ -99,7 +100,7 @@ export interface MsgRow {
 }
 
 const BASE_SELECT = `
-  SELECT m.*, a.inbound_kind, a.email AS account_email, a.color AS account_color, COALESCE(m.gmail_folder_roles[1], mb.role) AS mailbox_role
+  SELECT m.*, a.inbound_kind, a.catchall, a.email AS account_email, a.color AS account_color, COALESCE(m.gmail_folder_roles[1], mb.role) AS mailbox_role
   FROM messages m
   JOIN accounts a ON a.id = m.account_id
   JOIN mailboxes mb ON mb.id = m.mailbox_id
@@ -144,7 +145,7 @@ export async function rowToApi(r: MsgRow, viewerId: number = r.user_id): Promise
   const bounces = await q<{ recipient: string; status: string; diagnostic: string }>('SELECT recipient, status, diagnostic FROM bounces WHERE message_id = ? AND user_id = ? ORDER BY id', [r.id, r.user_id]);
   const disposable = await one<{ id: number; address: string; label: string; status: 'active' | 'stopped' }>(
     'SELECT d.id, d.address, d.label, d.status FROM disposable_addresses d JOIN messages m ON m.disposable_id = d.id WHERE m.id = ?', [r.id]);
-  const catchAllStopAddress = !disposable && r.user_id === viewerId && r.inbound_kind === 'push'
+  const catchAllStopAddress = !disposable && r.user_id === viewerId && (r.inbound_kind === 'push' || r.catchall)
     ? await stoppableCatchAllRecipient(r.account_id, r.delivered_to) : null;
   const disp = disposable && !(await protectedCatchAllAddress(r.account_id, disposable.address)) ? disposable
     : catchAllStopAddress ? await one<{ id: number; address: string; label: string; status: 'active' | 'stopped' }>(`

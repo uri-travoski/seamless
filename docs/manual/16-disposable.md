@@ -11,9 +11,9 @@ stop it without touching your real address. Mail reaches Seamless by one of two 
 ## Set up a catch-all mailbox from Accounts
 
 1. **At your mail provider**, configure the domain’s catch-all (also called a default address or wildcard alias) to
-   deliver to one dedicated mailbox. For example, make mail to uncreated addresses on `mydomain.com` arrive at
+   deliver to one mailbox. For example, make mail to uncreated addresses on `mydomain.com` arrive at
    `catchall@mydomain.com`. Seamless tests this configuration and handles mail once it arrives.
-2. In **Settings → Accounts**, add the dedicated mailbox as an IMAP account, or use POP3 if your provider requires it.
+2. In **Settings → Accounts**, select that mailbox. If it is missing, add it once using IMAP or POP3.
    Assign the **Disposable** category and save. If the mailbox is already in that category, choose **Set up catch-all**
    on its account card. You can also start the setup by dropping a mailbox into **Disposable** on the Categories tab.
 3. Confirm **Catch-all domain**. Seamless suggests the part after `@` in the mailbox address.
@@ -21,9 +21,11 @@ stop it without touching your real address. Mail reaches Seamless by one of two 
    and checks that it can identify that original recipient. For example, a test to
    `seamless-check-…@mydomain.com` must arrive through `catchall@mydomain.com`. If the test expires, check the provider’s
    routing and send another test. If the test arrives with the wrong recipient, check how the provider forwards it.
-5. When you see **Verified**, press **Enable catch-all routing**. Seamless uses the source mailbox to process mail and
-   removes its ordinary inbox from the switcher. Routed messages can be found in the **Disposable** category.
-   Mail already in the provider’s Inbox is processed by catch-all routing too.
+5. When you see **Verified**, press **Enable catch-all routing**. The selected mailbox keeps its existing Inbox,
+   folders and identity. **Disposable** groups that same mailbox in the switcher. **Manage catch-all** on the account card opens its rules.
+   For example, if MXroute delivers `shop@mydomain.com` to `email@mydomain.com`, open the message in
+   `email@mydomain.com` and choose **Permanently stop receiving emails at shop@mydomain.com** to stop that alias.
+   Direct mail to `email@mydomain.com` remains protected.
 6. To free provider space, open **Safe delete** on the same account card. On IMAP, Seamless also saves and clears mail in Sent, Drafts, Spam, Trash, and other accessible folders. POP3 cleanup covers the mail the provider exposes over POP3. Choose **0 days** for no waiting period, or enter a grace period. Leave Safe delete off if you want to keep provider copies.
 
 A **Disposable** category selection starts the setup. Enabling routing requires the successful test and the final

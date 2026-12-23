@@ -26,14 +26,22 @@ export async function ensureLocalMailboxes(accountId: number, includeScheduled =
     : LOCAL_ROLES;
   for (const m of folders) {
     await run(
-      `INSERT INTO mailboxes(account_id, path, delimiter, role, name) VALUES (?,?,'/',?,?) ON CONFLICT (account_id, path) DO NOTHING`,
-      [accountId, m.path, m.role, m.name]);
+      `INSERT INTO mailboxes(account_id, path, delimiter, role, name) SELECT ?,?,'/',?,? WHERE NOT EXISTS (
+        SELECT 1 FROM mailboxes WHERE account_id = ? AND role = ?
+      ) ON CONFLICT (account_id, path) DO NOTHING`,
+      [accountId, m.path, m.role, m.name, accountId, m.role]);
   }
 }
 
 /** Atomically reserve the next uid of a mailbox. */
 export async function nextLocalUid(mailboxId: number): Promise<number> {
-  const r = await one<{ uid: number }>('UPDATE mailboxes SET next_uid = next_uid + 1 WHERE id = ? RETURNING next_uid - 1 AS uid', [mailboxId]);
+  // Routed copies in IMAP folders must never claim a provider UID or a pending move's -messageId.
+  const r = await one<{ uid: number }>(`
+    UPDATE mailboxes b SET next_uid = b.next_uid + 1 FROM accounts a
+    WHERE b.id = ? AND a.id = b.account_id
+    RETURNING CASE WHEN a.catchall AND a.inbound_kind = 'imap'
+      THEN -4294967296 - b.next_uid ELSE b.next_uid - 1 END AS uid
+  `, [mailboxId]);
   if (!r) throw new Error(`no such mailbox ${mailboxId}`);
   return Number(r.uid);
 }

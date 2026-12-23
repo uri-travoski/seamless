@@ -270,7 +270,7 @@ export async function saveDraft(userId: number, original: ComposePayload, saveId
   if (saveId && !original.fromEmail && original.identityId == null) {
     const storage = await one<AccountRow>(`
       SELECT a.* FROM accounts a
-      WHERE a.user_id = ? AND a.inbound_kind <> 'imap_backup' AND NOT a.catchall
+      WHERE a.user_id = ? AND a.inbound_kind <> 'imap_backup'
         AND (a.inbound_kind <> 'imap' OR EXISTS (SELECT 1 FROM mailboxes b WHERE b.account_id = a.id AND b.role = 'drafts'))
       ORDER BY (a.id = ?) DESC, a.enabled DESC, a.id LIMIT 1
     `, [userId, original.accountId]);

@@ -331,6 +331,28 @@ describe('other triggers', () => {
     expect((await alertsOf(TEST_USER)).some((a) => a.kind === 'quota.full')).toBe(true);
   });
 
+  it('resolves obsolete Cloudflare warnings for catch-all mailboxes and still reports sync failures', async () => {
+    const source = await makeAccount('inbox@demo.test');
+    const legacy = await makeAccount('catch-all@demo.test');
+    await run("UPDATE accounts SET inbound_kind = 'push' WHERE id = ?", [legacy]);
+    await run('UPDATE accounts SET catchall = true, catchall_dest_account_id = ? WHERE id = ?', [legacy, source]);
+    const now = Date.now();
+    for (const id of [source, legacy]) {
+      await run(`INSERT INTO push_inboxes(token, account_id, source_account_id, secret_enc, created_at)
+        VALUES (?, ?, ?, 'x', 1)`, [String(id), id, source]);
+      await run("INSERT INTO push_seen(account_id, dedupe_key, created_at) VALUES (?, 'old', ?)", [id, now - 60 * 3_600_000]);
+    }
+    await raiseAlert(TEST_USER, 'inbound.silent', { type: 'account', id: legacy, accountId: legacy }, 'Silent', 'Old warning', now);
+    await runAlertChecks(now);
+    expect(await alertsOf()).toMatchObject([{ kind: 'inbound.silent', state: 'resolved' }]);
+    failSync(source, 3);
+    await runAlertChecks(now);
+    expect((await alertsOf()).filter(a => a.state === 'open')).toMatchObject([{ kind: 'mailbox.sync' }]);
+    await run('UPDATE push_inboxes SET source_account_id = NULL');
+    await runAlertChecks(now);
+    expect((await alertsOf()).filter(a => a.kind === 'inbound.silent')).toMatchObject([{ state: 'resolved' }]);
+  });
+
   it('a Cloudflare push inbox that went silent alerts, and a new message resolves it', async () => {
     const acct = await makeAccount('p@demo.test');
     await run("UPDATE accounts SET inbound_kind = 'push' WHERE id = ?", [acct]);

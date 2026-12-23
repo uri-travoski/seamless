@@ -86,7 +86,7 @@ export default function AccountCatchAllSetup({ source, onDone, onCancel }: {
     <div className="wizard">
       <h2>Set up catch-all delivery</h2>
       <p className="settings-desc">Configure catch-all delivery for your domain at your mail provider first. It should deliver to <strong>{source.email}</strong>. Seamless sends a test to a random address and checks whether that mailbox receives it with the original recipient intact.</p>
-      <p className="settings-desc">Use a dedicated mailbox. Enabling routing makes it an intake source and takes its ordinary inbox out of the mailbox switcher. Mail in the provider’s Inbox is routed by recipient, and mail to addresses you haven’t created goes to the Inbox by default. The domain policy is under Accounts → Disposable addresses.</p>
+      <p className="settings-desc">Routing uses the existing Inbox for <strong>{source.email}</strong>. Mail to new addresses goes there by default. You can stop delivery to individual addresses while keeping your main address protected. Manage these rules in Accounts → Disposable addresses.</p>
       <div className="field">
         <label htmlFor={domainId}>Catch-all domain</label>
         <input id={domainId} className="text-input" value={domain} autoComplete="off" spellCheck={false} disabled={busy}

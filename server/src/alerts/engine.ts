@@ -326,10 +326,15 @@ async function checkQuota(now: number, cfg: AlertSettings): Promise<void> {
 
 /** A Cloudflare push inbox that used to deliver mail but has been silent for N hours. */
 async function checkPushSilent(now: number, cfg: AlertSettings): Promise<void> {
-  if (cfg.pushSilentHours <= 0) { return; }
+  // Catch-all delivery shares push_seen with Cloudflare. Older destinations keep
+  // a backlink from the source even after routing is disabled.
   const rows = await q<{ account_id: number; user_id: number; email: string; last: string }>(
     `SELECT a.id AS account_id, a.user_id, a.email, MAX(s.created_at) AS last FROM push_inboxes p JOIN accounts a ON a.id = p.account_id
-     JOIN push_seen s ON s.account_id = a.id WHERE a.enabled = true AND a.archived = false AND a.health_ignored = false GROUP BY a.id, a.user_id, a.email`);
+     JOIN push_seen s ON s.account_id = a.id
+     WHERE ? > 0 AND a.enabled AND NOT a.archived AND NOT a.health_ignored
+       AND a.inbound_kind = 'push' AND p.source_account_id IS NULL
+       AND NOT EXISTS (SELECT 1 FROM accounts source WHERE source.catchall_dest_account_id = a.id)
+     GROUP BY a.id, a.user_id, a.email`, [cfg.pushSilentHours]);
   const silent = new Set<number>();
   for (const r of rows) {
     if (now - Number(r.last) < cfg.pushSilentHours * 3_600_000) continue;

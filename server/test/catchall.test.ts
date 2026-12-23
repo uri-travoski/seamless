@@ -145,7 +145,7 @@ describe('catch-all over IMAP (GreenMail)', () => {
     expect(await email('Alias')).toMatchObject({
       catchAllStopAddress: 'special@demo.test',
       deliveredTo: 'special@demo.test',
-      accountEmail: 'catch-all@demo.test',
+      accountEmail: 'bob@demo.test',
     });
     expect((await email('Intake')).catchAllStopAddress).toBeUndefined();
     const stop = (subject: string) => app.inject({ method: 'POST',
@@ -160,7 +160,7 @@ describe('catch-all over IMAP (GreenMail)', () => {
     expect(await inboxCount(destAccountId)).toBe(3);
   });
 
-  it('routes active → Inbox, unknown → quarantine, moves the originals to "Seamless processed"; the source account lists nothing', async () => {
+  it('routes active mail to the selected Inbox, quarantines unknown mail and moves originals to "Seamless processed"', async () => {
     const { destAccountId } = await setup();
     const a = await createAddr('shop.k7f2q9@burn.test');
     expect(a.address).toBe('shop.k7f2q9@burn.test');
@@ -170,7 +170,8 @@ describe('catch-all over IMAP (GreenMail)', () => {
     expect(await inboxCount(destAccountId)).toBe(1);
     const row = await one<any>('SELECT disposable_id, subject FROM messages WHERE account_id = ?', [destAccountId]);
     expect(row).toMatchObject({ disposable_id: a.id, subject: 'to active' });
-    expect(await q("SELECT 1 FROM messages WHERE account_id = ?", [src])).toHaveLength(0);   // the catch-all mailbox itself is never listed
+    expect(destAccountId).toBe(src);
+    expect(await q('SELECT id FROM accounts WHERE user_id = ?', [TEST_USER])).toEqual([{ id: src }]);
     const unknown = (await app.inject({ method: 'GET', url: '/api/catchall', headers: { cookie } })).json().unknown;
     expect(unknown.map((u: any) => u.address).sort()).toEqual(['nobody.x1@burn.test', 'who@burn.test']);
     expect(await inFolder('INBOX')).toEqual([]);
@@ -370,11 +371,20 @@ describe('verified catch-all setup from Accounts', () => {
     expect(await ingestLocal(accountId, 'inbox', mxRouteDelivery)).toBeNull();
     expect((await status()).json()).toEqual({ state: 'verified' });
     expect((await enable(token, 'another.test')).statusCode).toBe(409);
+    await run("UPDATE mailboxes SET path = 'INBOX' WHERE account_id = ? AND role = 'inbox'", [accountId]);
+    const previous = mail('shop@burn.test', 'Already synced');
+    await ingestLocal(accountId, 'inbox', previous);
     const enabled = await enable(token);
     expect(enabled.statusCode).toBe(200);
     await syncManager.stopAccount(accountId);
     const dest = (await destInboxFor(accountId))!;
     expect(dest.domains).toEqual(['burn.test']);
+    expect(dest.account_id).toBe(accountId);
+    expect(await q("SELECT path FROM mailboxes WHERE account_id = ? AND role = 'inbox'", [accountId])).toEqual([{ path: 'INBOX' }]);
+    expect(await q('SELECT id FROM accounts WHERE user_id = ?', [TEST_USER])).toHaveLength(2);
+    expect(await routeMessage(dest, previous, 'bob@burn.test')).toMatchObject({ ok: true, outcome: 'duplicate' });
+    expect(await q('SELECT delivered_to FROM messages WHERE account_id = ? AND subject = ?', [accountId, 'Already synced']))
+      .toEqual([{ delivered_to: 'shop@burn.test' }]);
     expect(await routeMessage(dest, mxRouteDelivery, 'bob@burn.test')).toMatchObject({ ok: true, outcome: 'test' });
     expect(await one(`
       SELECT 1 FROM mailbox_category_members m JOIN mailbox_categories c ON c.id = m.category_id
@@ -429,6 +439,13 @@ describe('catch-all API', () => {
     expect((await app.inject({ method: 'DELETE', url: `/api/catchall/${src}`, headers: { cookie } })).statusCode).toBe(200);
     expect((await one<any>('SELECT catchall FROM accounts WHERE id = ?', [src])).catchall).toBe(false);
     expect(await q('SELECT 1 FROM disposable_addresses WHERE account_id = ?', [destAccountId])).toHaveLength(1);
+    const { syncManager } = await import('../src/imap/sync.ts');
+    await syncManager.stopAccount(src);
+    const again = await app.inject({ method: 'POST', url: '/api/catchall', headers: { cookie },
+      payload: { accountId: src, domains: ['burn.test'], after: 'leave' } });
+    await syncManager.stopAccount(src);
+    expect(again.json()).toMatchObject({ ok: true, destAccountId: src });
+    expect(await q('SELECT account_id FROM push_inboxes')).toEqual([{ account_id: src }]);
   });
 });
 
