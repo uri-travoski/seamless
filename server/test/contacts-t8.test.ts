@@ -55,6 +55,28 @@ describe('instant auto-save', () => {
     expect((await contacts())[0].sent_count).toBe(2);
   });
 
+  it('keeps trust independent of the contact source and awards it on send three', async () => {
+    const list = async () => (await api('GET', '/api/contacts?filter=all')).json()[0];
+    await sendEmail(TEST_USER, payload());
+    const { id } = await list();
+    for (const action of ['trust', 'untrust']) {
+      await api('POST', '/api/contacts/bulk', { ids: [id], action });
+      expect(await list()).toMatchObject({ trusted: action === 'trust', autoCreated: true });
+    }
+    await api('POST', '/api/contacts/bulk', { ids: [id], action: 'promote' });
+    await sendEmail(TEST_USER, payload());
+    expect(await list()).toMatchObject({ trusted: false, autoCreated: false });
+    await sendEmail(TEST_USER, payload());
+    expect(await list()).toMatchObject({ trusted: true, autoCreated: false });
+  });
+
+  it('counts one send when two addresses belong to the same person', async () => {
+    const emails = ['first@demo.test', 'second@demo.test'];
+    await api('POST', '/api/contacts', { displayName: 'One person', emails });
+    await autoSaveAfterSend(TEST_USER, emails.map(email => ({ email })), Date.now(), null, acct);
+    expect((await contacts()).map(c => c.sent_count)).toEqual([1]);
+  });
+
   it('records overlapping sends in a single autocomplete entry', async () => {
     const recipients = [{ name: 'Bob Builder', email: 'bob@client.test' }];
     await Promise.all(Array.from({ length: 3 }, () => autoSaveAfterSend(TEST_USER, recipients, Date.now(), null, acct)));

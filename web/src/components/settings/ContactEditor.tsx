@@ -191,7 +191,7 @@ export default function ContactEditor({ draft, setDraft, groups, mailboxOptions,
       <form onSubmit={submit}>
         <header className="contact-editor-header">
           <h2 ref={heading} tabIndex={-1} id="contact-editor-title">{draft.id ? 'Edit contact' : 'Add contact'}</h2>
-          {draft.autoCreated && <span className="contact-auto-badge">Auto-saved</span>}
+          {draft.autoCreated && <span className="contact-auto-badge">Collected Contacts</span>}
           <button className="icon-btn" type="button" aria-label="Close contact editor" disabled={busy} onClick={close}><CloseIcon size={19} /></button>
         </header>
         <div className="contact-editor-body">

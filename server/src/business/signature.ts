@@ -11,7 +11,8 @@ export const logoCid = (businessId: number) => `logo-${businessId}`;
 
 /** The identity's own signature wins; otherwise the business default. Empty string if neither. */
 export function renderSignature(identity: SigIdentity, business: SigBusiness | null): string {
-  const base = identity.signature_html ?? business?.default_signature_html ?? '';
+  const raw = identity.signature_html ?? business?.default_signature_html ?? '';
+  const base = /<[a-z][^>]*>/i.test(raw) ? raw : esc(raw).replace(/\r?\n/g, '<br>');
   const vars: Record<string, string> = {
     'business.name': esc(business?.name ?? ''),
     'business.phone': esc(business?.phone ?? ''),

@@ -1,3 +1,4 @@
+import { getUserSetting } from '../classify/settings.ts';
 import type { ApiIdentity } from '@seamless/shared';
 import { q, currentState } from '../db.ts';
 import { listMailboxes, queryEmails, getEmails, getThreadEmailIds, setKeywords, setLabels, moveEmail, destroyEmail } from '../mail/store.ts';
@@ -41,6 +42,12 @@ export async function listIdentities(userId: number): Promise<ApiIdentity[]> {
         replyTo: r.reply_to, bccSelf: r.bcc_self, transportId: r.transport_id,
       });
     }
+  }
+  const preferred = Number(await getUserSetting(userId, 'default_sender_id'));
+  const index = out.findIndex(i => i.id === preferred);
+  if (index >= 0) {
+    const [sender] = out.splice(index, 1);
+    out.unshift({ ...sender, preferredSender: true });
   }
   return out;
 }

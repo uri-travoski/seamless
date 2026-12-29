@@ -129,6 +129,35 @@ describe('F-30 businesses API + logo', () => {
     expect((await api('PUT', `/api/identities/${info.id}`, { replyTo: 'nope' })).statusCode).toBe(400);
   });
 
+  it('selects an available default sender and falls back when cleared', async () => {
+    const identities = async () => (await api('GET', '/api/identities')).json();
+    const [primary, alias] = await identities();
+    expect((await api('PUT', '/api/default-sender', { id: -1 })).statusCode).toBe(400);
+    await api('PUT', '/api/default-sender', { id: alias.id });
+    expect((await identities())[0]).toMatchObject({ id: alias.id, preferredSender: true });
+    await api('PUT', '/api/default-sender', { id: null });
+    expect((await identities())[0].id).toBe(primary.id);
+  });
+
+  it('updates the primary signature, preserves lines and sends rich images inline', async () => {
+    const account = (await api('GET', '/api/accounts')).json().find((a: any) => a.id === acct);
+    const [primary] = (await api('GET', '/api/identities')).json();
+    const save = async (signature: string) => {
+      await api('PUT', `/api/accounts/${acct}`, { ...account, signature, imapPass: '', smtpPass: '' });
+      return (await api('GET', `/api/identities/${primary.id}/signature`)).json().html;
+    };
+    expect(await save('One\nTwo')).toMatch(/One<br\s*\/?>Two/);
+    const html = await save(`<p><span style="color:red">Hi</span><br><a href="https://demo.test">Visit</a></p><img src="data:image/png;base64,${PNG.toString('base64')}"><script>bad()</script>`);
+    expect(html).toContain('color:red');
+    expect(html).toContain('https://demo.test');
+    expect(html).not.toContain('script');
+    await sendEmail(TEST_USER, {
+      accountId: acct, fromEmail: 'alice@demo.test', to: [{ name: '', email: 'bob@x.test' }], cc: [], bcc: [],
+      subject: 'Hi', html, attachmentIds: [], track: false,
+    });
+    expect(sent[0].raw.toString()).toContain('Content-ID: <image-0@seamless>');
+  });
+
   it('the logo becomes an inline CID attachment in the raw message', async () => {
     const b = await mkBusiness();
     await upload(`/api/businesses/${b.id}/logo`, PNG);

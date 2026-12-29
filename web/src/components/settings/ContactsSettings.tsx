@@ -54,7 +54,7 @@ function ContactActions({ contact, busy, onView, onAction }: {
     <button ref={trigger} className="icon-btn contacts-more" aria-label={`More actions for ${nameOf(contact)}`}
       aria-expanded={Boolean(anchor)} disabled={busy} onClick={(event) => {
         const rect = event.currentTarget.getBoundingClientRect();
-        const above = rect.bottom + 155 > window.innerHeight;
+        const above = rect.bottom + 205 > window.innerHeight;
         setAnchor(anchor ? null : { right: Math.max(8, window.innerWidth - rect.right), edge: above ? window.innerHeight - rect.top + 4 : rect.bottom + 4, above });
       }}><MoreToolsIcon size={19} weight="bold" /></button>
     {anchor && createPortal(<>
@@ -63,6 +63,8 @@ function ContactActions({ contact, busy, onView, onAction }: {
         style={{ right: anchor.right, [anchor.above ? 'bottom' : 'top']: anchor.edge }}
         onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setAnchor(null); }}>
         <button ref={first} className="btn ghost" onClick={() => { close(); onView(); }}>View contact</button>
+        {contact.sentCount < 3 && <button className="btn ghost" onClick={() => run(contact.trusted ? 'untrust' : 'trust')}>
+          {contact.trusted ? 'Remove trust' : 'Mark as trusted'}</button>}
         {contact.autoCreated && <button className="btn ghost" onClick={() => run('promote')}>Keep contact</button>}
         <button className="btn ghost" onClick={() => run(contact.hidden ? 'unhide' : 'hide')}>{contact.hidden ? 'Make active' : 'Make inactive'}</button>
         <button className="btn ghost danger" onClick={() => run('delete')}>Delete contact</button>
@@ -249,7 +251,7 @@ export default function ContactsSettings({ standalone = false, initialSearch = '
           <option value="">Any status</option><option value="active">Active</option><option value="inactive">Inactive</option>
         </select>
         <select className="text-input" value={filter} onChange={(e) => setFilter(e.target.value as Filter)} aria-label="Contact source">
-          <option value="all">All contacts</option><option value="mine">My contacts</option><option value="auto">Auto-saved</option><option value="business">With organisation</option>
+          <option value="all">All contacts</option><option value="mine">My Contacts</option><option value="auto">Collected Contacts</option><option value="business">With organisation</option>
         </select>
         <select className="text-input" value={groupId} onChange={(e) => setGroupId(Number(e.target.value))} aria-label="Group">
           <option value={0}>All groups</option>{groups.map((g) => <option key={g.id} value={g.id}>{g.name} ({g.memberCount})</option>)}
@@ -328,7 +330,7 @@ export default function ContactsSettings({ standalone = false, initialSearch = '
           <p style={{ margin: '2px 0' }}>{detail.contact.emailsDetail.map((e) => `${e.email}${e.label ? ` (${e.label})` : ''}`).join(' · ')}</p>
           {detail.contact.org && <p style={{ margin: '2px 0' }}>{detail.contact.org}</p>}
           {detail.contact.phones.length > 0 && <p style={{ margin: '2px 0' }}>{detail.contact.phones.map((p) => `${p.value} (${p.label})`).join(' · ')}</p>}
-          <p style={{ margin: '2px 0', color: 'var(--md-text-faint)' }}>Sent {detail.contact.sentCount} · received {detail.contact.receivedCount} · last {when(detail.contact.lastInteractionAt)}</p>
+          <p style={{ margin: '2px 0', color: 'var(--md-text-faint)' }}>{detail.contact.trusted && '✓ Trusted · '}Sent {detail.contact.sentCount} · received {detail.contact.receivedCount} · last {when(detail.contact.lastInteractionAt)}</p>
           <p>Mailbox <strong>{mailboxName(detail.contact.accountId)}</strong> · {detail.contact.hidden ? 'Inactive' : 'Active'}</p>
           {detail.contact.profile?.address && <p>{detail.contact.profile.address}</p>}
           {detail.contact.profile?.fields.map((field, index) => <p key={index}>{field.label} · {field.value}</p>)}
@@ -382,7 +384,8 @@ export default function ContactsSettings({ standalone = false, initialSearch = '
                   {c.groupIds.length > 0 && <small className="contacts-ellipsis">{groups.filter((g) => c.groupIds.includes(g.id)).map((g) => g.name).join(' · ')}</small>}
                 </td>
                 <td data-label="Mailbox"><span className="contacts-ellipsis" title={mailboxName(c.accountId)}>{mailboxName(c.accountId)}</span></td>
-                <td><span className="contact-tag">{c.hidden ? 'Inactive' : 'Active'}</span>{c.autoCreated && <small>Auto-saved</small>}</td>
+                <td><span className="contact-tag">{c.hidden ? 'Inactive' : 'Active'}</span>{c.trusted && <span className="contact-tag" title={c.sentCount >= 3 ? 'Three or more messages sent' : 'Marked by you'}>✓ Trusted</span>}
+                  <small>{c.autoCreated ? 'Collected Contacts' : 'My Contacts'}</small></td>
                 <td data-label="Last interaction" title={`Sent ${c.sentCount} · received ${c.receivedCount}`}>{when(c.lastInteractionAt)}</td>
                 <td><div className="contacts-row-actions">
                   <button className="btn ghost" onClick={() => { setDetail(null); setEdit(toDraft(c)); }} aria-label={`Edit ${nameOf(c)}`}><PencilIcon size={14} /> Edit</button>
@@ -444,14 +447,14 @@ export default function ContactsSettings({ standalone = false, initialSearch = '
             finally { setBusy(false); }
           }}>Rebuild from mail</button>
           <button className="btn ghost danger" disabled={busy} onClick={async () => {
-            if (!window.confirm('Delete all auto-saved contacts? Your manually saved contacts will remain.')) return;
+            if (!window.confirm('Delete all collected contacts? Your manually saved contacts will remain.')) return;
             setBusy(true);
             try {
               const result = await api.del<{ deleted: number }>('/api/contacts?autoSaved=1&confirm=1');
-              setDetail(null); setEdit(null); refresh(); toast(`Deleted ${result.deleted} auto-saved contacts`);
+              setDetail(null); setEdit(null); refresh(); toast(`Deleted ${result.deleted} collected contacts`);
             } catch (error) { failure(error); }
             finally { setBusy(false); }
-          }}>Delete all auto-saved contacts</button>
+          }}>Delete all collected contacts</button>
         </div>
       </details>}
     </section>

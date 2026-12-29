@@ -280,6 +280,7 @@ export interface EmailQueryResponse {
 }
 
 export interface ApiIdentity {
+  preferredSender?: boolean;
   accountId: number;
   email: string;
   name: string;

@@ -67,7 +67,7 @@ async function recipientDetails(userId: number, email: string, name: string, fin
 
 /** Record an outgoing interaction. A manually kept contact retains its own details. */
 async function upsertSentContact(userId: number, email: string, name: string, when: number,
-  opts: { existing?: 'touch'; own: Set<string>; accountId?: number }): Promise<UpsertResult | null> {
+  opts: { existing?: 'touch'; counted?: Set<number>; own: Set<string>; accountId?: number }): Promise<UpsertResult | null> {
   const lc = email.trim().toLowerCase();
   if (isMachineAddress(lc)) return null;
   if (opts.own.has(lc)) return null;
@@ -77,6 +77,7 @@ async function upsertSentContact(userId: number, email: string, name: string, wh
   `, [userId, lc]);
   const accountId = opts.accountId ?? null;
   if (existing) {
+    if (opts.counted?.has(existing.id)) return null;
     const bump = opts.existing === 'touch' ? 'sent_count = GREATEST(sent_count, 1),' : 'sent_count = sent_count + 1,';
     const missingPhone = existing.auto_created && existing.phones_json === '[]';
     const details = existing.auto_created && ((!existing.display_name && !name) || missingPhone)
@@ -128,6 +129,7 @@ export async function autoSaveAfterSend(userId: number, recipients: { name?: str
   const own = await ownAddresses(userId);
   const replyFrom = reply?.fromEmail.trim().toLowerCase() ?? '';
   const created: SavedContact[] = [];
+  const counted = new Set<number>();
   const seen = new Set<string>();
   for (const r of recipients) {
     const lc = r.email.trim().toLowerCase();
@@ -135,7 +137,8 @@ export async function autoSaveAfterSend(userId: number, recipients: { name?: str
     seen.add(lc);
     // replying to a mailing list or "also save senders I reply to" switched off: the original sender is not saved
     if (reply && lc === replyFrom && (!repliers || reply.listMail)) continue;
-    const res = await upsertSentContact(userId, lc, r.name || (lc === replyFrom ? reply?.fromName ?? '' : ''), when, { own, accountId });
+    const res = await upsertSentContact(userId, lc, r.name || (lc === replyFrom ? reply?.fromName ?? '' : ''), when, { own, accountId, counted });
+    if (res) counted.add(res.id);
     if (res?.created) created.push({ id: res.id, name: r.name ?? '', email: lc });
   }
   return created;
@@ -206,7 +209,7 @@ export function startContactHarvest(): void {
 export interface ContactRow {
   id: number; account_id: number | null; display_name: string; org: string; notes: string;
   sent_count: number; received_count: number; last_interaction_at: number | null;
-  auto_created: boolean; hidden: boolean; updated_at: number; no_business_guard: boolean;
+  manually_trusted?: boolean; auto_created: boolean; hidden: boolean; updated_at: number; no_business_guard: boolean;
   profile?: unknown;
   phones_json?: string;
   emails?: string[];

@@ -2,6 +2,19 @@
 
 Seamless keeps a directory of contacts you add or choose to keep, plus an automatic recipient history for autocomplete. The kept directory can sync to your phone over CardDAV. Open **Menu > Contacts** in the upper-right corner of Seamless or Seamless Viewer. The same address book is available from **Settings > Contacts**.
 
+## My Contacts and Collected Contacts
+
+Use the **Source** filter to switch between the two lists or see **All contacts**.
+
+- **My Contacts** contains people you add, import, edit or explicitly keep. Active entries can sync to your phone through CardDAV.
+- **Collected Contacts** contains recipients saved from your sent mail, including replies. Choose **Keep contact** to move someone into My Contacts.
+
+### Trusted badge
+
+Either list can show **✓ Trusted**. Open the contact’s **More actions** menu and choose **Mark as trusted**. You can choose **Remove trust** until you reach three recorded sends. At three sends the badge appears automatically. Replies count, and receiving mail alone does not earn the badge.
+
+The badge leaves the contact in its current list and does not change spam filtering or verify the sender’s identity. Keep any collected contacts you want to retain before deleting the collected list.
+
 ## How autocomplete works
 
 Start typing in **To / Cc / Bcc** and Seamless suggests people as you type:
@@ -12,7 +25,7 @@ Start typing in **To / Cc / Bcc** and Seamless suggests people as you type:
 - Type a name and press **Tab, Enter or comma** to take the highlighted person.
 - **Paste** a list such as `Jane Doe <jane@x.com>, "Smith, Bob" <bob@y.com>, ann@z.com` and it is split into one chip per person.
 - Type or pick a **group name** and it expands into everyone in that group (see below).
-- **Auto-saved** recipients appear in autocomplete while auto-save is on. The Contacts page opens on **My contacts**. Switch the source filter to **Auto-saved** to inspect recipient history.
+- Recipients in **Collected Contacts** appear in autocomplete while auto-save is on. The Contacts page opens on **My Contacts**. Switch the source filter to **Collected Contacts** to inspect recipient history.
 - **Typo guard:** if you type an address you have never used and the name matches someone you already know with a different address — or the address is one or two letters away from a known one — the chip turns amber with a `!`. Hover it to see who you probably meant.
 
 ## Auto-save after sending
@@ -21,7 +34,7 @@ Receiving a message, including a lead form submission, does not add the sender t
 
 After sending, Seamless keeps the email address and available name for eligible To, Cc and Bcc recipients. When it has a phone number on a lead for that exact address, or can identify a single clearly labelled number in a previous message's signature, it saves the number too. A missing or ambiguous number is left blank.
 
-For example, when Jane first writes to you, her message appears in your inbox. Reply to `jane@example.com` and she can appear as a suggestion the next time you compose. To add her to **My contacts** and sync her over CardDAV, choose **Keep contact**. The **Saved for autocomplete** notification offers **Undo** if you want to remove the new suggestion and prevent it from being re-added automatically.
+For example, when Jane first writes to you, her message appears in your inbox. Reply to `jane@example.com` and she can appear as a suggestion the next time you compose. To add her to **My Contacts** and sync her over CardDAV, choose **Keep contact**. The **Saved for autocomplete** notification offers **Undo** if you want to remove the new suggestion and prevent it from being re-added automatically.
 
 Never saved automatically: `no-reply` / `do-not-reply` addresses, your own addresses and aliases, and senders of mailing-list or bulk mail. Automatic capture from mail runs in Seamless. Viewer can manage contacts locally and display contacts imported from archives.
 
@@ -29,7 +42,7 @@ Mail you send from another app (your phone, Thunderbird) is picked up within ten
 
 ### Turning it off
 
-In **Contacts > Auto-save settings**, turn off **Save recipients for autocomplete after I send mail**. Off means *no new contacts are created* — the ones you already have stay. The sub-option **Include the original sender when I reply to them** controls only the reply case (on by default). To clean up, use **Delete all auto-saved contacts** (it asks first; contacts you added, edited or kept with **Keep** are not touched).
+In **Contacts > Auto-save settings**, turn off **Save recipients for autocomplete after I send mail**. Off means *no new contacts are created* — the ones you already have stay. The sub-option **Include the original sender when I reply to them** controls only the reply case (on by default). To clean up, use **Delete all collected contacts** (it asks first; contacts you added, edited or kept with **Keep** are not touched).
 
 ## Managing contacts
 
@@ -37,7 +50,7 @@ In **Contacts > Auto-save settings**, turn off **Save recipients for autocomplet
 - **Search** by name, email, phone, organisation or group. Combine the **Mailbox**, **Status**, **Source** and **Group** filters. Sort by name, most used or most recent interaction. Inactive contacts are hidden from autocomplete and CardDAV.
 - The **Mailbox** column shows each contact’s current assignment. Older contacts with no recorded mailbox appear as **Unassigned**. You can assign them from the editor or the selection toolbar.
 - Select one or more contacts and choose **Move to mailbox**. The move updates the contact’s assignment while retaining its addresses, groups, notes and activity. Each email belongs to one contact in your address book, even when you write to that address from several mailboxes.
-- Select contacts to change their status, keep automatically saved entries, change group membership, delete, or export. **Keep contacts** turns auto-saved entries into manually kept contacts.
+- Select contacts to change their status, keep automatically saved entries, change group membership, delete, or export. **Keep contacts** turns collected entries into manually kept contacts.
 - **Find duplicates** suggests pairs that share an email address or name. You can also select two contacts and choose **Merge selected**. Pick the contact to keep. Its mailbox takes priority, and the merge combines email addresses, phone numbers, notes, groups and interaction counts.
 - Click a name to open its details, then choose **Edit contact** to make changes. The detail view also shows recent conversations and links to search mail to or from the contact. Use the row’s three-dot menu to keep, activate, deactivate or delete an individual contact. In the message reader, use **Message details** to add or keep the sender or open a recipient’s contact card.
 - In Seamless, **Rebuild from mail** scans sent mail. It can associate unassigned contacts with a mailbox when it finds an interaction.

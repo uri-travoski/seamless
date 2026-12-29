@@ -1,0 +1,6 @@
+.signature-editor { border: 1px solid var(--md-border, #aaa); border-radius: 8px; overflow: hidden; }
+.signature-editor [role=toolbar] { padding: 4px; border-bottom: 1px solid var(--md-border, #aaa); }
+.signature-editor button[aria-pressed=true] { background: color-mix(in srgb, currentColor 15%, transparent); }
+.signature-content { padding: 10px; min-height: 110px; max-height: 280px; overflow: auto; overflow-wrap: anywhere; }
+.signature-content p { margin: 0; }
+.signature-content img { max-width: 100%; }

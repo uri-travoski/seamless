@@ -25,7 +25,10 @@ export const getBusiness = (userId: number, id: number) => one<BusinessRow>('SEL
 const SIG_HTML: sanitizeHtml.IOptions = {
   allowedTags: ['p', 'br', 'b', 'strong', 'i', 'em', 'u', 'a', 'span', 'div', 'img', 'table', 'tbody', 'tr', 'td', 'hr'],
   allowedAttributes: { a: ['href'], img: ['src', 'alt', 'style', 'width', 'height'], '*': ['style'] },
-  allowedSchemes: ['http', 'https', 'mailto', 'cid'],
+  allowedSchemes: ['http', 'https', 'mailto', 'tel', 'cid'],
+  allowedSchemesByTag: { img: ['http', 'https', 'cid', 'data'] },
+  exclusiveFilter: ({ tag, attribs }) => tag === 'img' && /^data:/i.test(attribs.src ?? '') &&
+    !/^data:image\/(png|jpeg|gif|webp);base64,[a-z0-9+/]+=*$/i.test(attribs.src),
 };
 
 export const cleanSigHtml = (html: string) => sanitizeHtml(html, SIG_HTML);

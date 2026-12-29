@@ -55,7 +55,7 @@ export default function SenderContact({ name, email, accountId }: { name: string
       {c?.org && <span>{c.org}</span>}
       {c?.phones.map((phone) => <span key={phone.value}>{phone.value} ({phone.label})</span>)}
       {c && <span className="sender-contact-history">
-        {c.autoCreated ? 'Auto-saved' : 'In your contacts'} · sent {c.sentCount} · received {c.receivedCount}
+        {c.trusted && <span className="contact-tag">✓ Trusted</span>} {c.autoCreated ? 'Collected Contacts' : 'My Contacts'} · sent {c.sentCount} · received {c.receivedCount}
         {c.lastInteractionAt ? ` · last ${new Date(c.lastInteractionAt).toLocaleDateString()}` : ''}
       </span>}
       {action && (

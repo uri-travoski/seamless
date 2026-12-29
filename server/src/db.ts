@@ -2013,6 +2013,10 @@ CREATE INDEX messages_ai_needs_reply ON messages (account_id, date DESC) WHERE a
     id: 72,
     sql: `CREATE INDEX messages_contact_sender ON messages (user_id, from_addr, date DESC, id DESC);`,
   },
+  {
+    id: 73,
+    sql: `ALTER TABLE contacts ADD COLUMN manually_trusted BOOLEAN NOT NULL DEFAULT false;`,
+  },
 ];
 
 /** Run `fn` in one transaction. Events emitted through the client are only turned into

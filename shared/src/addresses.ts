@@ -57,6 +57,7 @@ export interface ApiContactInteraction { id: string; subject: string; date: numb
 export interface ApiContact {
   id: number; displayName: string; org: string; notes: string;
   emails: string[]; emailsDetail: ApiContactEmail[]; phones: ApiContactPhone[]; groupIds: number[];
+  trusted?: boolean;
   sentCount: number; receivedCount: number; lastInteractionAt: string | null;
   accountId: number | null;
   profile?: ApiContactProfile;

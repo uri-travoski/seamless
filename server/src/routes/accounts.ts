@@ -109,11 +109,15 @@ export function register(app: FastifyInstance): void {
       b.name ?? '', b.email, JSON.stringify(b.aliases ?? []),
       b.imapHost, b.imapPort, !!b.imapSecure, b.imapUser, b.imapPass ? encrypt(b.imapPass) : existing.imap_pass_enc,
       b.smtpHost, b.smtpPort, !!b.smtpSecure, b.smtpUser, b.smtpPass ? encrypt(b.smtpPass) : existing.smtp_pass_enc,
-      b.color ?? existing.color, b.signature ?? '', b.sentCopy !== false,
+      b.color ?? existing.color, b.signature ?? existing.signature, b.sentCopy !== false,
       !!b.aiCategorize, b.enabled !== false, b.healthIgnored === undefined ? !!existing.health_ignored : !!b.healthIgnored, id,
     ]);
     if (Array.isArray(b.categoryIds)) await setAccountCategories(uid(req), id, b.categoryIds);
     await syncAccountIdentities(id);
+    if (typeof b.signature === 'string' && b.signature !== existing.signature) {
+      await run('UPDATE identities SET signature_html = ? WHERE account_id = ? AND lower(email) = lower(?)',
+        [b.signature || null, id, b.email]);
+    }
     await syncManager.restartAccount(id);
     await bumpState();
     broadcast({ type: 'stateChange' }, uid(req));

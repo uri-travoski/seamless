@@ -1,3 +1,4 @@
+import { setUserSetting } from '../classify/settings.ts';
 /** Businesses + identities (T4 F-30). */
 import type { FastifyInstance } from 'fastify';
 import { bumpState } from '../db.ts';
@@ -66,6 +67,15 @@ export function register(app: FastifyInstance): void {
     const ident = body.identityId ? await one<any>('SELECT * FROM identities WHERE id = ? AND user_id = ?', [body.identityId, uid(req)]) : null;
     const merged = { ...b, default_signature_html: body.business?.defaultSignatureHtml ?? b.default_signature_html, disclaimer_html: body.business?.disclaimerHtml ?? b.disclaimer_html };
     return { html: biz.cleanSigHtml(renderSignature({ email: ident?.email ?? 'you@example.com', display_name: ident?.display_name ?? 'Your Name', signature_html: body.signatureHtml ?? ident?.signature_html ?? null }, merged)) };
+  });
+
+  app.put('/api/default-sender', async (req, reply) => {
+    const { id } = (req.body ?? {}) as { id?: number | null };
+    if (id !== null && (!Number.isSafeInteger(id) || !(await listIdentities(uid(req))).some(i => i.id === id)))
+      return reply.code(400).send({ error: 'Choose an available sending address' });
+    await setUserSetting(uid(req), 'default_sender_id', id === null ? '' : String(id));
+    await changed(uid(req));
+    return { ok: true };
   });
 
   app.get('/api/identities', async (req) => listIdentities(uid(req)));

@@ -137,6 +137,16 @@ export async function buildRaw(payload: ComposePayload, acct: AccountRow, extraF
     .filter((u): u is NonNullable<typeof u> => !!u)
     .map((u): Record<string, unknown> => ({ filename: u.meta.filename, contentType: u.meta.contentType, content: u.data }));
   attachments.push(...await logoAttachments(acct.user_id, html));
+  // Deliver embedded images as inline MIME parts for clients that strip data URLs.
+  if (!extraFlags.draft) {
+    html = html.replace(/(<img\b[^>]*?\ssrc=["'])data:(image\/(png|jpeg|gif|webp));base64,([a-z0-9+/]+=*)(?=["'])/gi,
+      (_, prefix, contentType, extension, data) => {
+        const cid = `image-${attachments.length}@seamless`;
+        attachments.push({ cid, contentType, filename: `image-${attachments.length}.${extension}`,
+          contentDisposition: 'inline', content: Buffer.from(data, 'base64') });
+        return prefix + 'cid:' + cid;
+      });
+  }
 
   let references: string | undefined;
   if (payload.inReplyTo) {

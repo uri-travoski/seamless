@@ -1,3 +1,4 @@
+import SignatureEditor from './SignatureEditor.tsx';
 import DisposableSettings from './DisposableSettings.tsx';
 import { navigate, useRouter } from '../../router.ts';
 import AccountCatchAllSetup, { canSetUpCatchAll, type CatchAllSource } from './AccountCatchAllSetup.tsx';
@@ -322,7 +323,7 @@ export function Wizard({ initial, categories, onDone }: { initial: Form; categor
         {step === 6 && (
           <>
             <div className="field"><label>Signature</label>
-              <textarea className="text-input" rows={4} value={f.signature} placeholder="Sam Smith · Acme Pty Ltd · 0400 000 000" onChange={(e) => set('signature', e.target.value)} /></div>
+              <SignatureEditor value={f.signature} onChange={html => set('signature', html)} /></div>
             <div className="field"><label>Aliases (comma-separated addresses your provider authorises for sending)</label>
               <input className="text-input" value={f.aliases} placeholder="info@acme.com, sales@acme.com" onChange={(e) => set('aliases', e.target.value)} /></div>
             {editing && (
@@ -493,6 +494,8 @@ function CategoryManager({ categories, mailboxes, reload, onCatchAll }: {
 }
 
 export default function MailboxSettings() {
+  const senders = useCompose(s => s.identities);
+  const [savingSender, setSavingSender] = useState(false);
   const overview = useMail((s) => s.overview);
   const route = useRouter((state) => state.route);
   const disposable = route.page === 'settings' && route.section === 'disposable';
@@ -595,6 +598,24 @@ export default function MailboxSettings() {
       {disposable ? <DisposableSettings /> : tab === 'categories' ? <CategoryManager categories={categories} mailboxes={accounts} reload={load} onCatchAll={setCatchAllSource} /> : (
         <>
           <p className="settings-desc">Each connected email account is a mailbox. Group them into categories (Work, Personal, Disposable…) and switch between them from the top-right.</p>
+          {senders.length > 0 && <div className="field">
+            <label htmlFor="default-sender">Default From address for new messages</label>
+            <select id="default-sender" className="text-input" disabled={savingSender}
+              value={senders.find(i => i.preferredSender)?.id ?? ''}
+              onChange={async e => {
+                const id = Number(e.target.value) || null;
+                setSavingSender(true);
+                try {
+                  await api.put('/api/default-sender', { id });
+                  await useCompose.getState().loadIdentities();
+                  toast('Default sender saved');
+                } catch { toast('Could not save default sender', 'error'); }
+                finally { setSavingSender(false); }
+              }}>
+              <option value="">Automatic</option>
+              {senders.map(i => <option key={i.id} value={i.id}>{i.name} &lt;{i.email}&gt;</option>)}
+            </select>
+          </div>}
           {location.hash === '#safe-delete' && <section id="safe-delete" tabIndex={-1}>
             <h3>Safe delete</h3>
             <p className="settings-desc">Choose Safe delete on the mailbox you want to manage. Each mailbox has its own waiting period.</p>

@@ -16,7 +16,7 @@ export function toApi(c: ContactRow): ApiContact {
   return {
     id: c.id, displayName: c.display_name, org: c.org, notes: c.notes, emails: c.emails ?? [],
     emailsDetail: c.emailsDetail ?? [], phones: c.phones ?? [], groupIds: c.groupIds ?? [],
-    sentCount: c.sent_count, receivedCount: c.received_count,
+    trusted: !!c.manually_trusted || c.sent_count >= 3, sentCount: c.sent_count, receivedCount: c.received_count,
     lastInteractionAt: c.last_interaction_at ? new Date(Number(c.last_interaction_at)).toISOString() : null,
     accountId: c.account_id, profile: cleanProfile(c.profile), autoCreated: c.auto_created, hidden: c.hidden, noBusinessGuard: c.no_business_guard,
   };
@@ -251,12 +251,12 @@ export async function mergeContacts(userId: number, keepId: number, mergeId: num
       SELECT group_id, ? FROM contact_group_members WHERE contact_id = ? ON CONFLICT DO NOTHING
     `, [keepId, mergeId]);
     await clientQuery(client, `UPDATE contacts SET display_name = ?, org = ?, notes = ?, phones_json = ?, sent_count = ?, received_count = ?,
-        last_interaction_at = ?, auto_created = ?, hidden = ?, no_business_guard = ?, account_id = COALESCE(account_id, ?),
+        last_interaction_at = ?, manually_trusted = ?, auto_created = ?, hidden = ?, no_business_guard = ?, account_id = COALESCE(account_id, ?),
         profile = ?::jsonb, updated_at = ? WHERE id = ? AND user_id = ?`,
       [keep.display_name || gone.display_name, keep.org || gone.org, notes, JSON.stringify(phones),
         keep.sent_count + gone.sent_count, keep.received_count + gone.received_count,
         Math.max(Number(keep.last_interaction_at ?? 0), Number(gone.last_interaction_at ?? 0)) || null,
-        keep.auto_created && gone.auto_created, keep.hidden && gone.hidden, keep.no_business_guard || gone.no_business_guard,
+        !!(keep.manually_trusted || gone.manually_trusted), keep.auto_created && gone.auto_created, keep.hidden && gone.hidden, keep.no_business_guard || gone.no_business_guard,
         gone.account_id, JSON.stringify(mergeProfiles(keep.profile, gone.profile)), Date.now(), keepId, userId]);
     await clientQuery(client, 'DELETE FROM contacts WHERE id = ? AND user_id = ?', [mergeId, userId]);
   });
@@ -269,6 +269,9 @@ export async function bulkAction(userId: number, ids: number[], action: string, 
   if (!mine.length) return 0;
   const now = Date.now();
   switch (action) {
+    case 'trust': case 'untrust':
+      return run('UPDATE contacts SET manually_trusted = ?, updated_at = ? WHERE user_id = ? AND id = ANY(?)',
+        [action === 'trust', now, userId, mine]);
     case 'move':
       if (accountId === undefined) throw new ContactError(400, 'Choose a destination mailbox');
       return run('UPDATE contacts SET account_id = ?, updated_at = ? WHERE user_id = ? AND id = ANY(?)',

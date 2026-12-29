@@ -16,6 +16,16 @@ For most providers (Fastmail, iCloud, company mail, self-hosted), choose **Add a
 
 Give the account a **name**, a **color** (the bar shown on its rows), a **signature**, and any **aliases** you send from.
 
+## Default sending address
+
+In **Settings > Accounts > Mailboxes**, choose **Default From address for new messages**. Select a sending address or alias. Seamless saves your choice immediately. Select **Automatic** to clear it. If your chosen address becomes unavailable, Seamless falls back to an available sender. You can still change **From** in the composer. Replies first match the address that received the message.
+
+## Format your signature
+
+Open **Settings > Accounts**, edit a mailbox and go to **Identity**. Type or paste a signature. Use **Enter** for a paragraph or **Shift+Enter** for a line break. Select text to apply bold, italic, underline or a colour. Choose **Link** to add a web address, email link or phone link. To remove a link, click in it, choose **Link** and clear the address.
+
+Use **Image** or paste an image to insert a logo. Choose a PNG, JPEG, GIF or WebP up to 512 KB. Embedded pictures travel with the email. Pasting rich text preserves supported formatting. Check the result in the editor, save the mailbox and open a new message from its primary address to see the updated signature. Aliases keep their own signatures.
+
 ## Gmail and Microsoft (OAuth)
 
 Connect **Gmail** or **Microsoft / Outlook** with **Connect with OAuth** instead of a password. The setup wizard walks you through registering an app in Google Cloud or Azure once; after that, accounts authorize with a click and Seamless syncs and sends over XOAUTH2. Tokens are encrypted at rest.
