@@ -80,7 +80,7 @@ fun SettingsScreen(vm: AppViewModel, mail: MailViewModel, onBack: () -> Unit) {
             ClickRow("Swipe right", st.swipeRight.title) { dialog = "swipeRight" }
             ClickRow("Swipe left", st.swipeLeft.title) { dialog = "swipeLeft" }
             SwitchRow("Conversation view", "Group messages of one conversation together", st.conversationView, st::updateConversationView)
-            ClickRow("Default \"From\"", st.defaultFrom.ifBlank { "The mailbox I am looking at" }) { dialog = "from" }
+            ClickRow("Default \"From\"", st.defaultFrom.ifBlank { "Server default or current mailbox" }) { dialog = "from" }
             val sendDelay = st.undoSeconds
             SwitchRow("Show a countdown before sending", "Cancel to reopen the message for editing.",
                 (sendDelay ?: 10) > 0, { st.chooseUndo(if (it) 10 else 0) }, enabled = sendDelay != null && !st.savingSendDelay)
@@ -148,7 +148,7 @@ fun SettingsScreen(vm: AppViewModel, mail: MailViewModel, onBack: () -> Unit) {
         "undo" -> ChoiceDialog("Countdown duration", UNDO_CHOICES.filter { it > 0 }, st.undoSeconds ?: 10, { undoLabel(it) }, { st.chooseUndo(it) }) { dialog = null }
         "from" -> {
             val opts = listOf("") + st.identities.map { it.email }.distinct()
-            ChoiceDialog("Default \"From\"", opts, st.defaultFrom, { it.ifBlank { "The mailbox I am looking at" } }, { st.chooseDefaultFrom(it) }) { dialog = null }
+            ChoiceDialog("Default \"From\"", opts, st.defaultFrom, { it.ifBlank { "Server default or current mailbox" } }, { st.chooseDefaultFrom(it) }) { dialog = null }
         }
         "licences" -> AlertDialog(
             onDismissRequest = { dialog = null }, confirmButton = { TextButton(onClick = { dialog = null }) { Text("Close") } },

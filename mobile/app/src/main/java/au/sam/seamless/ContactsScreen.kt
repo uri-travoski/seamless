@@ -32,6 +32,30 @@ fun ContactsScreen(vm: AppViewModel, mail: MailViewModel) {
         result = withContext(Dispatchers.IO) { vm.apiClient.contacts(vm.session.serverUrl, query.trim(), autoSaved) }
     }
 
+    fun updateContact(contact: ApiDirectoryContact, trust: Boolean? = null) {
+        saving = contact.id
+        scope.launch {
+            val response = withContext(Dispatchers.IO) {
+                if (trust == null) vm.apiClient.keepContact(vm.session.serverUrl, contact.id)
+                else vm.apiClient.setContactTrust(vm.session.serverUrl, contact.id, trust)
+            }
+            message = when (response) {
+                is ApiResult.Ok -> {
+                    retry++
+                    when (trust) {
+                        null -> "Contact kept."
+                        true -> "Marked as trusted."
+                        false -> "Trust removed."
+                    }
+                }
+                is ApiResult.Failed -> response.message
+                is ApiResult.Network -> response.message
+                ApiResult.Unauthorized -> null
+            }
+            saving = null
+        }
+    }
+
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Text(
             "Contacts", modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
@@ -42,8 +66,8 @@ fun ContactsScreen(vm: AppViewModel, mail: MailViewModel) {
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         )
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(!autoSaved, { autoSaved = false; message = null }, { Text("My contacts") })
-            FilterChip(autoSaved, { autoSaved = true; message = null }, { Text("Auto-saved") })
+            FilterChip(!autoSaved, { autoSaved = false; message = null }, { Text("My Contacts") })
+            FilterChip(autoSaved, { autoSaved = true; message = null }, { Text("Collected Contacts") })
         }
         message?.let { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
         when (val response = result) {
@@ -58,27 +82,24 @@ fun ContactsScreen(vm: AppViewModel, mail: MailViewModel) {
                             headlineContent = { Text(contact.displayName.orEmpty().ifBlank {
                                 contact.emails.firstOrNull().orEmpty().ifBlank { "Unnamed contact" }
                             }) },
-                            supportingContent = contact.phones.takeIf { it.isNotEmpty() }?.let { phones ->
-                                { Text(phones.joinToString(" · ") { it.value }) }
-                            },
-                            trailingContent = if (autoSaved && contact.autoCreated) {
-                                {
-                                    TextButton(enabled = saving == null, onClick = {
-                                        saving = contact.id
-                                        scope.launch {
-                                            val response = withContext(Dispatchers.IO) { vm.apiClient.keepContact(vm.session.serverUrl, contact.id) }
-                                            message = when (response) {
-                                                is ApiResult.Ok -> { retry++; "Contact kept." }
-                                                is ApiResult.Failed -> response.message
-                                                is ApiResult.Network -> response.message
-                                                ApiResult.Unauthorized -> null
-                                            }
-                                            saving = null
-                                        }
-                                    }) { Text("Keep") }
+                            supportingContent = {
+                                Column {
+                                    if (contact.trusted == true) Text("✓ Trusted", color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.SemiBold)
+                                    if (contact.phones.isNotEmpty()) Text(contact.phones.joinToString(" · ") { it.value })
                                 }
-                            } else null,
+                            },
                         )
+                        Row(Modifier.padding(horizontal = 8.dp)) {
+                            if (autoSaved && contact.autoCreated) {
+                                TextButton(enabled = saving == null, onClick = { updateContact(contact) }) { Text("Keep") }
+                            }
+                            if (contact.trusted != null && contact.sentCount < 3) {
+                                TextButton(enabled = saving == null, onClick = { updateContact(contact, !contact.trusted) }) {
+                                    Text(if (contact.trusted) "Remove trust" else "Mark as trusted")
+                                }
+                            }
+                        }
                         contact.emails.forEach { email ->
                             ListItem(
                                 headlineContent = { Text(email) },

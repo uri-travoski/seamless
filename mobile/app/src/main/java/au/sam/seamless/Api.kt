@@ -192,6 +192,12 @@ class Api(
             json.decodeFromString<List<ApiDirectoryContact>>(it)
         }
 
+    fun setContactTrust(baseUrl: String, id: Int, trusted: Boolean) =
+        call(baseUrl, "/api/contacts/bulk", buildJsonObject {
+            putJsonArray("ids") { add(id) }
+            put("action", if (trusted) "trust" else "untrust")
+        }.toString()) { }
+
     fun keepContact(baseUrl: String, id: Int) = call(baseUrl, "/api/contacts/$id/promote", "{}") { }
 
     fun addSender(baseUrl: String, sender: ApiAddress, accountId: Int) =

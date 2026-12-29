@@ -142,6 +142,10 @@ class ComposeTest {
         assertEquals("me@demo.test", ComposeLogic.pickIdentity(ids, "", null)!!.email)
         assertEquals("alias@demo.test", ComposeLogic.pickIdentity(ids, "ALIAS@demo.test", 1)!!.email)
         assertNull(ComposeLogic.pickIdentity(emptyList(), "", 1))
+        val preferred = ids.map { it.copy(preferredSender = it.email == "alias@demo.test") }
+        assertEquals("alias@demo.test", ComposeLogic.newMessageIdentity(preferred, "", 2)!!.email)
+        assertEquals("me@demo.test", ComposeLogic.newMessageIdentity(preferred, "me@demo.test", 2)!!.email)
+        assertEquals("work@demo.test", ComposeLogic.pickIdentity(preferred, "", 2)!!.email)
     }
 
     @Test fun attachmentSizeLimits() {

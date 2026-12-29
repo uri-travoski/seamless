@@ -64,11 +64,19 @@ class ApiTest {
         server.enqueue(MockResponse().setBody("[]"))
         assertTrue(api.contacts(base, "") is ApiResult.Ok)
         assertEquals("/api/contacts?filter=mine&q=", server.takeRequest().path)
-        server.enqueue(MockResponse().setBody("""[{"id":4,"autoCreated":true,"phones":[{"value":"+61412345678"}]}]"""))
+        server.enqueue(MockResponse().setBody("""[{"id":4,"autoCreated":true,"trusted":true,"sentCount":2,"phones":[{"value":"+61412345678"}]}]"""))
         val contacts = (api.contacts(base, "Jane Smith", autoSaved = true) as ApiResult.Ok).value
         assertTrue(contacts.single().autoCreated)
+        assertEquals(true, contacts.single().trusted)
+        assertEquals(2, contacts.single().sentCount)
         assertEquals("+61412345678", contacts.single().phones.single().value)
         assertEquals("/api/contacts?filter=auto&q=Jane+Smith", server.takeRequest().path)
+
+        server.enqueue(MockResponse().setBody("""{"ok":true}"""))
+        assertTrue(api.setContactTrust(base, 4, false) is ApiResult.Ok)
+        val update = server.takeRequest()
+        assertEquals("/api/contacts/bulk", update.path)
+        assertEquals("""{"ids":[4],"action":"untrust"}""", update.body.readUtf8())
 
         server.enqueue(MockResponse().setBody("""{"id":4}"""))
         assertEquals(4L, (api.createFollowup(base, "m17", 1234L) as ApiResult.Ok).value)

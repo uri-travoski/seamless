@@ -114,7 +114,7 @@ class ComposeViewModel(
     }
 
     private suspend fun startNew(r: ComposeRequest.New) {
-        identity = ComposeLogic.pickIdentity(identities, session.defaultFrom, viewedAccountId)
+        identity = ComposeLogic.newMessageIdentity(identities, session.defaultFrom, viewedAccountId)
         signatureHtml = loadSignature(identity)
         to = r.to; cc = r.cc; subject = r.subject
         if (r.cc.isNotEmpty()) showCcBcc = true

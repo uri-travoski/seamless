@@ -1,6 +1,6 @@
 # Seamless for Android
 
-Seamless for Android is a small, native app for your own Seamless server. It uses the same sign-in, mailboxes, labels and saved searches as the web app. This guide covers Android app **1.2.17** with a current Seamless server. The app supports **Android 8.0 and later**.
+Seamless for Android is a small, native app for your own Seamless server. It uses the same sign-in, mailboxes, labels and saved searches as the web app. This guide covers Android app **1.2.18** with a current Seamless server. The app supports **Android 8.0 and later**.
 
 ## Choose live Seamless or Viewer
 
@@ -18,7 +18,7 @@ Seamless and Viewer can run on the same machine, but the supplied stacks keep se
 2. Open the downloaded file. If Android asks whether to allow installs from that source, follow the prompt for your browser or file manager, then return to the installer and tap **Install**.
 3. Open **Seamless**. When upgrading, install an APK signed with the same key over your current app to keep its settings and sign-in. A signing mismatch can prevent an update. Ask your administrator for the matching APK before removing an existing installation.
 
-For builds installed from GitHub, open **More → Settings → About → Check for updates**. If the app offers an update, open the release and install its APK. Developers can build the app from `mobile/` and use `adb install -r seamless-1.2.17.apk` from a connected computer. An administrator can also arrange for their server to serve the file at `/downloads/seamless.apk` using `SEAMLESS_APK_PATH`. In Docker, the configured path must be readable inside the app container.
+For builds installed from GitHub, open **More → Settings → About → Check for updates**. If the app offers an update, open the release and install its APK. Developers can build the app from `mobile/` and use `adb install -r seamless-1.2.18.apk` from a connected computer. An administrator can also arrange for their server to serve the file at `/downloads/seamless.apk` using `SEAMLESS_APK_PATH`. In Docker, the configured path must be readable inside the app container.
 
 ## Connect and sign in
 
@@ -40,7 +40,9 @@ The app accepts plain HTTP on a private network. Use HTTPS for a public server. 
 
 ## Contacts
 
-Tap **Contacts** to search **My contacts** or inspect **Auto-saved** recipients. Choose **Keep** to add a suggestion to My contacts. With Seamless 2.12.2 or later, receiving mail alone creates no contact. After sending, eligible recipients are available in Compose autocomplete, including a phone number when the server can match one. Open a message’s details and use **Keep contact** to save its sender manually.
+Tap **Contacts** to search **My Contacts** or inspect **Collected Contacts** recipients. Choose **Keep** to add a suggestion to My Contacts. With Seamless 2.12.2 or later, receiving mail alone creates no contact. After sending, eligible recipients are available in Compose autocomplete, including a phone number when the server can match one. Open a message’s details and use **Keep contact** to save its sender manually.
+
+With Seamless 2.13.0 or later, tap **Mark as trusted** in either list. You can remove manual trust until the third recorded send. Three recorded sends, including replies, earn the **✓ Trusted** badge automatically. The badge leaves the contact in its current list.
 
 ## Follow-up reminders and catch-all replies
 
@@ -77,7 +79,7 @@ Tap a message. Older read replies are collapsed so you can reach the newest mess
 
 1. Tap the floating **Compose** button, or choose **Reply**, **Reply all** or **Forward** below a conversation.
 2. Check **From**, especially with more than one business identity. Add recipients with a comma, the keyboard action or a contact suggestion. Expand the recipient area for **Cc** and **Bcc**.
-3. Write your message. Use the formatting toolbar and the paperclip to add files from Android's file picker. The server adds the selected identity's signature.
+3. Write your message. Use the formatting toolbar and the paperclip to add files from Android's file picker. The app shows a short plain-text preview of your signature. It sends the full formatted signature, including colours, links and images. Edit it on the web under **Settings → Accounts → Edit → Identity**.
 4. Tap **Send**, or use the clock to schedule sending. The send countdown starts at 10 seconds by default. Tap **Cancel** before zero to bring the message back into the editor. Turn it off or change the duration in **Settings > Mail**.
 
 Compose opens in a full-screen editor. The app prompts you to save or discard unfinished work when you close it. Reopen saved drafts from **More → Drafts**. If sending fails because you are offline, your draft remains available. Other apps can open Seamless through **Share → Seamless** or a `mailto:` link.
@@ -88,7 +90,7 @@ Compose opens in a full-screen editor. The app prompts you to save or discard un
 - **Android system notifications.** Choose new mail, critical alerts, and whether to hide message content. Open **Mailboxes that can notify** to choose which accounts can send new-mail notifications to Android. Monitor and Disposable accounts start off, and you can turn either on. The selection applies to push and background checks. The mailbox picker explains when the web **Show notifications** checkbox or your notification preferences silence an account. Check **How you are notified** to see whether this device receives push or checks periodically. Tapping a system notification opens the message or alert. Dismissing it leaves the message unread.
 - **Push and background checks.** When Firebase push is active the app cancels periodic polling. Otherwise it checks for unread mail and alerts about every 15 minutes, subject to Android's background scheduling. **Check now** in notification settings runs an immediate check. Read-only IMAP backup arrivals do not generate new-mail notifications.
 - **App lock.** In **Settings**, turn on **App lock** and choose a six-digit PIN. If your device supports it, **Unlock with fingerprint** uses your Android fingerprint with the PIN as backup.
-- **Reading and appearance.** Choose conversation view, theme, text size or swipe actions. **Default From** selects your preferred sending identity. Update signatures in the web app.
+- **Reading and appearance.** Choose conversation view, theme, text size or swipe actions. **Default From** overrides the web default on this phone for new messages. Choose **Server default or current mailbox** to use the address selected in **Settings → Accounts** on the web. Without a server default, the app tries the mailbox you’re viewing. Replies still match the receiving address.
 - **About.** Check the app version, server address and server version. GitHub builds also show the update checker.
 
 ### Configure push as an administrator

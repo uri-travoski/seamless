@@ -192,7 +192,12 @@ object ComposeLogic {
         return body + signatureHtml + quotedHtml
     }
 
-    /** Which identity a new message starts from: the saved default, else the viewed mailbox's, else the server default. */
+    /** New messages prefer the device override, then the server preference, then the viewed mailbox. */
+    fun newMessageIdentity(identities: List<ApiIdentity>, deviceEmail: String, viewedAccountId: Int?): ApiIdentity? {
+        if (deviceEmail.isNotBlank()) identities.firstOrNull { it.email.equals(deviceEmail, true) }?.let { return it }
+        return identities.firstOrNull { it.preferredSender } ?: pickIdentity(identities, "", viewedAccountId)
+    }
+
     fun pickIdentity(identities: List<ApiIdentity>, preferEmail: String, viewedAccountId: Int?): ApiIdentity? {
         if (identities.isEmpty()) return null
         if (preferEmail.isNotBlank()) identities.firstOrNull { it.email.equals(preferEmail, true) }?.let { return it }

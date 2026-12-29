@@ -120,7 +120,7 @@ data class ApiNotificationSummary(
 
 @Serializable data class ApiNotificationPrefs(val mutedAccountIds: List<Int> = emptyList())
 
-@Serializable data class ApiIdentity(val email: String = "", val name: String = "", val accountId: Int = 0, val isDefault: Boolean = false, val isAlias: Boolean = false, val id: Int? = null, val bccSelf: Boolean = false)
+@Serializable data class ApiIdentity(val email: String = "", val name: String = "", val accountId: Int = 0, val isDefault: Boolean = false, val isAlias: Boolean = false, val id: Int? = null, val bccSelf: Boolean = false, val preferredSender: Boolean = false)
 
 @Serializable data class ApiSavedView(val id: Int, val name: String = "", val query: String = "", val scope: String = "unified", val pinned: Boolean = false)
 
@@ -159,6 +159,8 @@ data class ApiDirectoryContact(
     val emails: List<String> = emptyList(),
     val phones: List<ApiDirectoryPhone> = emptyList(),
     val autoCreated: Boolean = false,
+    val trusted: Boolean? = null,
+    val sentCount: Int = 0,
 )
 
 @Serializable data class ApiDirectoryPhone(val value: String = "")
