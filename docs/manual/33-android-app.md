@@ -1,6 +1,6 @@
 # Seamless for Android
 
-Seamless for Android is a small, native app for your own Seamless server. It uses the same sign-in, mailboxes, labels and saved searches as the web app. This guide covers Android app **2.15.0** with a current Seamless server. The app supports **Android 8.0 and later**.
+Seamless for Android is a small, native app for your own Seamless server. It uses the same sign-in, mailboxes, labels and saved searches as the web app. This guide covers Android app **2.15.1** with a current Seamless server. The app supports **Android 8.0 and later**.
 
 ## Choose live Seamless or Viewer
 
@@ -18,7 +18,7 @@ Seamless and Viewer can run on the same machine, but the supplied stacks keep se
 2. Open the downloaded file. If Android asks whether to allow installs from that source, follow the prompt for your browser or file manager, then return to the installer and tap **Install**.
 3. Open **Seamless**. When upgrading, install an APK signed with the same key over your current app to keep its settings and sign-in. A signing mismatch can prevent an update. Ask your administrator for the matching APK before removing an existing installation.
 
-For builds installed from GitHub, open **More → Settings → About → Check for updates**. If the app offers an update, open the release and install its APK. Developers can build the app from `mobile/` and use `adb install -r seamless-2.15.0.apk` from a connected computer. An administrator can also arrange for their server to serve the file at `/downloads/seamless.apk` using `SEAMLESS_APK_PATH`. In Docker, the configured path must be readable inside the app container.
+For builds installed from GitHub, open **More → Settings → About → Check for updates**. If the app offers an update, open the release and install its APK. Developers can build the app from `mobile/` and use `adb install -r seamless-2.15.1.apk` from a connected computer. An administrator can also arrange for their server to serve the file at `/downloads/seamless.apk` using `SEAMLESS_APK_PATH`. In Docker, the configured path must be readable inside the app container.
 
 ## Connect and sign in
 
@@ -32,9 +32,9 @@ The app accepts plain HTTP on a private network. Use HTTPS for a public server. 
 
 ## Find and organise mail
 
-- **Switch mailboxes.** Tap the selector at the top right for **All mailboxes**, a category such as Work, or a single mailbox. Your selection scopes the list, counts and local search. The app remembers your choice.
-- **Browse and refresh.** Tap **Inbox** in the bottom navigation to return to your inbox. Use the **All**, **Unread**, and **Attachments** chips or a pinned smart view. New messages appear automatically while the app is open. Pull down to check manually. More messages load as you scroll.
-- **Read the indicators.** Unread mail appears in bold with a blue dot. A star marks flagged mail, the paperclip marks a real attachment, and **Note** marks a personal note. A coloured dot identifies the mailbox in mixed lists. Message labels use their configured colours, and selecting a message places the checkmark in the sender’s initials circle. Open **Message details** for the original catch-all recipient.
+- **Switch mailboxes.** Tap the folder and scope at the top left for **All mailboxes**, a category such as Work, or a single mailbox. Your selection scopes the list, counts and local search. The app remembers your choice.
+- **Browse and refresh.** Tap **Inbox** in the bottom navigation to return to your inbox. Scroll the filter bar for **All**, **Unread**, **Attachments**, **Waiting** and **Starred** or a pinned smart view. New messages appear automatically while the app is open. Pull down to check manually. More messages load as you scroll.
+- **Read the indicators.** Unread mail appears in bold with a blue dot. A star marks flagged mail, the paperclip marks a real attachment, and a document icon marks a personal note. A subtle ring around the initials identifies the mailbox in mixed lists. The first label appears beside the preview with a count for additional labels, and selecting a message places the checkmark in the sender’s initials circle. Open **Message details** for the original catch-all recipient.
 - **File mail in live Seamless.** Swipe right to archive or left to delete with the default settings. Use the **Undo** action when shown. Long-press to select several messages, then choose a toolbar action. You can change either direction in **More → Settings → Mail**.
 - **Open More.** Find your folders, labels, smart views, Settings and Help. **Manage labels** lets you create, rename, nest or delete labels. Removing a label keeps the messages. Shared labels are subject to your mailbox permissions.
 
@@ -44,7 +44,7 @@ Open **More → Settings → Security → Two-factor sign-in → Set up authenti
 
 ## Contacts
 
-Tap a sender’s initials in the inbox to compose, find **Mail with** that address or **Add to My Contacts**. Tap the rest of the row to read the message. The rounded search bar at the top opens mail search.
+Tap a sender’s initials in the inbox to compose, find **Mail with** that address or **Add to My Contacts**. Tap the rest of the row to read the message. Tap the magnifying glass in the header to search mail.
 
 In **Contacts**, tap the envelope for a new message or tap a name to see all addresses and phone numbers. **Mail with** finds messages in either direction within the selected mailbox scope. Tap a phone number to open your dialer. Use **Trusted** to narrow either list to trusted contacts.
 
@@ -54,7 +54,7 @@ With Seamless 2.13.0 or later, tap a name and choose **Mark as trusted** in eith
 
 ## Follow-up reminders and catch-all replies
 
-Before sending, open **Send options → Remind me if no reply…**. For a sent message, open **More → Remind if unanswered…**. Choose a delay. Use **Waiting for reply** above the inbox to find your active or due reminders, and **Cancel reminder** on the sent message to stop one.
+Before sending, open **Send options → Remind me if no reply…**. For a sent message, open **More → Remind if unanswered…**. Choose a delay. Use **Waiting** above the inbox to find your active or due reminders, and **Cancel reminder** on the sent message to stop one.
 
 With Seamless 2.12.1 or later, reply to mail sent to a configured catch-all alias and check the selected address in **From**. Tap **From** to choose another authorised sender in a reply or new message. See [Sending from a catch-all alias](01-getting-started.md#sending-from-a-catch-all-alias) for setup.
 
@@ -87,7 +87,7 @@ Tap a message. Older read replies are collapsed so you can reach the newest mess
 
 ## Write, reply and send in live Seamless
 
-1. Tap the floating **Compose** button, or choose **Reply**, **Reply all** or **Forward** below a conversation.
+1. Tap the floating pencil **Compose** button, or choose **Reply**, **Reply all** or **Forward** below a conversation.
 2. Check **From**, especially with more than one business identity. Add recipients with a comma, the keyboard action or a contact suggestion. Expand the recipient area for **Cc** and **Bcc**.
 3. Write your message. Use the formatting toolbar and the paperclip to add files from Android's file picker. The app shows a short plain-text preview of your signature. It sends the full formatted signature, including colours, links and images. Edit it on the web under **Settings → Accounts → Edit → Identity**.
 4. Tap **Send**, or use the clock to schedule sending. The send countdown starts at 10 seconds by default. Tap **Cancel** before zero to bring the message back into the editor. Turn it off or change the duration in **Settings > Mail**.
@@ -96,7 +96,7 @@ Compose opens in a full-screen editor. The app prompts you to save or discard un
 
 ## Notifications, app lock and other settings
 
-- **In-app notifications.** Tap the bell beside the mailbox selector to see the latest notifications and unread count. A green eye marks tracked recipient opens. Tap a mail notification to open the associated message. Reading a message clears its arrival and open notifications from the unread badge with Seamless 2.10.25 or later. Use **Mark all read** to clear the entire badge or the refresh button to fetch newer entries.
+- **In-app notifications.** A blue dot on the bell means there are unread alerts. Tap the bell to see notifications. A green eye marks tracked recipient opens. Tap a mail notification to open the associated message. Reading a message clears its arrival and open notifications from the unread badge with Seamless 2.10.25 or later. Use **Mark all read** to clear the entire badge or the refresh button to fetch newer entries.
 - **Android system notifications.** Choose new mail, critical alerts, and whether to hide message content. Open **Mailboxes that can notify** to choose which accounts can send new-mail notifications to Android. Monitor and Disposable accounts start off, and you can turn either on. The selection applies to push and background checks. The mailbox picker explains when the web **Show notifications** checkbox or your notification preferences silence an account. Check **How you are notified** to see whether this device receives push or checks periodically. Tapping a system notification opens the message or alert. Dismissing it leaves the message unread.
 - **Push and background checks.** When Firebase push is active the app cancels periodic polling. Otherwise it checks for unread mail and alerts about every 15 minutes, subject to Android's background scheduling. **Check now** in notification settings runs an immediate check. Read-only IMAP backup arrivals do not generate new-mail notifications.
 - **App lock.** In **Settings**, turn on **App lock** and choose a six-digit PIN. If your device supports it, **Unlock with fingerprint** uses your Android fingerprint with the PIN as backup.

@@ -15,6 +15,19 @@ class MailTest {
     private fun res(name: String) = javaClass.classLoader!!.getResource(name)!!.readText()
     private val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true; coerceInputValues = true }
 
+    @Test fun contactAvatarUsesFirstAndLastNameOrSingleEmailInitial() {
+        assertEquals("JW", contactInitials("  Julia Anne Williams "))
+        assertEquals("A", contactInitials("alex@example.test"))
+        assertEquals("?", contactInitials(""))
+    }
+
+    @Test fun inboxPreviewSkipsRepeatedSubjectOnlyAtWordBoundaries() {
+        assertEquals("Payment due", inboxSnippet("Invoice", "INVOICE — Payment due"))
+        assertEquals("Invoiced yesterday", inboxSnippet("Invoice", "Invoiced yesterday"))
+        assertEquals("Hello", inboxSnippet("", "Hello"))
+        assertEquals("", inboxSnippet("Hi", "Hi"))
+    }
+
     // ---- query building ----
     @Test fun filterForInboxQuickAndScope() {
         val f = MailQuery.filter("category:2", "u:inbox", Quick.Unread)

@@ -144,7 +144,7 @@ fun HelpDialog(serverUrl: String, onClose: () -> Unit) {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("• Swipe a message right or left for quick actions (change them in Settings → Swipe actions).")
                 Text("• Long-press a message to select several, then archive, delete, label or snooze them.")
-                Text("• The round button at the top right picks which mailbox you are looking at.")
+                Text("• Tap the folder and mailbox name at the top to switch mailboxes.")
                 Text("• Labels and smart views are in the menu; use Manage labels to add or change labels.")
                 Text("• The full manual is in the web app, under the Help page of $serverUrl.")
             }

@@ -105,3 +105,18 @@ object Format {
     /** "1–50 of 1,238" style line used under the search box. */
     fun results(n: Int): String = when (n) { 0 -> "No results"; 1 -> "1 result"; else -> "${count(n)} results" }
 }
+
+private val nameSpaces = Regex("\\s+")
+
+internal fun contactInitials(name: String): String {
+    val parts = name.substringBefore('@').trim().split(nameSpaces).filter { word -> word.any { it.isLetterOrDigit() } }
+    return if (parts.size < 2) Format.initial(name) else Format.initial(parts.first()) + Format.initial(parts.last())
+}
+
+internal fun inboxSnippet(subject: String, preview: String): String {
+    val text = preview.trim()
+    val title = subject.trim()
+    if (title.isEmpty() || !text.startsWith(title, ignoreCase = true)) return text
+    return if (text.length == title.length || text[title.length] in " -–—:|\n\t")
+        text.drop(title.length).trimStart(' ', '-', '–', '—', ':', '|', '\n', '\t') else text
+}
