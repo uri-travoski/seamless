@@ -72,6 +72,12 @@ Use the panel icon in the toolbar to hide or open **Message details**. The panel
 
 The sidebar shows participants and, when available, sender contact activity, attachments, and up to three related conversations. Open the contact details beside a participant or choose **Mail with** the sender to find their messages. **Message Open Info** appears on tracked mail and groups repeated proxy hits from the same network and minute. Select **View full activity report** for the complete report. Expand **Message Activity** or **Headers & Technical Details** for history, message addresses, delivery details, or original headers. The message’s More menu can take you directly to those sections.
 
+## Outlook attachments and PDF invoices
+
+Open a message on the web or Android to see files packed inside Outlook’s **winmail.dat**. Seamless keeps the original message and displays the enclosed files separately, including in older messages. Reopen an older message to refresh its attachment list. If the wrapper is damaged, unsupported or over 50 MiB, you can still download it.
+
+Seamless also recognises PDFs sent as generic binary files or marked inline. On the web, select the PDF to preview it (up to 20 MiB). On Android, tap the attachment to open it in a PDF viewer or save it.
+
 ## Labels
 
 Labels are colored, work across all accounts, and each carries its own **retention** (see AI, rules & retention). The sidebar groups flat labels with a shared slash prefix, such as Staff/Docs and Staff/Timesheet, under a collapsible heading.

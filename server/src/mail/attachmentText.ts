@@ -1,3 +1,4 @@
+import { normalizeAttachments, isExpandedWrapper } from './attachments.ts';
 /**
  * Attachment content search (T6.2 F-41). Text is pulled out of PDF / DOCX / XLSX / CSV / PPTX / TXT / MD / HTML
  * attachments by the `attachments.extract` job and stored in `attachment_text`, which the search joins with the body.
@@ -93,11 +94,12 @@ export async function indexMessageAttachments(messageId: number): Promise<number
   const row = await one<{ user_id: number; account_id: number; attachment_ocr: boolean; s3_key: string | null; has_attachments: boolean }>(
     'SELECT m.user_id, m.account_id, a.attachment_ocr, m.s3_key, m.has_attachments FROM messages m JOIN accounts a ON a.id = m.account_id WHERE m.id = ?', [messageId]);
   if (!row || !row.s3_key || !row.has_attachments) return 0;
-  const parsed = await simpleParser(await getBlob(row.s3_key));
+  const parsed = normalizeAttachments(await simpleParser(await getBlob(row.s3_key)));
   let n = 0;
   const ocrDeadline = Date.now() + 35_000;
   for (let i = 0; i < parsed.attachments.length; i++) {
     const att = parsed.attachments[i];
+    if (isExpandedWrapper(att)) continue;
     if (att.contentDisposition !== 'attachment' && (att.related || (att.contentDisposition === 'inline' && att.cid))) continue;
     const filename = att.filename ?? `attachment-${i}`;
     const text = await extractText(att.content, filename, att.contentType ?? '');

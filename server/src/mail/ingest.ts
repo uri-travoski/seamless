@@ -1,3 +1,4 @@
+import { normalizeAttachments, isExpandedWrapper } from './attachments.ts';
 import { observeCatchAllProbe } from '../transport/inbound/catchallVerification.ts';
 import { plog } from '../classify/settings.ts';
 import type { PoolClient } from 'pg';
@@ -45,7 +46,7 @@ export function attachmentMeta(parsed: ParsedMail): ApiAttachmentMeta[] {
     size: att.size,
     cid: att.cid ?? null,
     inline: att.contentDisposition !== 'attachment' && (!!att.related || (att.contentDisposition === 'inline' && !!att.cid)),
-  }));
+  })).filter((_, i) => !isExpandedWrapper(parsed.attachments[i]));
 }
 
 export function extractTrackingToken(raw: string): string | null {
@@ -97,7 +98,7 @@ export async function ingestMessage(args: IngestArgs): Promise<IngestResult | nu
 
   const hash = sha256(args.raw);
   const s3Key = `msg/${args.accountId}/${hash}.eml`;
-  const parsed = await simpleParser(args.raw);
+  const parsed = normalizeAttachments(await simpleParser(args.raw));
   if (mailbox.role === 'inbox' && observeCatchAllProbe(args.accountId, parsed.subject, args.raw)) return null;
   const from = addressList(parsed.from)[0] ?? { name: '', email: '' };
   const to = addressList(parsed.to);

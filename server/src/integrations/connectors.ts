@@ -11,6 +11,7 @@ import crypto from 'node:crypto';
 import type { EventRow } from '../events/notifier.ts';
 import { config } from '../config.ts';
 import { getMsgRow } from '../mail/store.ts';
+import { isExpandedWrapper } from '../mail/attachments.ts';
 import { getParsed } from '../mail/body.ts';
 import { extractBill, extractTaskDue } from './extract.ts';
 
@@ -74,7 +75,7 @@ export async function buildConnectorRequest(
   const date = new Date(Number(row.date)).toISOString();
 
   if (kind === 'dms') {
-    const atts = (parsed?.attachments ?? []).filter((a) => a.content?.length);
+    const atts = (parsed?.attachments ?? []).filter((a) => !isExpandedWrapper(a) && a.content?.length);
     if (atts.length === 0) throw new ConnectorSkip('this email has no attachments to send to the DMS');
     const metadata = {
       sender: row.from_addr, senderName: row.from_name, subject: row.subject, date, messageId: row.message_id,

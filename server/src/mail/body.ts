@@ -1,3 +1,4 @@
+import { normalizeAttachments, isExpandedWrapper } from './attachments.ts';
 import { verificationCode } from './verificationCode.ts';
 import { simpleParser, type ParsedMail } from 'mailparser';
 import sanitizeHtml from 'sanitize-html';
@@ -31,7 +32,13 @@ export async function getParsed(rowId: number, userId?: number): Promise<ParsedM
   const hit = cache.get(rowId);
   if (hit) { cache.delete(rowId); cache.set(rowId, hit); return hit; }
   const raw = await getBlob(row.s3_key);
-  const parsed = await simpleParser(raw, { skipImageLinks: true });
+  const parsed = normalizeAttachments(await simpleParser(raw, { skipImageLinks: true }));
+  // Repair old list/search metadata from the original MIME only, never decrypted mail.
+  if (parsed.attachments.some(a => isExpandedWrapper(a) || a.contentType === 'application/pdf')) {
+    const meta = JSON.stringify(attachmentMeta(parsed));
+    await q('UPDATE messages SET attachments_json = ?, has_attachments = true WHERE id = ? AND s3_key = ? AND (attachments_json IS DISTINCT FROM ? OR NOT has_attachments)',
+      [meta, rowId, row.s3_key, meta]).catch(() => console.warn('[attachments] unable to refresh metadata for message', rowId));
+  }
   cache.set(rowId, parsed);
   if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value!);
   return parsed;
@@ -127,14 +134,14 @@ export async function getEmailBody(userId: number, emailId: string, allowRemote:
     const opened = await openPgpMessage(userId, await getBlob(row.s3_key), parsed, opts.pgpPassphrase).catch((e) => ({ status: { encrypted: false, decrypted: false, signature: 'none' as const, error: String(e?.message ?? e) } }));
     if (opened) {
       pgp = opened.status;
-      if ('parsed' in opened && opened.parsed) { parsed = opened.parsed; holdParsed(row.id, parsed); }
+      if ('parsed' in opened && opened.parsed) { parsed = normalizeAttachments(opened.parsed); holdParsed(row.id, parsed); }
     }
     // T6.5 F-39: S/MIME, same rules (decrypted in memory only)
     if (!opened) {
       const so = await openSmimeMessage(userId, await getBlob(row.s3_key), parsed).catch((e) => ({ status: { encrypted: false, decrypted: false, signature: 'none' as const, error: String(e?.message ?? e) } }));
       if (so) {
         smime = so.status;
-        if ('parsed' in so && so.parsed) { parsed = so.parsed; holdParsed(row.id, parsed); }
+        if ('parsed' in so && so.parsed) { parsed = normalizeAttachments(so.parsed); holdParsed(row.id, parsed); }
       }
     }
     const offers = await keyOffers(userId, parsed);
@@ -142,7 +149,7 @@ export async function getEmailBody(userId: number, emailId: string, allowRemote:
   }
 
   const atts = attachmentMeta(parsed);
-  const images = await Promise.all(atts.map((att, i) => imagePreviewInfo(att.contentType, parsed.attachments[i].content)));
+  const images = await Promise.all(atts.map((att) => imagePreviewInfo(att.contentType, parsed.attachments[Number(att.partId)].content)));
   const galleryParts = new Set(atts.filter((att, i) => att.cid && images[i]?.oversized).map((att) => att.partId));
   const attachments = atts.flatMap((att, i) => {
     if (att.inline && !galleryParts.has(att.partId)) return [];

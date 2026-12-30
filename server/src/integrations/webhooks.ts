@@ -15,6 +15,7 @@ import { q, one, run, insertId } from '../db.ts';
 import { encrypt, decrypt, randomToken, LOCAL_KEY } from '../crypto.ts';
 import { config } from '../config.ts';
 import { getMsgRow, queryEmails, rowToApi } from '../mail/store.ts';
+import { isExpandedWrapper } from '../mail/attachments.ts';
 import { getParsed } from '../mail/body.ts';
 import { getBlob } from '../s3.ts';
 import { safeRequest, SsrfError, validAllowEntry } from './ssrf.ts';
@@ -250,7 +251,7 @@ async function eventData(h: HookRow, ev: EventRow, now: number): Promise<Record<
   }
   if (h.include === 'attachments' || h.include === 'raw') {
     const atts = (parsed?.attachments ?? []);
-    m.attachments = atts.map((a, i) => ({ filename: a.filename ?? 'attachment', contentType: a.contentType, size: a.size, url: blobUrl({ u: h.user_id, m: row.id, p: String(i) }, now) }));
+    m.attachments = atts.flatMap((a, i) => isExpandedWrapper(a) ? [] : [{ filename: a.filename ?? 'attachment', contentType: a.contentType, size: a.size, url: blobUrl({ u: h.user_id, m: row.id, p: String(i) }, now) }]);
   }
   if (h.include === 'raw') m.rawUrl = blobUrl({ u: h.user_id, m: row.id, p: 'raw' }, now);
   return data;
