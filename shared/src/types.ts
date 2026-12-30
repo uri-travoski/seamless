@@ -196,6 +196,7 @@ export interface ApiEmailBody {
   html: string | null;       // sanitized, cid: rewritten, remote images stripped to data-md-src
   text: string | null;
   hasBlockedRemote: boolean;
+  verificationCode?: string | null;
   note: string;              // personal note body ('' = none)
   attachments: ApiAttachmentMeta[];
   headers: { deliveredTo: string | null; messageId: string | null; listUnsubscribe: string | null; inReplyTo?: string; seamlessTrack?: boolean | null };

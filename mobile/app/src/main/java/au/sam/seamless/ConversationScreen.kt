@@ -255,6 +255,7 @@ private fun ExpandedMessage(mail: MailViewModel, conv: ConversationViewModel, m:
                 onShow = { conv.showImages(e.id, always = false) },
                 onAlways = { conv.showImages(e.id, always = true) },
                 sender = e.from.firstOrNull()?.email.orEmpty())
+            body.verificationCode?.let { VerificationCodeCard(it) }
             if (body.html.isNullOrBlank()) {
                 SelectionContainer {
                     Text(body.text.orEmpty(), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
@@ -607,6 +608,31 @@ private fun FixSheet(mail: MailViewModel, conv: ConversationViewModel, m: ConvMe
                 Checkbox(remember_, { remember_ = it }); Text("Remember this for similar mail")
             }
             Button({ conv.fixFor = null; conv.fix(m, labelId, remember_) }, Modifier.padding(horizontal = 24.dp).fillMaxWidth().heightIn(min = 48.dp)) { Text("Save correction") }
+        }
+    }
+}
+
+@Composable
+private fun VerificationCodeCard(code: String) {
+    val context = LocalContext.current
+    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Verification code", style = MaterialTheme.typography.labelLarge)
+            SelectionContainer { Text(code, style = MaterialTheme.typography.headlineMedium) }
+            Button(onClick = {
+                val copied = runCatching {
+                    val clip = android.content.ClipData.newPlainText("Verification code", code)
+                    clip.description.extras = android.os.PersistableBundle().apply {
+                        putBoolean("android.content.extra.IS_SENSITIVE", true)
+                    }
+                    context.getSystemService(android.content.ClipboardManager::class.java)!!.setPrimaryClip(clip)
+                }.isSuccess
+                // Android 13 and later already show a clipboard confirmation.
+                if (!copied || android.os.Build.VERSION.SDK_INT < 33) {
+                    android.widget.Toast.makeText(context, if (copied) "Code copied" else "Select the code to copy it manually",
+                        android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }) { Text("Copy code") }
         }
     }
 }

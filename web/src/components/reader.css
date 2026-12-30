@@ -32,3 +32,23 @@
 .reader-detail-list li { margin-block: 4px; overflow-wrap: anywhere; }
 .read-pane .att-tile { border-radius: 8px; }
 .read-pane .reader-overflow .menu-flyout { position: static; margin-inline-start: 14px; box-shadow: none; }
+
+.verification-code {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px;
+  margin-block: 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--md-blue) 10%, transparent);
+  font-size: 14px;
+}
+.verification-code bdi {
+  display: block;
+  margin-top: 6px;
+  font: 600 1.5rem/1.25 monospace;
+  letter-spacing: .12em;
+  user-select: all;
+}

@@ -478,6 +478,7 @@ function MessageCard({ email, expanded, onToggle, onInspect, detailsHost, reques
             <PgpBar emailId={email.id} smime={body.smime ?? null} pgp={body.pgp ?? null} keys={body.pgpKeys ?? []} onUnlock={(pass) => fetchBody(email.id, remoteLoaded, pass).then(setBody).catch(() => toast('Could not open the message', 'error'))} onImported={() => fetchBody(email.id, remoteLoaded).then(setBody).catch(() => {})} />
           )}
           {!viewing && body?.invite && <InviteCard invite={body.invite} onChange={(invite) => setBody({ ...body, invite })} />}
+          {body?.verificationCode && <VerificationCodeCard code={body.verificationCode} />}
           <div className="msg-body">
             {!body && <div style={{ color: 'var(--md-text-faint)', fontSize: 13 }}>Loading…</div>}
             {body && (body.html
@@ -998,6 +999,23 @@ export default function ReadingPane() {
           </aside>
         )}
       </div>
+    </section>
+  );
+}
+
+function VerificationCodeCard({ code }: { code: string }) {
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(code);
+      toast('Code copied');
+    } catch {
+      toast('Clipboard unavailable. Select the code and copy it manually.', 'error');
+    }
+  }
+  return (
+    <section className="verification-code" aria-label="Verification code">
+      <div>Verification code<bdi dir="ltr">{code}</bdi></div>
+      <button type="button" className="btn primary" onClick={copy}>Copy code</button>
     </section>
   );
 }

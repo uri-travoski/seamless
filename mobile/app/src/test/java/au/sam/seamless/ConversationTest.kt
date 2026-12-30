@@ -103,6 +103,11 @@ class ConversationTest {
     }
 
     // ---- parsing ----
+    @Test fun verificationCodesKeepLeadingZerosAndAreOptional() {
+        assertEquals("001234", api.json.decodeFromString<ApiBody>("""{"verificationCode":"001234"}""").verificationCode)
+        assertNull(api.json.decodeFromString<ApiBody>("{}").verificationCode)
+    }
+
     @Test fun parsesBodyWithInviteAttachmentsAndBadges() {
         val b = api.json.decodeFromString<ApiBody>("""{"id":"m5","html":"<p>x</p>","text":null,"hasBlockedRemote":true,"note":"",
           "attachments":[{"partId":"0","filename":"a.pdf","contentType":"application/pdf","size":2048,"cid":null,"inline":false},

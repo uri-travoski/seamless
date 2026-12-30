@@ -1,5 +1,11 @@
 # Reading & organizing mail
 
+## Copy a verification code
+
+Open a sign-in email and choose **Copy code** above the message body. Paste it into the site or app where you requested it. If your browser blocks clipboard access, select the code and copy it manually.
+
+Seamless looks for a single 4–8 character code near common verification phrases in the subject or message text. It keeps leading zeros and removes spaces or dashes between digit groups. Image-only codes, replies, unusual wording and conflicting codes may have no card. Check the original message if needed. Detection runs on your server and does not verify the sender or check whether the code has expired.
+
 ## Make the inbox your own
 
 Open **Organise sidebar** to change favourites, reorder items, hide empty folders or turn on **Show AI Needs reply**. The Needs reply view uses confident AI classifications and excludes answered conversations. Older messages need reclassification before they can appear. **Waiting for reply** shows sent messages with a follow-up reminder.

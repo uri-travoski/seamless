@@ -14,6 +14,7 @@ import java.util.Locale
     val html: String? = null,
     val text: String? = null,
     val hasBlockedRemote: Boolean = false,
+    val verificationCode: String? = null,
     val note: String = "",
     val attachments: List<ApiAttachment> = emptyList(),
     val invite: ApiInvite? = null,
