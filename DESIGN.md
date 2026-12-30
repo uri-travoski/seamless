@@ -5,7 +5,7 @@ AI classification + retention pipeline ("keep only what's worth keeping"), conne
 Gmail / Microsoft / Apple / any IMAP server, and — via built-in IMAP/SMTP/CardDAV facades —
 lets standard mobile and desktop mail clients connect to Seamless itself. Multi-user.
 
-**App name:** Seamless · **Icon:** provided SVG (voicemail-style "@" mark) → `web/public/icon.svg`, used for PWA manifest + favicon.
+**Seamless** uses the supplied blue envelope on white in `web/public/icon.svg` for the app, favicon and launcher in every theme and tab state. Run `bash scripts/app-icons.sh` to regenerate the web and Android assets.
 
 > **Built vs planned (checked 2026-11-11).** Some of the design below is not built yet. Marked
 > *(planned)* where it appears:

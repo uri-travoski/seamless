@@ -1,10 +1,14 @@
 /* Seamless service worker: offline app shell + web push */
-const SHELL_CACHE = 'seamless-shell-v9';
+const SHELL_CACHE = 'seamless-shell-v11';
 const RUNTIME_CACHE = 'seamless-runtime-v1';
+const BRAND_ASSETS = [
+  '/manifest.webmanifest', '/icon.svg', '/apple-touch-icon.png',
+  '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png',
+].map(path => path + '?v=blue-white-1');
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(SHELL_CACHE).then((c) => c.addAll(['/', '/manifest.webmanifest?v=envelope-white', '/icon.svg?v=envelope-white'])).then(() => self.skipWaiting()),
+    caches.open(SHELL_CACHE).then((c) => c.addAll(['/', ...BRAND_ASSETS])).then(() => self.skipWaiting()),
   );
 });
 
@@ -21,6 +25,11 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET' || url.origin !== location.origin) return;
   // never cache API/JMAP/pixel traffic
   if (url.pathname.startsWith('/api') || url.pathname.startsWith('/jmap') || url.pathname.startsWith('/t/')) return;
+
+  if (BRAND_ASSETS.includes(url.pathname + url.search)) {
+    event.respondWith(caches.match(event.request).then(hit => hit ?? fetch(event.request)));
+    return;
+  }
 
   // hashed build assets: cache-first
   if (url.pathname.startsWith('/assets/')) {
@@ -56,8 +65,8 @@ self.addEventListener('push', (event) => {
     self.registration.showNotification(data.title, {
       body: data.body,
       tag: data.tag,
-      icon: '/icon-192.png?v=envelope-white',
-      badge: '/icon-192.png?v=envelope-white',
+      icon: '/icon-192.png?v=blue-white-1',
+      badge: '/icon-192.png?v=blue-white-1',
     }),
   );
 });
