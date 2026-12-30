@@ -143,12 +143,17 @@ describe('F-02 two-factor', () => {
 
   it('enrol → login needs a code; wrong fails, right passes, replay fails', async () => {
     const cookie = await login(app);
-    const start = (await app.inject({ method: 'POST', url: '/api/security/totp/start', headers: { cookie } })).json();
+    const setup = await app.inject({ method: 'POST', url: '/api/security/totp/start', headers: { cookie } });
+    expect(setup.headers['cache-control']).toContain('no-store');
+    const start = setup.json();
     expect(start.uri).toMatch(/^otpauth:\/\/totp\//);
+    expect(new URL(start.uri).searchParams.get('secret')).toBe(start.secret);
     expect(start.qr).toMatch(/^data:image\/png;base64,/);
-    const confirm = await app.inject({ method: 'POST', url: '/api/security/totp/confirm', headers: { cookie }, payload: { code: await codeAt(TEST_USER, Date.now()) } });
+    const confirm = await app.inject({ method: 'POST', url: '/api/security/totp/confirm', headers: { cookie }, payload: { code: authenticator.generate(start.secret) } });
     expect(confirm.statusCode).toBe(200);
+    expect(confirm.headers['cache-control']).toContain('no-store');
     expect(confirm.json().recoveryCodes).toHaveLength(10);
+    expect((await app.inject({ method: 'POST', url: '/api/security/totp/start', headers: { cookie } })).statusCode).toBe(409);
 
     const step1 = (await app.inject({ method: 'POST', url: '/api/login', payload: { email: 'test@local', password: 'password123' } })).json();
     expect(step1.mfaRequired).toBe(true);

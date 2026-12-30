@@ -1,6 +1,6 @@
 # Seamless for Android
 
-Seamless for Android is a small, native app for your own Seamless server. It uses the same sign-in, mailboxes, labels and saved searches as the web app. This guide covers Android app **1.2.20** with a current Seamless server. The app supports **Android 8.0 and later**.
+Seamless for Android is a small, native app for your own Seamless server. It uses the same sign-in, mailboxes, labels and saved searches as the web app. This guide covers Android app **2.15.0** with a current Seamless server. The app supports **Android 8.0 and later**.
 
 ## Choose live Seamless or Viewer
 
@@ -18,7 +18,7 @@ Seamless and Viewer can run on the same machine, but the supplied stacks keep se
 2. Open the downloaded file. If Android asks whether to allow installs from that source, follow the prompt for your browser or file manager, then return to the installer and tap **Install**.
 3. Open **Seamless**. When upgrading, install an APK signed with the same key over your current app to keep its settings and sign-in. A signing mismatch can prevent an update. Ask your administrator for the matching APK before removing an existing installation.
 
-For builds installed from GitHub, open **More → Settings → About → Check for updates**. If the app offers an update, open the release and install its APK. Developers can build the app from `mobile/` and use `adb install -r seamless-1.2.20.apk` from a connected computer. An administrator can also arrange for their server to serve the file at `/downloads/seamless.apk` using `SEAMLESS_APK_PATH`. In Docker, the configured path must be readable inside the app container.
+For builds installed from GitHub, open **More → Settings → About → Check for updates**. If the app offers an update, open the release and install its APK. Developers can build the app from `mobile/` and use `adb install -r seamless-2.15.0.apk` from a connected computer. An administrator can also arrange for their server to serve the file at `/downloads/seamless.apk` using `SEAMLESS_APK_PATH`. In Docker, the configured path must be readable inside the app container.
 
 ## Connect and sign in
 
@@ -38,11 +38,19 @@ The app accepts plain HTTP on a private network. Use HTTPS for a public server. 
 - **File mail in live Seamless.** Swipe right to archive or left to delete with the default settings. Use the **Undo** action when shown. Long-press to select several messages, then choose a toolbar action. You can change either direction in **More → Settings → Mail**.
 - **Open More.** Find your folders, labels, smart views, Settings and Help. **Manage labels** lets you create, rename, nest or delete labels. Removing a label keeps the messages. Shared labels are subject to your mailbox permissions.
 
+## Two-factor sign-in
+
+Open **More → Settings → Security → Two-factor sign-in → Set up authenticator app**. Scan the QR code on another device or tap **Copy setup key** and add a time-based account manually in your authenticator. Return to Seamless, enter the current six-digit code and tap **Turn on**. Save your recovery codes before closing the dialog. The [security guide](12-security.md) explains how to manage them. App lock is a separate setting for this phone.
+
 ## Contacts
 
-Tap **Contacts** to search **My Contacts** or inspect **Collected Contacts** recipients. Choose **Keep** to add a suggestion to My Contacts. With Seamless 2.12.2 or later, receiving mail alone creates no contact. After sending, eligible recipients are available in Compose autocomplete, including a phone number when the server can match one. Open a message’s details and use **Keep contact** to save its sender manually.
+Tap a sender’s initials in the inbox to compose, find **Mail with** that address or **Add to My Contacts**. Tap the rest of the row to read the message. The rounded search bar at the top opens mail search.
 
-With Seamless 2.13.0 or later, tap **Mark as trusted** in either list. You can remove manual trust until the third recorded send. Three recorded sends, including replies, earn the **✓ Trusted** badge automatically. The badge leaves the contact in its current list.
+In **Contacts**, tap the envelope for a new message or tap a name to see all addresses and phone numbers. **Mail with** finds messages in either direction within the selected mailbox scope. Tap a phone number to open your dialer. Use **Trusted** to narrow either list to trusted contacts.
+
+Tap **Contacts** to search **My Contacts** or inspect **Collected Contacts** recipients. Choose **Keep in My Contacts** to add a suggestion to My Contacts. With Seamless 2.12.2 or later, receiving mail alone creates no contact. After sending, eligible recipients are available in Compose autocomplete, including a phone number when the server can match one. Open a message’s details and use **Keep contact** to save its sender manually.
+
+With Seamless 2.13.0 or later, tap a name and choose **Mark as trusted** in either list. You can remove manual trust until the third recorded send. Three recorded sends, including replies, earn the **✓ Trusted** badge automatically. The badge leaves the contact in its current list.
 
 ## Follow-up reminders and catch-all replies
 

@@ -2,9 +2,16 @@
 
 ## Two-factor sign-in
 
-**Settings > Security > Set up authenticator app** shows a QR code. Scan it with any authenticator app (Google Authenticator, 1Password, Authy, Microsoft Authenticator…), type the 6-digit code, and two-factor is on. You then get **10 recovery codes** — save them somewhere safe; each works once if you lose your phone. A used code can't be used again, and the same 6-digit code can't be reused within its 30 seconds.
+Set up one authenticator for your Seamless login. It works on both web and Android.
 
-From then on, signing in asks for your password and then a code (or a recovery code). Turn it off, or get new recovery codes, from the same page (your password is asked first).
+1. On the web, open **Settings → Security → Set up authenticator app**. On Android, open **More → Settings → Security → Two-factor sign-in → Set up authenticator app**.
+2. Scan the QR code with Google Authenticator or another compatible app. On the same phone, choose **Copy setup key**, add an account manually in the authenticator, paste the key and choose **Time based**. If your browser blocks copying, select the key and copy it manually.
+3. Enter the current six-digit code in Seamless and choose **Turn on**. The code changes every 30 seconds. If you just used it, wait for the next one.
+4. Save the ten single-use recovery codes somewhere safe before closing the dialog. They are shown only once.
+
+Keep the QR code and setup key private. Each contains the same secret. Clear any saved clipboard entry after setting up the authenticator.
+
+From then on, signing in asks for your password and then a code (or a recovery code). Turn it off, or get new recovery codes, under **Settings → Security** on the web after confirming your password.
 
 An admin can tick **Require two-factor sign-in for every user**; anyone without it is taken to Settings > Security after signing in.
 

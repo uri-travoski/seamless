@@ -141,13 +141,16 @@ export function register(app: FastifyInstance): void {
   // ---- second factor (Settings → Security) ----
   app.get('/api/security', async (req) => mfaStatus(uid(req)));
 
-  app.post('/api/security/totp/start', async (req) => {
+  app.post('/api/security/totp/start', async (req, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    if (await hasMfa(uid(req))) return reply.code(409).send({ error: 'Two-factor sign-in is already enabled.' });
     const user = await one<{ email: string }>('SELECT email FROM users WHERE id = ?', [uid(req)]);
     const r = await startTotp(uid(req), user?.email ?? 'user');
     return { uri: r.uri, qr: r.qr, secret: r.secret };
   });
 
   app.post('/api/security/totp/confirm', async (req, reply) => {
+    reply.header('Cache-Control', 'no-store');
     const codes = await confirmTotp(uid(req), String((req.body as any)?.code ?? ''));
     if (!codes) return reply.code(400).send({ error: 'that code did not match, try the current one' });
     await emitEvent(uid(req), 'security.2fa_changed', { type: 'user', id: uid(req) }, { enabled: true });
@@ -167,6 +170,7 @@ export function register(app: FastifyInstance): void {
   });
 
   app.post('/api/security/recovery/regenerate', async (req, reply) => {
+    reply.header('Cache-Control', 'no-store');
     if (!(await checkPassword(req))) return reply.code(401).send({ error: 'wrong password' });
     if (!(await hasMfa(uid(req)))) return reply.code(400).send({ error: 'turn on two-factor first' });
     return { recoveryCodes: await regenerateRecoveryCodes(uid(req)) };

@@ -15,6 +15,15 @@ function device(ua: string): string {
   return os ? `${b} on ${os}` : b;
 }
 
+async function copyPrivate(value: string, label: string) {
+  try {
+    await navigator.clipboard.writeText(value);
+    toast(label + ' copied');
+  } catch {
+    toast('Clipboard unavailable. Select the text and copy it manually.', 'error');
+  }
+}
+
 function Codes({ codes, onDone }: { codes: string[]; onDone: () => void }) {
   return (
     <div className="banner">
@@ -22,7 +31,7 @@ function Codes({ codes, onDone }: { codes: string[]; onDone: () => void }) {
         <strong>Save these recovery codes now.</strong> Each one signs you in once if you lose your phone. They won't be shown again.
         <pre className="code-block recovery">{codes.join('\n')}</pre>
         <div style={{ display: 'flex', gap: 8 }}>
-          <button className="btn" onClick={() => { void navigator.clipboard?.writeText(codes.join('\n')); toast('Copied'); }}><CopyIcon size={15} /> Copy</button>
+          <button className="btn" onClick={() => { void copyPrivate(codes.join('\n'), 'Recovery codes'); }}><CopyIcon size={15} /> Copy</button>
           <button className="btn primary" onClick={onDone}>I've saved them</button>
         </div>
       </div>
@@ -37,24 +46,31 @@ export default function SecuritySettings() {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [enrol, setEnrol] = useState<{ qr: string; secret: string } | null>(null);
   const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
   const [codes, setCodes] = useState<string[] | null>(null);
 
   const load = () => {
-    void api.get<Status>('/api/security').then(setStatus).catch(() => {});
+    void api.get<Status>('/api/security').then(setStatus).catch(() => toast('Could not load security settings', 'error'));
     void api.get<Session[]>('/api/sessions').then(setSessions).catch(() => {});
   };
   useEffect(load, []);
 
   const start = async () => {
+    if (busy) return;
+    setBusy(true);
     try { const r = await api.post<{ qr: string; secret: string }>('/api/security/totp/start'); setEnrol(r); setCode(''); }
     catch (e: any) { toast(e?.message ?? 'Could not start', 'error'); }
+    finally { setBusy(false); }
   };
   const confirm = async () => {
+    if (busy || code.length !== 6) return;
+    setBusy(true);
     try {
       const r = await api.post<{ recoveryCodes: string[] }>('/api/security/totp/confirm', { code });
-      setCodes(r.recoveryCodes); setEnrol(null); load();
+      setCodes(r.recoveryCodes); setCode(''); setEnrol(null); load();
       if (mustEnrol) void useSession.getState().init();
     } catch (e: any) { toast(e?.message ?? 'That code did not match', 'error'); }
+    finally { setBusy(false); }
   };
   const withPassword = async (url: string, after: (r: any) => void) => {
     const password = window.prompt('Enter your password to confirm');
@@ -69,7 +85,7 @@ export default function SecuritySettings() {
 
       <h3 id="two-factor" tabIndex={-1}>Two-factor sign-in</h3>
       {codes && <Codes codes={codes} onDone={() => setCodes(null)} />}
-      {status?.totp ? (
+      {status && (status.totp ? (
         <div className="security-row">
           <ShieldIcon size={22} weight="fill" className="ok-icon" />
           <div style={{ flex: 1 }}>
@@ -84,14 +100,17 @@ export default function SecuritySettings() {
           <img src={enrol.qr} alt="QR code for your authenticator app" width={180} height={180} />
           <div>
             <p>Scan this with an authenticator app (Google Authenticator, 1Password, Authy, Microsoft Authenticator…), then type the 6-digit code it shows.</p>
-            <p className="dim">Can't scan? Enter this key: <code>{enrol.secret}</code></p>
+            <p>On the same device, choose a time-based account in your authenticator and enter this setup key.</p>
+            <code style={{ display: 'block', overflowWrap: 'anywhere', userSelect: 'all', marginBottom: 8 }}>{enrol.secret}</code>
+            <button className="btn" type="button" onClick={() => void copyPrivate(enrol.secret, 'Setup key')}><CopyIcon size={15} /> Copy setup key</button>
+            <p className="dim">Keep this key private. Anyone with it can generate your codes.</p>
             <div className="field-row" style={{ alignItems: 'flex-end' }}>
               <div className="field" style={{ marginBottom: 0, maxWidth: 160 }}>
                 <input className="text-input" inputMode="numeric" autoComplete="one-time-code" placeholder="123456" autoFocus value={code}
-                  onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void confirm()} aria-label="Code" />
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} onKeyDown={(e) => e.key === 'Enter' && void confirm()} aria-label="Code" />
               </div>
-              <button className="btn primary" disabled={code.replace(/\s/g, '').length !== 6} onClick={() => void confirm()}>Turn on</button>
-              <button className="btn ghost" onClick={() => setEnrol(null)}>Cancel</button>
+              <button className="btn primary" disabled={busy || code.length !== 6} onClick={() => void confirm()}>Turn on</button>
+              <button className="btn ghost" disabled={busy} onClick={() => { setCode(''); setEnrol(null); }}>Cancel</button>
             </div>
           </div>
         </div>
@@ -99,9 +118,9 @@ export default function SecuritySettings() {
         <div className="security-row">
           <ShieldIcon size={22} />
           <div style={{ flex: 1 }}><strong>Not set up</strong><div className="dim">Add a code from your phone to every sign-in.</div></div>
-          <button className="btn primary" onClick={() => void start()}>Set up authenticator app</button>
+          <button className="btn primary" disabled={busy} onClick={() => void start()}>Set up authenticator app</button>
         </div>
-      )}
+      ))}
       <p className="hint">Passkeys arrive once this server is reached over HTTPS (browsers only allow them on secure sites).</p>
 
       {me?.role === 'admin' && status && (

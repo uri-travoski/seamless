@@ -94,6 +94,7 @@ fun SettingsScreen(vm: AppViewModel, mail: MailViewModel, onBack: () -> Unit) {
             TextSizeRow(st.textDelta, onSmaller = { st.changeTextSize(-1) }, onBigger = { st.changeTextSize(1) }, onReset = { st.setTextSize(0) })
 
             Header("Security")
+            ClickRow("Two-factor sign-in", "Set up time-based codes with Google Authenticator or another authenticator app") { st.openAuthenticator() }
             var lockTick by remember { mutableIntStateOf(0) }
             val lock = vm.session.lock
             val on = lockTick >= 0 && lock.enabled
@@ -140,6 +141,7 @@ fun SettingsScreen(vm: AppViewModel, mail: MailViewModel, onBack: () -> Unit) {
         }
     }
 
+    st.authenticator?.let { AuthenticatorDialog(it, vm.userEmail, st::closeAuthenticator) }
     when (dialog) {
         "notificationAccounts" -> NotificationAccountsSheet(st) { dialog = null }
         "swipeRight" -> ChoiceDialog("Swipe right", SwipeAction.entries, st.swipeRight, { it.title }, { st.chooseSwipeRight(it) }) { dialog = null }

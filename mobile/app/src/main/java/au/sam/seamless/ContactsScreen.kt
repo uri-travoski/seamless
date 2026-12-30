@@ -4,7 +4,15 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.*
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -56,61 +64,69 @@ fun ContactsScreen(vm: AppViewModel, mail: MailViewModel) {
         }
     }
 
+    var trustedOnly by rememberSaveable { mutableStateOf(false) }
+    var selected by remember { mutableStateOf<ApiDirectoryContact?>(null) }
+    selected?.let { contact ->
+        ContactSheet(mail, contact.label(), contact.emails, contact.phones, onClose = { selected = null }) {
+            if (contact.trusted == true) Text("✓ Trusted", color = MaterialTheme.colorScheme.primary)
+            if (autoSaved && contact.autoCreated) {
+                TextButton(enabled = saving == null, onClick = { selected = null; updateContact(contact) }) { Text("Keep in My Contacts") }
+            }
+            if (contact.trusted != null && contact.sentCount < 3) {
+                TextButton(enabled = saving == null, onClick = { selected = null; updateContact(contact, !contact.trusted) }) {
+                    Text(if (contact.trusted) "Remove trust" else "Mark as trusted")
+                }
+            }
+        }
+    }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Text(
-            "Contacts", modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
-            style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold,
-        )
-        OutlinedTextField(
-            query, { query = it }, label = { Text("Search contacts") }, singleLine = true,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        )
-        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Contacts", Modifier.padding(horizontal = 20.dp, vertical = 12.dp), style = MaterialTheme.typography.headlineSmall)
+        TextField(query, { query = it }, placeholder = { Text("Search contacts") }, singleLine = true,
+            shape = CircleShape, leadingIcon = { Icon(Icons.Default.Search, null) },
+            trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Default.Close, "Clear search") } },
+            colors = TextFieldDefaults.colors(focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(!autoSaved, { autoSaved = false; message = null }, { Text("My Contacts") })
             FilterChip(autoSaved, { autoSaved = true; message = null }, { Text("Collected Contacts") })
+            FilterChip(trustedOnly, { trustedOnly = !trustedOnly }, { Text("✓ Trusted") })
         }
         message?.let { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
         when (val response = result) {
             null -> LinearProgressIndicator(Modifier.fillMaxWidth())
             is ApiResult.Ok -> {
-                if (response.value.isEmpty()) {
-                    Text(if (query.isBlank()) "No contacts yet" else "No matching contacts", Modifier.padding(20.dp))
+                val contacts = remember(response, trustedOnly) {
+                    response.value.filter { !trustedOnly || it.trusted == true }.sortedBy { it.label().lowercase() }
                 }
+                if (contacts.isEmpty()) Text(when {
+                    query.isNotBlank() -> "No matching contacts"
+                    trustedOnly -> "No trusted contacts here yet"
+                    autoSaved -> "Recipients appear here after you send mail."
+                    else -> "Tap a sender’s initials in the inbox to add a contact."
+                }, Modifier.padding(20.dp))
                 LazyColumn(Modifier.weight(1f)) {
-                    items(response.value, key = { it.id }) { contact ->
+                    items(contacts, key = { it.id }) { contact ->
+                        val email = contact.emails.firstOrNull().orEmpty()
                         ListItem(
-                            headlineContent = { Text(contact.displayName.orEmpty().ifBlank {
-                                contact.emails.firstOrNull().orEmpty().ifBlank { "Unnamed contact" }
-                            }) },
+                            modifier = Modifier.clickable { selected = contact },
+                            leadingContent = { ContactAvatar(contact.label(), email) },
+                            headlineContent = { Text(contact.label(), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium) },
                             supportingContent = {
+                                val detail = if (email == contact.label()) contact.phones.firstOrNull()?.value.orEmpty() else email
                                 Column {
-                                    if (contact.trusted == true) Text("✓ Trusted", color = MaterialTheme.colorScheme.primary,
-                                        fontWeight = FontWeight.SemiBold)
-                                    if (contact.phones.isNotEmpty()) Text(contact.phones.joinToString(" · ") { it.value })
+                                    if (detail.isNotEmpty()) Text(detail, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    if (contact.trusted == true) Text("✓ Trusted", color = MaterialTheme.colorScheme.primary)
                                 }
                             },
+                            trailingContent = {
+                                if (!mail.viewingMode && email.isNotBlank()) IconButton(onClick = {
+                                    if (contact.emails.size > 1) selected = contact
+                                    else mail.compose(ComposeRequest.New(to = listOf(ApiAddress(contact.displayName.orEmpty(), email))))
+                                }) { Icon(Icons.Default.Email, "Compose to " + contact.label()) }
+                            },
                         )
-                        Row(Modifier.padding(horizontal = 8.dp)) {
-                            if (autoSaved && contact.autoCreated) {
-                                TextButton(enabled = saving == null, onClick = { updateContact(contact) }) { Text("Keep") }
-                            }
-                            if (contact.trusted != null && contact.sentCount < 3) {
-                                TextButton(enabled = saving == null, onClick = { updateContact(contact, !contact.trusted) }) {
-                                    Text(if (contact.trusted) "Remove trust" else "Mark as trusted")
-                                }
-                            }
-                        }
-                        contact.emails.forEach { email ->
-                            ListItem(
-                                headlineContent = { Text(email) },
-                                trailingContent = {
-                                    if (!mail.viewingMode) IconButton(onClick = {
-                                        mail.compose(ComposeRequest.New(to = listOf(ApiAddress(contact.displayName.orEmpty(), email))))
-                                    }) { Icon(Icons.Filled.Edit, "Compose to $email") }
-                                },
-                            )
-                        }
-                        HorizontalDivider()
                     }
                 }
             }
@@ -125,6 +141,55 @@ fun ContactsScreen(vm: AppViewModel, mail: MailViewModel) {
                 )
                 TextButton(onClick = { retry++ }, modifier = Modifier.padding(horizontal = 12.dp)) { Text("Retry") }
             }
+        }
+    }
+}
+
+private fun ApiDirectoryContact.label() = displayName.orEmpty().ifBlank {
+    emails.firstOrNull().orEmpty().ifBlank { phones.firstOrNull()?.value ?: "Unnamed contact" }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ContactSheet(
+    mail: MailViewModel, name: String, emails: List<String>, phones: List<ApiDirectoryPhone> = emptyList(),
+    onClose: () -> Unit, actions: @Composable () -> Unit,
+) {
+    val context = LocalContext.current
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ContactAvatar(name, emails.firstOrNull().orEmpty())
+                Text(name, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                IconButton(onClick = onClose) { Icon(Icons.Default.Close, "Close contact") }
+            }
+            emails.filter { it.isNotBlank() }.forEach { address ->
+                HorizontalDivider()
+                Text(address, style = MaterialTheme.typography.bodyLarge)
+                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    if (!mail.viewingMode) TextButton(onClick = {
+                        onClose()
+                        mail.compose(ComposeRequest.New(to = listOf(ApiAddress(if (name == address) "" else name, address))))
+                    }) { Icon(Icons.Default.Email, null); Text(" Compose") }
+                    TextButton(onClick = {
+                        onClose()
+                        if (!mail.searchOpen) mail.openSearch()
+                        mail.runSearch("contact:$address")
+                    }) { Icon(Icons.Default.Search, null); Text(" Mail with") }
+                }
+            }
+            phones.filter { it.value.isNotBlank() }.forEach { phone ->
+                TextButton(onClick = {
+                    val uri = android.net.Uri.fromParts("tel", phone.value, null)
+                    try { context.startActivity(android.content.Intent(android.content.Intent.ACTION_DIAL, uri)) }
+                    catch (_: android.content.ActivityNotFoundException) {
+                        android.widget.Toast.makeText(context, "No dialer available", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }) { Icon(Icons.Default.Call, null); Text(" " + phone.value) }
+            }
+            HorizontalDivider()
+            actions()
         }
     }
 }

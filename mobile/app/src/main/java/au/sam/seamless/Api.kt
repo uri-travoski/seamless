@@ -82,6 +82,17 @@ class Api(
     fun loginMfa(baseUrl: String, token: String, code: String): ApiResult<LoginResponse> =
         call(baseUrl, "/api/login/mfa", json.encodeToString(MfaRequest(token, code.trim())), isLogin = true) { json.decodeFromString<LoginResponse>(it) }
 
+    fun securityStatus(baseUrl: String) = getJson(baseUrl, "/api/security") { json.decodeFromString<SecurityStatus>(it) }
+
+    fun startAuthenticator(baseUrl: String) = call(baseUrl, "/api/security/totp/start", "{}") {
+        json.decodeFromString<AuthenticatorSetup>(it)
+    }
+
+    fun confirmAuthenticator(baseUrl: String, code: String) =
+        call(baseUrl, "/api/security/totp/confirm", buildJsonObject { put("code", code) }.toString()) {
+            json.decodeFromString<RecoveryCodes>(it)
+        }
+
     fun logout(baseUrl: String): ApiResult<Unit> = call(baseUrl, "/api/logout", "{}", isLogin = true) { }
 
     fun mobileConfig(baseUrl: String): ApiResult<MobileConfig> = call(baseUrl, "/api/mobile/config", null) { json.decodeFromString<MobileConfig>(it) }

@@ -39,3 +39,7 @@ import kotlinx.serialization.Serializable
     val serverVersion: String = "",
     val mode: String = "live",
 )
+
+@Serializable data class SecurityStatus(val totp: Boolean, val recoveryCodesLeft: Int, val required: Boolean = false)
+@Serializable data class AuthenticatorSetup(val qr: String, val secret: String)
+@Serializable data class RecoveryCodes(val recoveryCodes: List<String>)

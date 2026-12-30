@@ -120,6 +120,27 @@ class ApiTest {
         assertTrue((api.login(base, "a@b.c", "x") as ApiResult.Failed).message.contains("problem"))
     }
 
+    @Test fun authenticatorSetupRequiresConfirmationAndPreservesLeadingZeros() {
+        server.enqueue(MockResponse().setBody("""{"totp":false,"recoveryCodesLeft":0,"required":true}"""))
+        val status = (api.securityStatus(base) as ApiResult.Ok).value
+        assertFalse(status.totp)
+        assertTrue(status.required)
+        assertEquals("/api/security", server.takeRequest().path)
+        server.enqueue(MockResponse().setBody("""{"qr":"data:image/png;base64,abc","secret":"TESTKEY","uri":"unused"}"""))
+        val setup = (api.startAuthenticator(base) as ApiResult.Ok).value
+        assertEquals("TESTKEY", setup.secret)
+        assertTrue(setup.qr.startsWith("data:image/png"))
+        assertEquals("/api/security/totp/start", server.takeRequest().path)
+        server.enqueue(MockResponse().setResponseCode(400).setBody("""{"error":"code did not match"}"""))
+        assertTrue(api.confirmAuthenticator(base, "000000") is ApiResult.Failed)
+        server.takeRequest()
+        server.enqueue(MockResponse().setBody("""{"ok":true,"recoveryCodes":["one","two"]}"""))
+        assertEquals(listOf("one","two"), (api.confirmAuthenticator(base, "012345") as ApiResult.Ok).value.recoveryCodes)
+        val req = server.takeRequest()
+        assertEquals("/api/security/totp/confirm", req.path)
+        assertEquals("""{"code":"012345"}""", req.body.readUtf8())
+    }
+
     @Test fun mfaStepAndCookieSession() {
         server.enqueue(MockResponse().setBody("{\"ok\":false,\"mfaRequired\":true,\"mfaToken\":\"t1\"}"))
         val l = (api.login(base, "a@b.c", "pw") as ApiResult.Ok).value

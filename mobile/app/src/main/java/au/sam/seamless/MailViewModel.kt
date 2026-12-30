@@ -198,6 +198,20 @@ class MailViewModel(
     }
 
     // ---- search flow ----
+    fun saveSender(message: ApiEmail) {
+        val sender = message.from.firstOrNull() ?: return
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { api.addSender(base, sender, message.accountId) }
+            val text = when (result) {
+                is ApiResult.Ok -> "Saved to My Contacts"
+                is ApiResult.Network -> result.message
+                is ApiResult.Failed -> result.message
+                ApiResult.Unauthorized -> return@launch onSignedOut()
+            }
+            snacks.emit(Snack(text))
+        }
+    }
+
     fun openSearch() {
         searchOpen = true; searchText = ""; searched = false; recent = session.recentSearches
         viewerConnected = false

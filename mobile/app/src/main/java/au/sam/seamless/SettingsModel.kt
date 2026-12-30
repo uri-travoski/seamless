@@ -25,6 +25,10 @@ class SettingsModel(
 ) {
     private val base get() = session.serverUrl
 
+    var authenticator by mutableStateOf<AuthenticatorFlow?>(null); private set
+    fun openAuthenticator() { authenticator = AuthenticatorFlow(api, base, scope).also { it.load() } }
+    fun closeAuthenticator() { authenticator = null }
+
     var theme by mutableStateOf(session.theme); private set
     var textDelta by mutableStateOf(session.textDelta); private set
     var swipeRight by mutableStateOf(SwipeAction.of(session.swipeRight, SwipeAction.Archive)); private set

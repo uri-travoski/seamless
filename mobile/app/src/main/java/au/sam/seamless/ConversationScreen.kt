@@ -173,10 +173,8 @@ private fun ThreadList(mail: MailViewModel, conv: ConversationViewModel, api: Ap
 
 @Composable
 private fun SenderAvatar(e: ApiEmail) {
-    val c = parseColor(e.accountColor, MaterialTheme.colorScheme.primary)
-    Box(Modifier.size(40.dp).clip(CircleShape).background(c), contentAlignment = Alignment.Center) {
-        Text(ConvFormat.initial(e), color = Color.White, fontWeight = FontWeight.Medium)
-    }
+    ContactAvatar(e.sender, e.from.firstOrNull()?.email.orEmpty())
+
 }
 
 @Composable
