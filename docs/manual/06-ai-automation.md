@@ -16,7 +16,7 @@ Seamless files and cleans up mail automatically. Every incoming message runs thr
 
 ## AI providers
 
-**Settings > AI** connects any OpenAI-compatible endpoint(s), mapped per task: **classify**, **embed**, **summarize**, and **draft**. Without AI, deterministic rules still work and ambiguous mail simply waits in Review. A per-user monthly budget caps spend; over budget, only rules and embeddings run.
+**Settings > AI** connects any OpenAI-compatible endpoint(s), mapped per task: **classify**, **embed**, **summarise**, and **draft**. Without AI, deterministic rules still work and ambiguous mail simply waits in Review. A per-user monthly budget caps spend; over budget, only rules and embeddings run.
 
 ## Retention: keep only what is worth keeping
 

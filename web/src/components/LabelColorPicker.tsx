@@ -57,14 +57,14 @@ export default function LabelColorPicker({ label, dotSize = 14, stop, className 
       });
       await refreshLabels();
     } catch (e: any) {
-      toast(e?.message ?? 'Color change failed', 'error');
+      toast(e?.message ?? 'Colour change failed', 'error');
     }
   };
 
   return (
     <span className={`label-color ${className ?? ''}`} style={{ display: 'inline-flex', flex: '0 0 auto' }}>
       <button className="label-dot dot-btn" style={{ background: label.color, width: dotSize, height: dotSize }}
-        title="Change color" aria-label={`Change color for ${label.name}`}
+        title="Change colour" aria-label={`Change colour for ${label.name}`}
         onClick={(e) => { if (stop) e.stopPropagation(); anchor ? setAnchor(null) : openAt(e.currentTarget); }} />
       {anchor && createPortal(
         <>

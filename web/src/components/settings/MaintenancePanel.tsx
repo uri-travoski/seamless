@@ -106,7 +106,7 @@ export default function MaintenancePanel() {
 
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
         <button className="btn" disabled={!!busy} onClick={() => void runAll()}>{busy === 'all' ? 'Running…' : 'Run all safe cleanups'}</button>
-        <button className="btn ghost" disabled={!!busy} onClick={() => void runNow(task('analyze'))}>Analyze now</button>
+        <button className="btn ghost" disabled={!!busy} onClick={() => void runNow(task('analyze'))}>Analyse now</button>
         <button className="btn ghost" disabled={!!busy} onClick={() => void runNow(task('vacuum'))}>Vacuum now</button>
         <button className="btn ghost" disabled={!!busy} onClick={() => void findOrphans()}>Find orphaned files</button>
         <button className="btn ghost" disabled={!!busy} onClick={() => void runNow(task('reindex'))} title={data.bloatedIndexes.length ? `${data.bloatedIndexes.length} index(es) over 40% bloat` : 'No index is bloated'}>Rebuild bloated indexes{data.bloatedIndexes.length ? ` (${data.bloatedIndexes.length})` : ''}</button>

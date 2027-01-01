@@ -483,7 +483,12 @@ export default function MessageList() {
       else if (k === 's') { handled(); actions.star(sel); }
       else if (k === 'I') { handled(); actions.markRead(sel, true); }
       else if (k === 'U') { handled(); actions.markRead(sel, false); if (opened) void st.select(null); }
-      else if (k === 'r') { handled(); actions.reply(sel); }
+      else if (k === 'r') {
+        handled();
+        const start = opened && document.querySelector<HTMLButtonElement>('.read-pane .inline-reply-start');
+        if (start) start.click();
+        else actions.reply(sel);
+      }
       else if (k === 'a') { handled(); actions.replyAll(sel); }
       else if (k === 'f') { handled(); actions.forward(sel); }
       else if (k === 'b') {
@@ -665,7 +670,7 @@ export function MoveMenu({ onPick, targets = [['u:inbox', 'Inbox'], ['u:archive'
   }, [open]);
   return (
     <div className="label-menu" ref={ref}>
-      <button className={`icon-btn ${open ? 'active' : ''}`} title="Move to" onClick={() => setOpen(!open)}><InboxIcon /></button>
+      <button className={`icon-btn ${open ? 'active' : ''}`} aria-label="Move to" title="Move to" onClick={() => setOpen(!open)}><InboxIcon /></button>
       {open && (
         <div className="dropdown">
           <div className="switch-head">Move to</div>

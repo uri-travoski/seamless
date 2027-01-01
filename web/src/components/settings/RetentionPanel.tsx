@@ -1,4 +1,4 @@
-/** Trash, retention and automatic clean-up (lives in Settings → Storage). Per user; shown to everyone. */
+/** Bin, retention and automatic clean-up (lives in Settings → Storage). Per user; shown to everyone. */
 import { useEffect, useState } from 'react';
 import { api } from '../../api/client.ts';
 
@@ -21,16 +21,16 @@ export default function RetentionPanel() {
       const stats = await api.post<{ trashed: number; purged: number; dryRun: number }>('/api/retention/sweep');
       setSweepResult(settings?.dryRun
         ? `Dry run: ${stats.dryRun} actions logged (nothing moved). See Logs.`
-        : `Swept: ${stats.trashed} to Trash, ${stats.purged} purged.`);
+        : `Swept: ${stats.trashed} to Bin, ${stats.purged} purged.`);
     } finally { setBusy(false); }
   };
 
   return (
     <section className="settings-section" id="trash-retention" tabIndex={-1} style={{ marginTop: 28 }}>
-      <h3 style={{ fontSize: 16 }}>Trash &amp; retention</h3>
+      <h3 style={{ fontSize: 16 }}>Bin &amp; retention</h3>
       <p className="settings-desc">
-        Deleted mail, the Bin / Recycle Bin / Trash, and how long things are kept. Runs hourly: mail whose label countdown
-        expired moves to Trash (recoverable), and swept Trash older than the grace window is purged. Protected labels,
+        Deleted mail, the Bin, and how long things are kept. Runs hourly: mail whose label countdown
+        expired moves to Bin (recoverable), and swept Bin older than the grace window is purged. Protected labels,
         starred/unread-by-you mail and anything you restored are never touched.
       </p>
       {settings && (
@@ -41,11 +41,11 @@ export default function RetentionPanel() {
           </label>
           {!settings.dryRun && (
             <p style={{ color: '#c62828', fontSize: 12.5, margin: '6px 0 0' }}>
-              Live mode: the sweep really moves mail to Trash and purges old swept Trash.
+              Live mode: the sweep really moves mail to Bin and purges old swept Bin.
             </p>
           )}
           <div style={{ display: 'flex', gap: 18, marginTop: 12 }}>
-            <div className="field"><label>Empty Trash after (days)</label>
+            <div className="field"><label>Empty Bin after (days)</label>
               <input className="text-input" type="number" min={1} style={{ width: 90 }} value={settings.trashDays}
                 onChange={(e) => void saveSettings({ trashDays: Number(e.target.value) || 30 })} /></div>
             <div className="field"><label>Auto-clear logs after (days)</label>

@@ -376,7 +376,7 @@ export default function AccountSettings() {
         </label>
 
         <h3>Options</h3>
-        <div className="field"><label>Account color (unified inbox marker)</label>
+        <div className="field"><label>Account colour (unified inbox marker)</label>
           <div className="swatches">
             {COLORS.map((c) => (
               <button key={c} className={`swatch ${form.color === c ? 'on' : ''}`} style={{ background: c }} onClick={() => f('color', c)} aria-label={c} />
@@ -389,7 +389,7 @@ export default function AccountSettings() {
         </label>
         <label className="checkbox-line">
           <input type="checkbox" checked={form.aiCategorize} onChange={(e) => f('aiCategorize', e.target.checked)} />
-          AI-categorize incoming mail into labels (needs an AI provider under Settings → AI)
+          AI-categorise incoming mail into labels (needs an AI provider under Settings → AI)
         </label>
 
         <div style={{ display: 'flex', gap: 8, marginTop: 18, alignItems: 'center' }}>

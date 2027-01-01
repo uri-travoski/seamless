@@ -181,6 +181,10 @@ export async function getEmailBody(userId: number, emailId: string, allowRemote:
     note: await getNote(userId, emailId),
     attachments,
     headers: {
+      // Header claims only. Never use these for trust or authorisation.
+      mailedBy: parsed.headerLines.find(h => h.key === 'return-path')?.line.match(/@([\w.-]+)>/)?.[1],
+      signedBy: parsed.headerLines.find(h => h.key === 'dkim-signature')?.line.match(/(?:;|:)\s*d=([\w.-]+)/i)?.[1],
+      transport: parsed.headerLines.find(h => h.key === 'received')?.line.match(/\b(?:TLSv?[\d.]+|ESMTPSA?)\b/i)?.[0],
       deliveredTo: row.delivered_to,
       messageId: row.message_id,
       listUnsubscribe: (parsed.headers.get('list-unsubscribe') as string | undefined) ?? null,

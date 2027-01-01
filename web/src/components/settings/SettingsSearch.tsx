@@ -35,7 +35,7 @@ export const ENTRIES: Omit<SettingsEntry, 'tabName'>[] = [
   { label: 'Two-factor authentication, sessions, password', target: 'two-factor', tab: 'security', words: '2fa totp google authenticator time based code qr setup key passkey sign out sessions' },
   { label: 'PGP and S/MIME keys', target: 'encryption-keys', tab: 'encryption', words: 'encrypt sign certificate p12 openpgp gpg' },
   { label: 'Rules', tab: 'rules', words: 'automation ai classify' },
-  { label: 'Trash retention (empty Trash after N days)', target: 'trash-retention', tab: 'storage', words: 'trash deleted recycle bin recycle-bin bin retention delete deleted mail purge empty auto delete older than days keep' },
+  { label: 'Bin retention (empty Bin after N days)', target: 'trash-retention', tab: 'storage', words: 'trash deleted recycle bin recycle-bin bin retention delete deleted mail purge empty auto delete older than days keep' },
   { label: 'Dry run (retention only logs, deletes nothing)', target: 'trash-retention', tab: 'storage', words: 'trash deleted recycle bin retention sweep test mode' },
   { label: 'Run the retention sweep now', target: 'trash-retention', tab: 'storage', words: 'trash deleted recycle bin retention purge clean up' },
   { label: 'Read later: archive after reading, delete after N days', tab: 'newsletters', words: 'unsubscribe newsletter archive after read retention deleted' },

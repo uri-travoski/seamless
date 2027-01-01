@@ -4,7 +4,7 @@ Click **Compose** (or **Reply** / **Forward** on an open message). Compose windo
 
 ## Quick reply in a thread
 
-In live Seamless, use **Reply to …** at the bottom of the conversation to reply to the last message. Check the **From** and **To** addresses above the reply. Use **Full formatting toolbar** to reveal more editing tools. You can also start a reply from the attachment, emoji or image buttons. The editor grows as you type and scrolls when it reaches its height limit. When the reply is ready, choose **Send** or **Discard**. **Open in composer** opens the same reply in the full editor, where you can change recipients or use the other sending tools. Quick reply uses the usual send countdown.
+In live Seamless, use **Reply to …** at the bottom of the conversation to reply to the last message. Check the **From** and **To** addresses above the reply. Use **Full formatting toolbar** to reveal more editing tools. Press **R** to start a quick reply in an open conversation. The attachment, emoji and image buttons appear once the editor opens. Choose **Reply all** or **Forward** to open the full composer. The editor grows as you type and scrolls when it reaches its height limit. When the reply is ready, choose **Send** or **Discard**. **Open in composer** opens the same reply in the full editor, where you can change recipients or use the other sending tools. Quick reply uses the usual send countdown.
 
 ## From, recipients, subject
 

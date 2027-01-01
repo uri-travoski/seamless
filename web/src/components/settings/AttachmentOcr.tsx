@@ -33,7 +33,7 @@ export default function AttachmentOcr() {
   return (
     <section className="health-card">
       <h3>Scanned attachment search</h3>
-      <p className="dim">Recognize English text in attached images and scanned PDFs on this server.</p>
+      <p className="dim">Recognise English text in attached images and scanned PDFs on this server.</p>
       {mailboxes.map((mailbox) => (
         <label key={mailbox.id} className="checkbox-line">
           <input type="checkbox" checked={mailbox.attachment_ocr} disabled={busy !== null}

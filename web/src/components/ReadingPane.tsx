@@ -22,17 +22,17 @@ import { FollowupBanner } from './FollowupMenu.tsx';
 import LabelPicker from './LabelPicker.tsx';
 import { readableTextOn } from './LabelColorPicker.tsx';
 import { EmailMenuItems } from './EmailMenu.tsx';
-import { actions, runBulk, type BulkAction } from '../state/actions.ts';
+import { actions } from '../state/actions.ts';
 import { ComposeWindow } from './ComposeDock.tsx';
-import type { InlineReplyAction } from './ComposeWindow.tsx';
+
 import { MoveMenu } from './MessageList.tsx';
 import {
-  EyeIcon, ImageIcon, AttachIcon, PencilIcon, ReplyIcon, ReplyAllIcon, ForwardIcon,
-  EnvelopeOpenIcon, BackIcon, ArchiveIcon, ArchiveToolbarIcon, JunkIcon, TrashIcon, EnvelopeIcon, SparkleIcon, CloseIcon,
-  KebabIcon, SourceIcon, NoteIcon, ScheduledIcon, RestoreMailIcon, StarIcon, InboxIcon, ShieldWarnIcon, SidebarCollapseIcon,
-  SnoozeIcon, CaretDownIcon, CaretUpIcon,
+  DownloadIcon, EyeIcon, ImageIcon, AttachIcon, PencilIcon, ReplyIcon, ReplyAllIcon, ForwardIcon,
+  EnvelopeOpenIcon, BackIcon, ArchiveToolbarIcon, JunkIcon, TrashIcon, EnvelopeIcon, SparkleIcon, CloseIcon,
+  KebabIcon, SourceIcon, NoteIcon, ScheduledIcon, RestoreMailIcon, StarIcon, ShieldWarnIcon, SidebarCollapseIcon,
+  SnoozeIcon, CaretDownIcon,
 } from '../icons.tsx';
-import { IconContext, Smiley } from '@phosphor-icons/react';
+import { IconContext } from '@phosphor-icons/react';
 import SharedThread from './SharedThread.tsx';
 import InviteCard from './InviteCard.tsx';
 import ImageLightbox, { type ImagePreview } from './ImageLightbox.tsx';
@@ -46,11 +46,11 @@ function fmtSize(bytes: number): string {
 function PlainBody({ text }: { text: string }) {
   const lines = text.split(/\r?\n/);
   const quote = lines.findIndex((line, i) => i > 0 && (/^On .+ wrote:\s*$/.test(line) || /^-{2,} Original Message -{2,}$/.test(line) || /^\s*>/.test(line)));
-  const signature = lines.findIndex((line, i) => i > 0 && /^-- $/.test(line) && (quote < 0 || i < quote));
+  const signature = lines.findIndex((line, i) => i > 0 && /^(?:-- |(?:kind regards|regards|sincerely|best regards|cheers),?\s*$)/i.test(line) && (quote < 0 || i < quote));
   const end = signature >= 0 ? signature : quote >= 0 ? quote : lines.length;
   return <div className="plain">
     <div>{lines.slice(0, end).join('\n').trimEnd()}</div>
-    {signature >= 0 && <details className="read-fold"><summary>Signature</summary>{lines.slice(signature, quote < 0 ? undefined : quote).join('\n')}</details>}
+    {signature >= 0 && <div className="read-fold">{lines.slice(signature, quote < 0 ? undefined : quote).join('\n')}</div>}
     {quote >= 0 && <details className="read-fold"><summary>Quoted text</summary>{lines.slice(quote).join('\n')}</details>}
   </div>;
 }
@@ -71,7 +71,7 @@ function HtmlBody({ html, fontSize, fontFamily, bundledInter, blockLinks = false
   const doc = `<!doctype html><html><head><meta charset="utf-8"><base target="_blank"><style>
     ${fontImport}
     html { background: #ffffff; }
-    body { margin: 0; padding: 2px 4px; font-family: ${stack}; background: #ffffff;
+    body { margin: 0; padding: 2px 0; font-family: ${stack}; background: #ffffff;
       font-size: ${fontSize}px; line-height: 1.55; color: #23282e; word-wrap: break-word; }
     img { max-width: 100%; height: auto; }
     img[data-preview-filename] {
@@ -233,7 +233,7 @@ function ReviewBanner({ email }: { email: ApiEmail }) {
       <div className="review-actions">
         <button className="btn" onClick={() => void resolve(null)}>Keep as is</button>
         <button className="btn" onClick={() => setPicking((v) => !v)}>Label…</button>
-        <button className="btn danger" onClick={() => { void resolve(null); destroy(email.id); }}>Trash</button>
+        <button className="btn danger" onClick={() => { void resolve(null); destroy(email.id); }}>Move to Bin</button>
       </div>
       {picking && (
         <div className="review-labels">
@@ -338,7 +338,57 @@ function TeachPanel({ email, onClose }: { email: ApiEmail; onClose: () => void }
 }
 
 
-function MessageCard({ email, expanded, onToggle, onInspect, detailsHost, request, teamNotesRef }: {
+function EnvelopeDetails({ email, body, when }: { email: ApiEmail; body?: ApiEmailBody | null; when: string }) {
+  const pop = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const panel = pop.current!;
+    const anchor = trigger.current!.getBoundingClientRect();
+    panel.style.left = Math.max(8, Math.min(anchor.left, innerWidth - panel.offsetWidth - 8)) + 'px';
+    panel.style.top = Math.max(8, Math.min(anchor.bottom + 4, innerHeight - panel.offsetHeight - 8)) + 'px';
+    const close = () => setOpen(false);
+    const outside = (event: Event) => {
+      const node = event.target as Node;
+      if (!panel.contains(node) && !trigger.current?.contains(node)) close();
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { event.stopPropagation(); close(); trigger.current?.focus(); }
+    };
+    document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('scroll', outside, true);
+    document.addEventListener('keydown', escape, true);
+    window.addEventListener('blur', close);
+    window.addEventListener('resize', close);
+    return () => {
+      document.removeEventListener('pointerdown', outside, true);
+      document.removeEventListener('scroll', outside, true);
+      document.removeEventListener('keydown', escape, true);
+      window.removeEventListener('blur', close);
+      window.removeEventListener('resize', close);
+    };
+  }, [open, body]);
+  const addresses = (list: ApiEmail['from']) => list.map(a => a.name ? `${a.name} <${a.email}>` : a.email).join(', ');
+  const h = body?.headers;
+  const fields = [
+    ['From', addresses(email.from)], ['Reply-to', addresses(email.replyTo)], ['To', addresses(email.to)],
+    ['Cc', addresses(email.cc)], ['Delivered to', h?.deliveredTo || email.accountEmail],
+    ['Date', when], ['Subject', email.subject], ['Mailed by', h?.mailedBy],
+    ['Signed by', h?.signedBy], ['Transport', h?.transport],
+  ];
+  return <>
+    <button className="icon-btn" ref={trigger} aria-expanded={open} aria-label="Delivery details" title="Delivery details"
+      onClick={() => setOpen(!open)}><CaretDownIcon size={13} /></button>
+    {open && createPortal(<div className="dropdown envelope-details" role="dialog" aria-label="Delivery details" ref={pop}>
+      <dl>{fields.map(([key, value]) => value && <div key={key}><dt className="dim">{key}</dt><dd>{value}</dd></div>)}</dl>
+      {(h?.mailedBy || h?.signedBy || h?.transport) && <small className="dim">Mail and signing domains and transport are reported by message headers and have not been verified.</small>}
+    </div>, document.body)}
+  </>;
+}
+
+function MessageCard({ heading, footer, multiple, email, expanded, onToggle, onInspect, detailsHost, request, teamNotesRef }: {
+  heading?: React.ReactNode; footer?: React.ReactNode; multiple: boolean;
   email: ApiEmail;
   expanded: boolean;
   onToggle: () => void;
@@ -349,7 +399,7 @@ function MessageCard({ email, expanded, onToggle, onInspect, detailsHost, reques
 }) {
   const viewing = useSession((s) => s.mode === 'viewing');
   const settings = useSession((s) => s.settings);
-  const openReply = useCompose((s) => s.openReply);
+
   const openDraft = useCompose((s) => s.openDraft);
   const [body, setBody] = useState<ApiEmailBody | null>(null);
   const [remoteLoaded, setRemoteLoaded] = useState(false);
@@ -408,40 +458,43 @@ function MessageCard({ email, expanded, onToggle, onInspect, detailsHost, reques
   const receivedAt = new Date(email.receivedAt);
   const when = receivedAt.toLocaleString(displayLocale(), { timeZone: displayZone(), dateStyle: 'medium', timeStyle: 'short' });
 
+  const [preview, setPreview] = useState<string>();
   return (
     <article className={`msg-card${detailsHost ? ' details-current' : ''}`} data-message-id={email.id} data-expanded={expanded}>
+      {heading}
       <div className="card-head">
-        <button className="card-sender" type="button" aria-expanded={expanded} onClick={onToggle}>
+        <div className="card-sender">
           <span className="avatar" style={{ background: email.accountColor }} aria-hidden="true">{initials}</span>
-          <span className="card-sender-copy">
-            <span className="card-sender-line">
+          <div className="card-sender-copy">
+            <button className="card-sender-line" aria-expanded={expanded} onClick={onToggle}>
               <strong className="card-sender-name">{from?.name || (expanded ? from?.email : from?.email?.split('@')[0]) || 'Unknown sender'}</strong>
               {expanded && from?.name && from.email && <span className="card-sender-address" title={from.email}>&lt;{from.email}&gt;</span>}
               {!expanded && recipientHint && <span className="card-recipient-hint">to {recipientHint}</span>}
-            </span>
-            {expanded && <span className="card-recipient-hint">To {email.to.map((address) => address.name || address.email).join(', ') || '—'} · via {email.accountEmail}</span>}
+            </button>
+            {expanded && <div className="recipient-line">
+              <span className="card-recipient-hint">To: {email.to.map(a => a.name?.replace(/\.+$/, '') || a.email).join(', ') || '—'} · via {email.accountEmail}</span>
+              <EnvelopeDetails email={email} body={body} when={when} />
+            </div>}
             {!expanded && <span className="card-collapsed-preview">{email.preview}</span>}
-          </span>
+          </div>
           <time className="when" dateTime={email.receivedAt} title={when}>
             <span className="card-full-time">{when}</span>
             <span className="card-short-time">{receivedAt.toLocaleTimeString(displayLocale(), { timeZone: displayZone(), timeStyle: 'short' })}</span>
           </time>
-        </button>
+        </div>
         <div className="card-context">
-          <button className="icon-btn" title="Star message" aria-label="Star message" aria-pressed={!!email.keywords.$flagged}
-            onClick={() => actions.star(email.id)}><StarIcon weight={email.keywords.$flagged ? 'fill' : 'regular'} /></button>
-          {expanded && <button className="icon-btn" title="Personal note for this message" aria-label="Personal note for this message"
-            onClick={(event) => {
-              onInspect('note', event.currentTarget);
-            }}><NoteIcon weight={email.hasNote ? 'fill' : 'regular'} /></button>}
+          {multiple && <button className="icon-btn" title="Star message" aria-label="Star message" aria-pressed={!!email.keywords.$flagged}
+            onClick={() => actions.star(email.id)}><StarIcon weight={email.keywords.$flagged ? 'fill' : 'regular'} /></button>}
+
           {!expanded && email.hasAttachment && <button className="icon-btn" title="Open attachments" aria-label="Open attachments" onClick={onToggle}><AttachIcon /></button>}
           {expanded && !viewing && !email.keywords.$draft && <>
             <button className="icon-btn" title="Reply" aria-label="Reply" onClick={() => actions.reply(email.id)}><ReplyIcon /></button>
             <button className="icon-btn" title="Reply all" aria-label="Reply all" onClick={() => actions.replyAll(email.id)}><ReplyAllIcon /></button>
+            <button className="icon-btn" title="Forward" aria-label="Forward" onClick={() => actions.forward(email.id)}><ForwardIcon /></button>
           </>}
         </div>
         <div className="card-kebab" ref={menuRef} onClick={(e) => e.stopPropagation()}>
-          <button className={`icon-btn ${menuOpen ? 'active' : ''}`} title="More" onClick={() => setMenuOpen((v) => !v)}><KebabIcon /></button>
+          <button className={`icon-btn ${menuOpen ? 'active' : ''}`} aria-label="More message actions" title="More message actions" onClick={() => setMenuOpen((v) => !v)}><KebabIcon /></button>
           {menuOpen && (
             <div className="dropdown card-menu" role="menu">
               <button className="side-item" role="menuitem" onClick={(event) => inspect('metadata', event)}><SourceIcon /> Headers &amp; Technical Details</button>
@@ -482,7 +535,7 @@ function MessageCard({ email, expanded, onToggle, onInspect, detailsHost, reques
           <div className="msg-body">
             {!body && <div style={{ color: 'var(--md-text-faint)', fontSize: 13 }}>Loading…</div>}
             {body && (body.html
-              ? <HtmlBody html={body.html} fontSize={settings.fontSize} fontFamily={settings.fontFamily} bundledInter={settings.theme === 'ansa' && (!settings.fontFamily || settings.fontFamily === 'Inter')} blockLinks={email.risk?.level === 'high' && !linksOn} onPreview={setImagePreview} />
+              ? <HtmlBody html={body.html} fontSize={settings.fontSize === 16 ? 15 : settings.fontSize} fontFamily={settings.fontFamily} bundledInter={settings.theme === 'ansa' && (!settings.fontFamily || settings.fontFamily === 'Inter')} blockLinks={email.risk?.level === 'high' && !linksOn} onPreview={setImagePreview} />
               : <PlainBody text={body.text ?? '(empty message)'} />)}
           </div>
           {body && body.attachments.length > 0 && (
@@ -490,38 +543,39 @@ function MessageCard({ email, expanded, onToggle, onInspect, detailsHost, reques
               {body.attachments.map((a) => {
                 const url = `/api/blob/${email.id}/${a.partId}`;
                 const hasThumbnail = (a.imagePreview || a.pdfPreview) && !failedThumbnails.has(a.partId);
-                const tile = (
-                  <>
+                const kind = a.contentType === 'application/pdf' ? 'PDF' : a.filename.split('.').pop()!.slice(0, 6).toUpperCase();
+                const show = () => a.imagePreview ? setImagePreview({ url, filename: a.filename }) : setPreview(preview === url ? undefined : url);
+                return <div className="att-tile" key={a.partId}>
+                  <button className="attachment-open" title={a.filename} onClick={show}>
                     <span className="att-preview">
                       {hasThumbnail
                         ? <img src={url + '?thumbnail=1'} alt="" loading="lazy"
                             onError={() => setFailedThumbnails((old) => new Set(old).add(a.partId))} />
                         : <AttachIcon size={27} aria-hidden="true" />}
+                      <small className="mbx-chip">{kind}</small>
                     </span>
-                    <span className="att-file-name">{a.filename}</span>
-                    <span className="size">{fmtSize(a.size)}</span>
-                  </>
-                );
-                if (a.imagePreview) {
-                  return (
-                    <button key={a.partId} className="att-tile image-thumb" type="button" aria-label={`Preview ${a.filename}`} title={a.filename}
-                      onClick={() => setImagePreview({ url, filename: a.filename })}>
-                      {tile}
-                    </button>
-                  );
-                }
-                return (
-                  <a key={a.partId} className="att-tile" href={url + '?download=1'} aria-label={`Download ${a.filename}`} title={a.filename}>
-                    {tile}
-                  </a>
-                );
+                    <span className="attachment-info">
+                      <strong className="att-file-name">{a.filename}</strong>
+                      <span className="size">{fmtSize(a.size)} · {kind}</span>
+                    </span>
+                  </button>
+                  <button className="icon-btn" title="Preview" aria-label={`Preview ${a.filename}`} onClick={show}><EyeIcon /></button>
+                  <a className="icon-btn" title="Download" aria-label={`Download ${a.filename}`} href={url + '?download=1'}><DownloadIcon /></a>
+                </div>;
               })}
             </div>
           )}
+          {body?.attachments.map(a => {
+            const url = `/api/blob/${email.id}/${a.partId}`;
+            return preview === url && <section key={url}>
+              <button className="btn ghost small" onClick={() => setPreview(undefined)}>Close preview</button>
+              {a.pdfPreview ? <iframe title={a.filename} className="attachment-pdf" src={url} />
+                : <p>Preview unavailable for this file type. Download to open it.</p>}
+            </section>;
+          })}
           {imagePreview && <ImageLightbox image={imagePreview} onClose={() => setImagePreview(null)} />}
           {!viewing && !email.keywords.$draft && <QuickReplies email={email} />}
-          {!viewing && <div className="card-actions">
-            {email.keywords.$draft ? (
+          {!viewing && email.keywords.$draft && <div className="card-actions">
               <>
                 <button className="btn" disabled={!body || discardingDraft} onClick={() => body && void openDraft(email, body)}><PencilIcon /> Edit draft</button>
                 {email.mailboxRole === 'drafts' && <button className="btn" disabled={discardingDraft} onClick={async () => {
@@ -530,17 +584,12 @@ function MessageCard({ email, expanded, onToggle, onInspect, detailsHost, reques
                   setDiscardingDraft(false);
                 }}><TrashIcon /> Discard</button>}
               </>
-            ) : (
-              <>
-                <button className="btn" onClick={() => void openReply(email, 'reply')}><ReplyIcon /> Reply</button>
-                <button className="btn" onClick={() => void openReply(email, 'replyAll')}><ReplyAllIcon /> Reply all</button>
-                <button className="btn" onClick={() => void openReply(email, 'forward')}><ForwardIcon /> Forward</button>
-              </>
-            )}
+
           </div>}
 
         </>
       )}
+      {footer}
     </article>
   );
 }
@@ -557,7 +606,7 @@ function ToolbarMore({ email, onTeach }: { email: ApiEmail; onTeach?: () => void
   }, [open]);
   return (
     <div className="label-menu more-menu" ref={ref}>
-      <button className={`icon-btn ${open ? 'active' : ''}`} title="More actions" aria-haspopup="menu" onClick={() => setOpen((v) => !v)}><KebabIcon /></button>
+      <button className={`icon-btn ${open ? 'active' : ''}`} title="More actions" aria-label="More actions" aria-haspopup="menu" onClick={() => setOpen((v) => !v)}><KebabIcon /></button>
       {open && <div className="dropdown reader-overflow" role="menu">
         <EmailMenuItems email={email} close={() => setOpen(false)} reader onTeach={onTeach} />
         {onTeach && <ConnectorButtons emailId={email.id} />}
@@ -627,16 +676,13 @@ function InlineReply({ email }: { email: ApiEmail }) {
   const thread = `${email.accountId}:${email.threadId}`;
   const draft = useCompose((state) => state.windows.find((entry) => entry.inlineThread === thread));
   const [opening, setOpening] = useState(false);
-  const [initialAction, setInitialAction] = useState<InlineReplyAction>();
-  const attachments = useRef<HTMLInputElement>(null);
-  const image = useRef<HTMLInputElement>(null);
+
   const identities = useCompose((state) => state.identities);
   const own = new Set(identities.map((identity) => identity.email.toLowerCase()));
   const replyTo = email.replyTo.length ? email.replyTo : email.from;
   const recipient = replyTo.find((address) => !own.has(address.email.toLowerCase())) ?? email.to[0];
   const name = recipient?.name || recipient?.email || 'sender';
-  const start = async (action?: InlineReplyAction) => {
-    setInitialAction(action);
+  const start = async () => {
     setOpening(true);
     try { await useCompose.getState().openReply(email, 'reply', undefined, thread); }
     finally { setOpening(false); }
@@ -645,29 +691,13 @@ function InlineReply({ email }: { email: ApiEmail }) {
   return (
     <div className="inline-reply-dock">
       {draft ? <Suspense fallback={<p role="status">Opening reply…</p>}>
-        <ComposeWindow key={draft.key} draft={draft} inline initialAction={initialAction} />
+        <ComposeWindow key={draft.key} draft={draft} inline />
       </Suspense> : (
         <div className="inline-compose inline-reply-idle" aria-label="Quick reply" aria-busy={opening}>
-          <span className="inline-reply-avatar" style={{ background: email.accountColor }} aria-hidden="true">{name.trim().charAt(0).toUpperCase()}</span>
+          <ReplyIcon />
           <button className="inline-reply-start" onClick={() => void start()} disabled={opening}>{opening ? 'Opening reply…' : `Reply to ${name}…`}</button>
-          <div className="inline-compose-controls">
-            <button className="icon-btn" aria-label="Expand formatting toolbar" title="Expand formatting toolbar" disabled={opening} onClick={() => void start({ kind: 'formatting' })}><CaretUpIcon /></button>
-            <button className="icon-btn" aria-label="Attach files" title="Attach files" disabled={opening} onClick={() => attachments.current?.click()}><AttachIcon /></button>
-            <input ref={attachments} type="file" multiple hidden onChange={(event) => {
-              const files = Array.from(event.target.files ?? []);
-              if (files.length) void start({ kind: 'attachments', files });
-              event.target.value = '';
-            }} />
-            <button className="icon-btn" aria-label="Insert emoji" title="Insert emoji" disabled={opening} onClick={() => void start({ kind: 'emoji' })}><Smiley /></button>
-            <button className="icon-btn" aria-label="Insert image" title="Insert image" disabled={opening} onClick={() => image.current?.click()}><ImageIcon /></button>
-            <input ref={image} type="file" accept="image/*" hidden onChange={(event) => {
-              const file = event.target.files?.[0];
-              if (file) void start({ kind: 'image', file });
-              event.target.value = '';
-            }} />
-            <button className="btn primary" disabled>Send</button>
-            <button className="btn" disabled>Discard</button>
-          </div>
+          <button className="btn ghost small" onClick={() => actions.replyAll(email.id)}>Reply all</button>
+          <button className="btn ghost small" onClick={() => actions.forward(email.id)}>Forward</button>
         </div>
       )}
     </div>
@@ -684,12 +714,12 @@ export default function ReadingPane() {
   const markRead = useMail((s) => s.markRead);
   const applyLabels = useMail((s) => s.applyLabels);
   const labels = useMail((s) => s.labels);
-  const checked = useMail((s) => s.checked);
-  const allMatching = useMail((s) => s.allMatching);
+  const collapsed = useSession(s => s.settings.sidebarCollapsed);
+  const saveSettings = useSession(s => s.saveSettings);
   const mailboxes = useMail((s) => s.mailboxes);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [summary, setSummary] = useState<string | null>(null);
-  const [summarizing, setSummarizing] = useState(false);
+  const [summarizing, setSummarising] = useState(false);
   const [teachOpen, setTeachOpen] = useState(false);
   const readScroll = useRef<HTMLDivElement>(null);
   const detailsTrigger = useRef<HTMLButtonElement>(null);
@@ -797,33 +827,25 @@ export default function ReadingPane() {
   const today = dayKey(lastAt) === dayKey(new Date());
   const lastTime = today ? `Today, ${lastAt.toLocaleTimeString(displayLocale(), { timeZone: displayZone(), timeStyle: 'short' })}`
     : lastAt.toLocaleString(displayLocale(), { timeZone: displayZone(), dateStyle: 'medium', timeStyle: 'short' });
-  const bulk = allMatching || checked.size > 0;
-  const act = (verb: BulkAction, single: () => void, value?: string | number) => bulk ? void runBulk(verb, value) : single();
+
   const canFile = !selected.imapBackup;
   const canSnooze = !viewing && selected.mailboxRole === 'inbox';
-  const markAsRead = bulk
-    ? allMatching || [...checked].some((id) => emails[id]?.keywords.$seen !== true)
-    : selected.keywords.$seen !== true;
+  const markAsRead = selected.keywords.$seen !== true;
   const readAction = markAsRead ? 'Mark read' : 'Mark unread';
-  const everyChecked = thread.length > 0 && thread.every((email) => checked.has(email.id));
-  const selectThread = (on: boolean) => {
-    const store = useMail.getState();
-    if (!on && allMatching) { store.clearChecked(); return; }
-    for (const email of thread) store.toggleChecked(email.id, on);
-  };
+
   const moveTargets: [string, string][] = [['u:inbox', 'Inbox'], ['u:archive', 'Archive'], ['u:junk', 'Spam'], ['u:trash', 'Bin'],
     ...mailboxes.filter((box) => box.accountId === selected.accountId && !box.role).map((box): [string, string] => [box.id, box.name])];
   const chips = selected.labelIds.map((id) => labels.find((l) => l.id === id)).filter(Boolean);
 
   const summarize = async () => {
-    setSummarizing(true);
+    setSummarising(true);
     try {
       const res = await api.post<{ summary: string }>('/api/ai/summarize', { threadId: selected.threadId });
       setSummary(res.summary);
     } catch (e: any) {
-      toast(e?.message ?? 'Summarize failed', 'error');
+      toast(e?.message ?? 'Summarise failed', 'error');
     } finally {
-      setSummarizing(false);
+      setSummarising(false);
     }
   };
 
@@ -837,60 +859,49 @@ export default function ReadingPane() {
           <div className="read-toolbar-group" role="group" aria-label="Message navigation">
             <button className="icon-btn" title="Back to list (u)" aria-label="Back to list" onClick={() => void select(null)}><BackIcon /></button>
           </div>
-          <div className="read-toolbar-group read-selection" role="group" aria-label="Bulk selection">
-            <label className="icon-btn" title="Select thread messages">
-              <input type="checkbox" className="row-check" aria-label="Select thread messages"
-                checked={everyChecked || allMatching} onChange={(event) => selectThread(event.target.checked)} />
-            </label>
-            <details className="label-menu">
-              <summary className="icon-btn" aria-label="Message selection options"><CaretDownIcon size={13} /></summary>
-              <div className="dropdown">
-                <button className="side-item" onClick={(event) => { useMail.getState().toggleChecked(selected.id, true); event.currentTarget.closest('details')?.removeAttribute('open'); }}>Select this message</button>
-                <button className="side-item" onClick={(event) => { selectThread(true); event.currentTarget.closest('details')?.removeAttribute('open'); }}>Select thread</button>
-                <button className="side-item" onClick={(event) => { useMail.getState().clearChecked(); event.currentTarget.closest('details')?.removeAttribute('open'); }}>Clear selection</button>
-              </div>
-            </details>
-          </div>
+
           <div className="read-toolbar-group" role="group" aria-label="Read and file message">
+
+            {canFile && <>
+              {inBin && <button className="icon-btn" aria-label="Restore to Inbox" title={selected.mailboxRole === 'junk' ? 'Not spam' : 'Restore to Inbox'} onClick={() => selected.mailboxRole === 'junk' ? actions.notSpam(selected.id) : actions.restore(selected.id)}><RestoreMailIcon /></button>}
+              {!inBin && <button className="icon-btn" title="Archive (e)" aria-label="Archive" onClick={() => actions.archive(selected.id)}><ArchiveToolbarIcon /></button>}
+              {selected.mailboxRole !== 'junk' && <button className="icon-btn read-toolbar-danger" title="Report spam (!)" aria-label="Report spam"
+                onClick={() => actions.spam(selected.id)}><JunkIcon /></button>}
+              <button className="icon-btn read-toolbar-danger" title={inBin ? 'Delete forever (#)' : 'Delete (#)'} aria-label={inBin ? 'Delete forever' : 'Delete'} onClick={() => actions.trash(selected.id)}><TrashIcon /></button>
+            </>}
             <button className="icon-btn" title={markAsRead ? 'Mark read (Shift+I)' : 'Mark unread (Shift+U)'} aria-label={readAction}
-              onClick={() => act(markAsRead ? 'read' : 'unread', () => {
+              onClick={() => {
                 markRead(selected.id, markAsRead);
                 if (!markAsRead) void select(null);
-              })}>{markAsRead ? <EnvelopeOpenIcon /> : <EnvelopeIcon />}</button>
-            {canFile && <>
-              {inBin && <button className="icon-btn" title={selected.mailboxRole === 'junk' ? 'Not spam' : 'Restore to Inbox'} onClick={() => act('inbox', () => selected.mailboxRole === 'junk' ? actions.notSpam(selected.id) : actions.restore(selected.id))}><RestoreMailIcon /></button>}
-              {selected.mailboxRole !== 'junk' && <button className="icon-btn read-toolbar-danger" title="Report spam (!)" aria-label="Report spam"
-                onClick={() => act('spam', () => actions.spam(selected.id))}><JunkIcon /></button>}
-              {!inBin && <button className="icon-btn" title="Archive (e)" onClick={() => act('archive', () => actions.archive(selected.id))}><ArchiveToolbarIcon /></button>}
-              <button className="icon-btn read-toolbar-danger" title={inBin ? 'Delete forever (#)' : 'Delete (#)'} aria-label={inBin ? 'Delete forever' : 'Delete'} onClick={() => act('delete', () => actions.trash(selected.id))}><TrashIcon /></button>
-            </>}
+              }}>{markAsRead ? <EnvelopeOpenIcon /> : <EnvelopeIcon />}</button>
           </div>
-          <div className="read-toolbar-group" role="group" aria-label="Organize message">
-            <button className={`icon-btn ${selected.keywords.$flagged ? 'active' : ''}`} title="Star (s)" onClick={() => act('star', () => actions.star(selected.id))}><StarIcon weight={selected.keywords.$flagged ? 'fill' : 'regular'} /></button>
-            <button className="icon-btn read-personal-note" aria-label="Personal note" title="Personal note"
-              onClick={(event) => inspect(inspected.id, 'note', event.currentTarget)}><NoteIcon weight={inspected.hasNote ? 'fill' : 'regular'} /></button>
-            <LabelPicker value={bulk ? [] : selected.labelIds} accountId={bulk ? undefined : selected.accountId}
-              onChange={(ids) => { if (bulk && ids[0] != null) void runBulk('label', ids[0]); else if (!bulk) applyLabels(selected.id, ids); }} />
+          <div className="read-toolbar-group" role="group" aria-label="Organise message">
+            <button className={`icon-btn ${selected.keywords.$flagged ? 'active' : ''}`} title="Star (s)" aria-label="Star" onClick={() => actions.star(selected.id)}><StarIcon weight={selected.keywords.$flagged ? 'fill' : 'regular'} /></button>
+            <LabelPicker value={selected.labelIds} accountId={selected.accountId}
+              onChange={(ids) => applyLabels(selected.id, ids)} />
           </div>
           {(canFile || canSnooze) && <div className="read-toolbar-group" role="group" aria-label="Move or snooze">
-            {canFile && <MoveMenu targets={moveTargets} onPick={(target) => act('move', () => actions.move(selected.id, target, moveTargets.find(([id]) => id === target)?.[1] ?? 'folder'), target)} />}
             {canSnooze && selected.snoozeAllowed === false && <button className="icon-btn" disabled title="Snoozing is off for this shared mailbox" aria-label="Snoozing is off for this shared mailbox"><SnoozeIcon /></button>}
-            {canSnooze && selected.snoozeAllowed !== false && <SnoozeButton onPick={(at) => act('snooze', () => void actions.snooze(selected.id, at), at)} />}
+            {canSnooze && selected.snoozeAllowed !== false && <SnoozeButton onPick={(at) => void actions.snooze(selected.id, at)} />}
+            {canFile && <MoveMenu targets={moveTargets} onPick={(target) => actions.move(selected.id, target, moveTargets.find(([id]) => id === target)?.[1] ?? 'folder')} />}
           </div>}
           <div className="read-toolbar-group" role="group" aria-label="More message actions">
             <ToolbarMore email={selected} onTeach={viewing ? undefined : () => setTeachOpen((v) => !v)} />
           </div>
         </div>
         <div className="read-toolbar-group read-toolbar-tools" role="group" aria-label="Reading tools">
-          <span className="thread-meta">{bulk ? (allMatching ? 'All matching selected' : `${checked.size} selected`)
-            : <>{messageCount}<span className="thread-recency"><span className="thread-recency-separator" aria-hidden="true"> · </span>Last updated <time dateTime={last.receivedAt}>{lastTime}</time></span></>}</span>
+          <span className="thread-meta">{thread.length > 1 && messageCount}
+            <time className="thread-recency" title="Last updated" dateTime={last.receivedAt}>{lastTime}</time>
+          </span>
           {!viewing && <>
-            <button className="btn primary read-summarize" aria-label={summarizing ? 'Summarizing…' : 'Summarize with AI'} title="Summarize with AI"
-              disabled={summarizing} onClick={summarize}><SparkleIcon /> <span>{summarizing ? 'Summarizing…' : 'Summarize with AI'}</span></button>
+            <button className="btn primary read-summarize" aria-label={summarizing ? 'Summarising…' : 'Summarise with AI'} title="Summarise with AI"
+              disabled={summarizing} onClick={summarize}><SparkleIcon /></button>
           </>}
           <button className="btn ghost" aria-pressed={focusMode} title="Toggle reading focus (F8)" onClick={() => setFocusMode((v) => !v)}>
             {focusMode ? 'Exit focus' : 'Focus'}
           </button>
+          {!focusMode && <button className="icon-btn desktop-only" title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => saveSettings({ sidebarCollapsed: !collapsed })}><SidebarCollapseIcon /></button>}
           {!focusMode && <button ref={detailsTrigger} className={`icon-btn read-details-toggle ${detailsOpen ? 'active' : ''}`}
             aria-label="Message details" title={detailsOpen ? 'Hide message details' : 'Show message details'}
             aria-expanded={detailsOpen} aria-controls={detailsOpen ? detailsId : undefined}
@@ -901,7 +912,7 @@ export default function ReadingPane() {
                 setInspection(undefined);
                 setDetailsClosed(false);
               }
-            }}><SidebarCollapseIcon weight={detailsOpen ? 'fill' : 'regular'} /></button>}
+            }}><SidebarCollapseIcon mirrored weight={detailsOpen ? 'fill' : 'regular'} /></button>}
         </div>
       </div>
       </IconContext.Provider>
@@ -917,35 +928,41 @@ export default function ReadingPane() {
         <div className="read-scroll" ref={readScroll} onScroll={followVisibleMessage}>
           <div className="read-thread">
             {teachOpen && <div style={{ padding: '12px 16px 0' }}><TeachPanel email={selected} onClose={() => setTeachOpen(false)} /></div>}
-            <h1 className="read-subject">
-              {selected.subject || '(no subject)'}
-              {selected.sourceMissing && <span className="thread-count">Archived copy</span>}
-              <span className="thread-count">{messageCount}</span>
-              <span className="thread-labels">{chips.map((l) => (
-                <span key={l!.id} className="chip" style={{ background: l!.color, color: readableTextOn(l!.color) }}>
-                  {l!.name}
-                  <button className="chip-x" title="Remove label" aria-label={`Remove label ${l!.name}`}
-                    onClick={() => applyLabels(selected.id, selected.labelIds.filter((id) => id !== l!.id))}>×</button>
-                </span>
-              ))}</span>
-            </h1>
-            {thread.length > 1 && <div className="read-thread-controls">
-              <button className="btn ghost small" onClick={() => setExpanded(new Set(thread.map((email) => email.id)))}>Expand all</button>
-              <button className="btn ghost small" onClick={() => setExpanded(new Set())}>Collapse all</button>
-            </div>}
-            <AttachmentMatch email={selected} />
+
             {selected.snoozedUntil && selected.snoozedBy && <p className="read-snooze-status">Snoozed by {selected.snoozedBy} until {new Date(selected.snoozedUntil).toLocaleString(displayLocale(), { timeZone: displayZone() })}</p>}
             {summary && (
               <div className="summary-card">
-                <div className="head"><span><SparkleIcon size={15} /> AI thread summary</span> <button className="icon-btn" onClick={() => setSummary(null)}><CloseIcon /></button></div>
+                <div className="head"><span><SparkleIcon size={15} /> AI thread summary</span> <button className="icon-btn" title="Close summary" aria-label="Close summary" onClick={() => setSummary(null)}><CloseIcon /></button></div>
                 {summary}
               </div>
             )}
             {!selected.keywords.$draft && <SharedThread key={`${selected.accountId}:${selected.threadId}`} email={selected} notesHost={detailsOpen ? teamNotesHost : null} />}
-            {thread.map((e) => (
+            {thread.map((e, index) => (
               <MessageCard
                 key={e.id}
                 email={e}
+                multiple={thread.length > 1}
+                heading={index === 0 && (
+                  <>
+                    <h1 className="read-subject">
+                      {selected.subject || '(no subject)'}
+                      {selected.sourceMissing && <span className="thread-count">Archived copy</span>}
+                      <span className="thread-labels">{chips.map((l) => (
+                        <span key={l!.id} className="chip" style={{ background: l!.color, color: readableTextOn(l!.color) }}>
+                          {l!.name}
+                          <button className="chip-x" title="Remove label" aria-label={`Remove label ${l!.name}`}
+                            onClick={() => applyLabels(selected.id, selected.labelIds.filter((id) => id !== l!.id))}>×</button>
+                        </span>
+                      ))}</span>
+                    </h1>
+                    {thread.length > 1 && <div className="read-thread-controls">
+                      <button className="btn ghost small" onClick={() => setExpanded(new Set(thread.map((email) => email.id)))}>Expand all</button>
+                      <button className="btn ghost small" onClick={() => setExpanded(new Set())}>Collapse all</button>
+                    </div>}
+                    <AttachmentMatch email={selected} />
+                  </>
+                )}
+                footer={index === thread.length - 1 && !viewing && !selected.keywords.$draft && <InlineReply key={`${selected.accountId}:${selected.threadId}`} email={replyMessage} />}
                 expanded={expanded.has(e.id)}
                 detailsHost={detailsOpen && inspected.id === e.id ? detailsHost : null}
                 request={inspected.id === e.id ? request : undefined}
@@ -965,7 +982,7 @@ export default function ReadingPane() {
 
           </div>
         </div>
-        {!viewing && !selected.keywords.$draft && <InlineReply key={`${selected.accountId}:${selected.threadId}`} email={replyMessage} />}
+
         </div>
         {detailsOpen && <div className="reader-resize" role="separator" tabIndex={0} aria-orientation="vertical"
           aria-label="Message details width" title="Drag to resize message details. Double-click to reset."

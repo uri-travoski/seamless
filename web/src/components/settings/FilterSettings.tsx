@@ -112,7 +112,7 @@ export default function FilterSettings() {
               <option value="star">star</option>
               <option value="label">add label</option>
               <option value="move">move to</option>
-              <option value="delete">move to trash</option>
+              <option value="delete">move to Bin</option>
               <option value="send_to_webhook">send to webhook</option>
               <option value="send_to_dms">send to DMS</option>
               <option value="send_to_bizbooks">send to BizBooks</option>

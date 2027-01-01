@@ -199,7 +199,7 @@ export interface ApiEmailBody {
   verificationCode?: string | null;
   note: string;              // personal note body ('' = none)
   attachments: ApiAttachmentMeta[];
-  headers: { deliveredTo: string | null; messageId: string | null; listUnsubscribe: string | null; inReplyTo?: string; seamlessTrack?: boolean | null };
+  headers: { mailedBy?: string; signedBy?: string; transport?: string; deliveredTo: string | null; messageId: string | null; listUnsubscribe: string | null; inReplyTo?: string; seamlessTrack?: boolean | null };
   tracking: TrackingInfo | null;
   invite?: ApiInvite | null; // T4 F-33: calendar invite carried by this message
   pgp?: ApiPgpStatus | null; // T6.4 F-39: OpenPGP badge when the message is signed / encrypted

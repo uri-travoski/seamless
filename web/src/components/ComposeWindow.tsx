@@ -635,8 +635,8 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
       data-file-drop={draggingFiles || undefined} {...dropHandlers}>
       <div className="compose-head" onClick={() => update(draft.key, { minimized: true })}>
         <span className="t">{draft.subject || 'New message'}</span>
-        <button className="icon-btn" title="Minimize" onClick={(e) => { e.stopPropagation(); update(draft.key, { minimized: true }); }}><MinimizeIcon /></button>
-        <button className="icon-btn" title={draft.maximized ? 'Restore' : 'Maximize'} onClick={(e) => { e.stopPropagation(); update(draft.key, { maximized: !draft.maximized }); }}>{draft.maximized ? <RestoreIcon /> : <MaximizeIcon />}</button>
+        <button className="icon-btn" title="Minimise" onClick={(e) => { e.stopPropagation(); update(draft.key, { minimized: true }); }}><MinimizeIcon /></button>
+        <button className="icon-btn" title={draft.maximized ? 'Restore' : 'Maximise'} onClick={(e) => { e.stopPropagation(); update(draft.key, { maximized: !draft.maximized }); }}>{draft.maximized ? <RestoreIcon /> : <MaximizeIcon />}</button>
         <button className="icon-btn" title="Close (saves draft)" disabled={draftBusy || uploading} onClick={(e) => { e.stopPropagation(); void doSaveDraft(); }}><CloseIcon /></button>
       </div>
       <div className="compose-body">

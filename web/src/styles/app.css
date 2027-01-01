@@ -574,7 +574,7 @@ svg { flex: 0 0 auto; vertical-align: middle; }
   width: 38px; height: 38px; border-radius: 50%; color: #fff; display: flex; align-items: center;
   justify-content: center; font-weight: 700; font-size: 15px; flex: 0 0 auto;
 }
-.card-sender {
+.card-sender, .card-sender-line, .attachment-open {
   flex: 1; min-width: 0; display: flex; gap: 9px; align-items: center; padding: 3px 0; background: none;
   color: inherit; border: 0; text-align: start; cursor: pointer; font: inherit;
 }

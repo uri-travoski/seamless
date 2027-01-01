@@ -21,7 +21,7 @@ export default function LabelPicker({ value, onChange, accountId }: { value: num
 
   return (
     <div className="label-menu" ref={ref}>
-      <button className={`icon-btn ${open ? 'active' : ''}`} title="Labels" onClick={() => setOpen(!open)}><TagIcon /></button>
+      <button className={`icon-btn ${open ? 'active' : ''}`} aria-label="Labels" title="Labels" onClick={() => setOpen(!open)}><TagIcon /></button>
       {open && (
         <div className="dropdown">
           {labels.length === 0 && <div style={{ padding: 10, fontSize: 12.5, color: 'var(--md-text-faint)' }}>{sharedWithMe ? 'No shared labels for this mailbox — accept them in Settings → Labels.' : 'No labels yet — create them in Settings.'}</div>}

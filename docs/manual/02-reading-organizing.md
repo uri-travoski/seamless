@@ -62,9 +62,11 @@ Tick one or more checkboxes and a bulk toolbar appears: mark read/unread, move, 
 
 Opening a message from the list shows the whole conversation. In a conversation with unread mail, the reader expands the unread messages and scrolls to the one you opened or the first unread message. Collapsed messages show the sender, recipient hint, time, and preview. Click a sender row to expand that message, or use **Expand all** and **Collapse all** beneath the subject.
 
-Plain-text mail uses a narrow reading column. Recognised quoted replies and signatures can be opened in place. Attachments appear as cards below the message. Click an image to preview it or another file to download it.
+Plain-text mail uses a narrow reading column. Recognised signatures appear in quieter text. Expand quoted replies in place. Click an attachment card or its eye icon to preview a supported image or PDF. Use the download arrow to save the original file.
 
-The toolbar groups filing actions, read status, star, labels, move, and snooze. Hover over an action to see its shortcut where available. Use **More** for actions such as **Teach the AI about mail like this**, **Print**, **View original**, **Download .eml**, filters, sender blocking, and configured integrations. **Summarize with AI** sits beside the conversation information. Click **Focus** or press **F8** to hide the mailbox sidebar, message list, and Message details. Use **Exit focus** or press **F8** again to restore them. Drag the left edge of Message details to resize it, or focus the divider and press the left or right arrow. Double-click the divider to reset its width.
+Select the arrow beside **To** to see delivery details. Press **Escape** or click outside to close. Mail and signing domains and transport come from message headers when available. These claims do not prove the sender’s identity. The sidebar toggle beside **Focus** hides or restores folders. The other panel button controls **Message details**.
+
+The toolbar groups filing actions, read status, star, labels, move, and snooze. Hover over an action to see its shortcut where available. Use **More** for actions such as **Teach the AI about mail like this**, **Print**, **View original**, **Download .eml**, filters, sender blocking, and configured integrations. **Summarise with AI** sits beside the conversation information. Click **Focus** or press **F8** to hide the mailbox sidebar, message list, and Message details. Use **Exit focus** or press **F8** again to restore them. Drag the left edge of Message details to resize it, or focus the divider and press the left or right arrow. Double-click the divider to reset its width.
 
 ### Message details sidebar
 
@@ -103,7 +105,7 @@ Snooze hides a conversation from your Inbox and brings it back, unread and at th
 
 ## Private notes
 
-Use the **Personal note** icon on an expanded message or in the toolbar to open its note in **Message details**. Choose **Message** to keep a note on one email or **Thread** to keep it for the whole conversation. Changes save automatically as you type and the card shows the last edit time. Pin a note to give it priority when you reopen the inspector. The note icon marks messages with a private note or a private note on their thread. In shared mailboxes, use **Team notes** to write something your teammates can see.
+Choose **Personal note** from the message’s **More** menu to open its note in **Message details**. Choose **Message** to keep a note on one email or **Thread** to keep it for the whole conversation. Changes save automatically as you type and the card shows the last edit time. Pin a note to give it priority when you reopen the inspector. The note icon marks messages with a private note or a private note on their thread. In shared mailboxes, use **Team notes** to write something your teammates can see.
 
 ## Moving & cleaning up
 
