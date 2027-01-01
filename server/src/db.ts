@@ -2017,6 +2017,11 @@ CREATE INDEX messages_ai_needs_reply ON messages (account_id, date DESC) WHERE a
     id: 73,
     sql: `ALTER TABLE contacts ADD COLUMN manually_trusted BOOLEAN NOT NULL DEFAULT false;`,
   },
+  {
+    id: 74,
+    // Live filters move mail before the arrival event reaches the notifier.
+    sql: `ALTER TABLE messages ADD COLUMN filter_filed BOOLEAN NOT NULL DEFAULT false;`,
+  },
 ];
 
 /** Run `fn` in one transaction. Events emitted through the client are only turned into

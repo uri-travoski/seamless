@@ -4,6 +4,7 @@ import { makeApp, resetLimiters, login } from './app.ts';
 import { q, one, run, withTransaction } from '../src/db.ts';
 import { emitEvent, pruneEvents } from '../src/events/emit.ts';
 import { setPrefs } from '../src/events/notifier.ts';
+import { moveEmail } from '../src/mail/store.ts';
 import { recordOpen } from '../src/mail/tracking.ts';
 import { insertTrackingPixel } from '../src/mail/send.ts';
 
@@ -133,6 +134,26 @@ describe('F-04 event bus', () => {
     const result = await app.inject({ method: 'POST', url: `/api/message/m${msg.id}/notifications/read`, headers: { cookie } });
     expect(result.json()).toMatchObject({ notificationsChanged: true });
     expect(await q('SELECT type, link FROM notifications WHERE read_at IS NULL')).toEqual([{ type: 'reminder.due', link }]);
+  });
+
+  it.each(['trash', 'archive', 'junk'])('acknowledges existing and late notifications for filter moves to %s', async role => {
+    const acct = await makeAccount('alice@demo.test');
+    const inbox = await makeMailbox(acct, 'Inbox', 'inbox');
+    const target = await makeMailbox(acct, role, role);
+    const msg = await ingest(acct, inbox, rawEmail({ from: 'bob@x.test', to: 'alice@demo.test', subject: 'Invoice' }));
+    const id = msg!.rowId;
+    const notify = () => emitEvent(TEST_USER, 'mail.received', { type: 'message', id }, { messageId: id, subject: 'Invoice' });
+    await notify();
+    await moveEmail(TEST_USER, `m${id}`, role === 'junk' ? `mb:${target}` : `u:${role}`, { reason: 'filter' });
+    await notify();
+    expect(await q('SELECT body, read_at IS NOT NULL AS read FROM notifications')).toEqual([
+      { body: 'Filter applied · Invoice', read: true }, { body: 'Filter applied · Invoice', read: true },
+    ]);
+    expect(await one('SELECT unread FROM messages WHERE id = ?', [id])).toEqual({ unread: true });
+    await moveEmail(TEST_USER, `m${id}`, 'u:inbox');
+    await moveEmail(TEST_USER, `m${id}`, `u:${role}`);
+    await notify();
+    expect(await q('SELECT body FROM notifications WHERE read_at IS NULL')).toEqual([{ body: 'Invoice' }]);
   });
 
   it('stores a delayed arrival notification as read when the message was already marked read', async () => {

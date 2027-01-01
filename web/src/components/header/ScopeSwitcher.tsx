@@ -14,6 +14,7 @@ import { NO_AUTOFILL } from '../../state/ui.ts';
 interface Row { kind: 'category' | 'mailbox' | 'shared'; scope: string; name: string; sub?: string; unread: number; icon?: string; color: string; tags?: string }
 type ListItem = { heading: string } | { row: Row };
 
+const UNIFIED_COLOUR = '#39A1FF';
 const MONITOR_NOTE = 'Excluded from Unified Mailbox view';
 const RECENT_LIMIT = 5;
 const accountScope = /^(account|shared):\d+$/;
@@ -47,7 +48,7 @@ export default function ScopeSwitcher({ dot }: { dot?: React.ReactNode }) {
   const items = useMemo<ListItem[]>(() => {
     if (!overview) return [];
     const cats: Row[] = [
-      { kind: 'category', scope: 'unified', name: 'Unified Mailbox', unread: overview.unifiedUnread, icon: 'unified', color: 'var(--color-accent)' },
+      { kind: 'category', scope: 'unified', name: 'Unified Mailbox', unread: overview.unifiedUnread, icon: 'unified', color: UNIFIED_COLOUR },
       ...overview.categories.map((c) => ({
         kind: 'category' as const, scope: `category:${c.id}`, name: `${c.name} Mailbox`,
         sub: c.key === 'monitor' ? MONITOR_NOTE : undefined, unread: c.unread, icon: c.icon, color: c.color,
@@ -97,7 +98,7 @@ export default function ScopeSwitcher({ dot }: { dot?: React.ReactNode }) {
           : overview.mailboxes.find((m) => `account:${m.id}` === scope)?.unread ?? 0;
     const cat = overview?.categories.find((c) => `category:${c.id}` === scope);
     const mb = overview?.mailboxes.find((m) => `account:${m.id}` === scope) ?? overview?.shared?.find((m) => `shared:${m.id}` === scope);
-    return { name: scopeName(scope, overview), unread, icon: scope === 'unified' ? 'unified' : cat?.icon, color: cat?.color ?? mb?.color };
+    return { name: scopeName(scope, overview), unread, icon: scope === 'unified' ? 'unified' : cat?.icon, color: scope === 'unified' ? UNIFIED_COLOUR : cat?.color ?? mb?.color };
   }, [overview, scope]);
 
   const pick = (s: string) => {
@@ -199,7 +200,7 @@ export default function ScopeSwitcher({ dot }: { dot?: React.ReactNode }) {
     <div className="scope-switcher" ref={ref}>
       <button ref={buttonRef} className="scope-btn" onClick={(e) => setOpen(open ? false : e.detail === 0 ? 'keyboard' : 'pointer')} aria-haspopup="listbox" aria-expanded={!!open} title="Switch mailbox (Ctrl+Shift+K)">
         {dot}
-        {!current.icon && <span className="acct-dot" style={{ background: current.color }} />}
+        {(scope === 'unified' || !current.icon) && <span className="acct-dot" style={{ background: current.color }} />}
         <span className="scope-name">{current.name}</span>
         {current.unread > 0 && <span className="switch-count">{current.unread}</span>}
         <CaretDownIcon size={13} />

@@ -6,6 +6,7 @@
 import type { EventType, ApiNotificationPref } from '@seamless/shared';
 import { q, one, run } from '../db.ts';
 import { broadcast } from '../ws.ts';
+import { FILTER_PREFIX } from './read.ts';
 import { notifyUser } from '../push.ts';
 import { pushNewMail } from '../push/mobile.ts';
 import { bypassQuiet } from '../mail/vip.ts';
@@ -220,22 +221,23 @@ export async function notifyFromEvent(ev: EventRow): Promise<number | null> {
   if (pref.inApp) {
     const now = Date.now();
     const row = await one<{ id: number; read_at: string | null }>(`
+      WITH source AS (
+        SELECT unread, filter_filed FROM messages WHERE id = ? AND user_id = ? FOR SHARE
+      )
       INSERT INTO notifications(user_id, event_id, type, title, body, link, account_id, group_key, count, created_at, updated_at, read_at)
-      VALUES (?,?,?,?,?,?,?,?,1,?,?, (
-        SELECT CASE WHEN NOT unread THEN ?::bigint END
-        FROM messages WHERE id = ? AND user_id = ? FOR SHARE
-      ))
+      VALUES (?,?,?,?,CASE WHEN (SELECT filter_filed FROM source) THEN ?::text ELSE '' END || ?::text,
+        ?,?,?,1,?,?, (SELECT CASE WHEN NOT unread OR filter_filed THEN ?::bigint END FROM source))
       ON CONFLICT (user_id, group_key) WHERE read_at IS NULL AND group_key IS NOT NULL
       DO UPDATE SET count = notifications.count + 1, updated_at = excluded.updated_at,
                     event_id = excluded.event_id, body = excluded.body
       RETURNING id, read_at`,
-      [ev.user_id, ev.id, ev.type, r.title, r.body, link, r.accountId, r.groupKey, now, now, now, readMessageId, ev.user_id]);
+      [readMessageId, ev.user_id, ev.user_id, ev.id, ev.type, r.title, FILTER_PREFIX, r.body, link, r.accountId, r.groupKey, now, now, now]);
     id = row?.id ?? null;
     alreadyRead = row?.read_at != null;
     broadcast({ type: 'notifications' }, ev.user_id);
   }
   if (!pref.inApp && pref.push && readMessageId) {
-    alreadyRead = !!(await one('SELECT 1 FROM messages WHERE id = ? AND user_id = ? AND NOT unread', [readMessageId, ev.user_id]));
+    alreadyRead = !!(await one('SELECT 1 FROM messages WHERE id = ? AND user_id = ? AND (NOT unread OR filter_filed)', [readMessageId, ev.user_id]));
   }
   if (!alreadyRead && pref.push && ((vip && (await bypassQuiet(ev.user_id))) || !(await inQuietHours(ev.user_id, Date.now())))) {
     void notifyUser(ev.user_id, r.title, r.body, r.groupKey ?? `${ev.type}-${ev.id}`).catch(() => {});

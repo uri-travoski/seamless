@@ -439,7 +439,7 @@ private fun ScopeSheet(mail: MailViewModel) {
             )
             LazyColumn(state = rememberLazyListState()) {
                 if (unified) item(key = "unified") {
-                    SheetRow("Unified Mailbox", MaterialTheme.colorScheme.primary, ov?.unifiedUnread?.takeIf { it > 0 }?.let { Format.count(it) }, selected = mail.scopeId == MailQuery.UNIFIED) { pick(MailQuery.UNIFIED) }
+                    SheetRow("Unified Mailbox", Color(0xFF39A1FF), ov?.unifiedUnread?.takeIf { it > 0 }?.let { Format.count(it) }, selected = mail.scopeId == MailQuery.UNIFIED) { pick(MailQuery.UNIFIED) }
                 }
                 if (categories.isNotEmpty()) item(key = "categories") { SheetHeader("Categories") }
                 items(categories, key = { "category:${it.id}" }) { c ->

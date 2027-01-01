@@ -628,15 +628,17 @@ export async function moveEmail(userId: number, emailId: string, target: string,
   const targetFolder = await one<{ role: string | null; name: string }>('SELECT role, name FROM mailboxes WHERE id = ?', [targetMailboxId]);
   if (!targetFolder) return;
   const original = await one<{ name: string }>('SELECT name FROM mailboxes WHERE id = ?', [row.mailbox_id]);
+  const filterFiled = options.reason === 'filter' && ['trash', 'archive', 'junk'].includes(targetFolder.role ?? '');
   const moveLabel = options.undoId ? 'Restored' : options.reason === 'retention' ? 'Retention moved' : options.reason === 'filter' ? 'Filter moved' : 'Moved';
   const now = Date.now();
   const moved = await withTransaction(async (tx) => {
     const updated = await clientQuery(tx, `
-      UPDATE messages SET mailbox_id = ?, uid = ?, gmail_folder_roles = NULL WHERE id = ? AND mailbox_id = ? AND uid = ?
+      UPDATE messages SET mailbox_id = ?, uid = ?, gmail_folder_roles = NULL, filter_filed = ? WHERE id = ? AND mailbox_id = ? AND uid = ?
       AND (?::integer IS NULL OR ? = (SELECT MAX(id) FROM message_activity WHERE message_id = ? AND kind = 'move'))
       RETURNING id
-    `, [targetMailboxId, -row.id, row.id, row.mailbox_id, row.uid, options.undoId ?? null, options.undoId ?? null, row.id]);
+    `, [targetMailboxId, -row.id, filterFiled, row.id, row.mailbox_id, row.uid, options.undoId ?? null, options.undoId ?? null, row.id]);
     if (!updated.length) return false;
+    if (filterFiled) await readMessageNotifications(userId, row.id, tx);
     if (targetFolder.role === 'trash') {
       await clientQuery(tx, 'UPDATE messages SET trashed_at = COALESCE(trashed_at, ?) WHERE id = ?', [now, row.id]);
     } else if (row.mailbox_role === 'trash') {
