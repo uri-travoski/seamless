@@ -827,7 +827,12 @@ svg { flex: 0 0 auto; vertical-align: middle; }
    (tokens only — no raw colours)
    ===================================================================== */
 .desktop-only { }
-.mail-logo { flex: none; display: block; }
+/* The envelope follows the header text so it remains visible on light themes. */
+.mail-logo {
+  flex: none; display: block; background-color: currentColor;
+  -webkit-mask: url('/icon.svg?v=navy-mail-1') center / contain no-repeat;
+  mask: url('/icon.svg?v=navy-mail-1') center / contain no-repeat;
+}
 .topbar .brand-link {
   display: inline-flex; align-items: center; gap: 8px; background: none; border: none; color: inherit;
   font: inherit; cursor: pointer; padding: 4px 6px; border-radius: var(--radius-sm); min-width: 0;

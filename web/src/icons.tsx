@@ -3,7 +3,7 @@ import type React from 'react';
 // IconContext in main.tsx). Import from here so glyph choices stay consistent.
 
 export function MailLogo({ size = '1.3em' }: { size?: string | number }) {
-  return <img className="mail-logo" style={{ width: size, height: size }} src="/icon.svg?v=blue-white-1" alt="" />;
+  return <span className="mail-logo" style={{ width: size, height: size }} aria-hidden="true" />;
 }
 
 // Archive glyphs supplied by the user: outline box for the toolbar, solid-lid box for the sidebar.

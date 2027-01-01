@@ -17,6 +17,9 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -569,14 +572,25 @@ private fun EmailRow(e: ApiEmail, mail: MailViewModel, showDot: Boolean, labelBy
     ) {
         val colors = MaterialTheme.colorScheme
         val muted = colors.outline
+        val interactions = remember { MutableInteractionSource() }
+        val hovered by interactions.collectIsHoveredAsState()
+        val light = colors.background == Color.White
+        val highlight = light && hovered && !selected
         val bg = when {
             selected -> colors.primaryContainer
+            highlight -> Color(0xFFDCEEFF)
             e.unread -> colors.background
+            light -> Color(0xFFE6EBF2)
             else -> colors.surfaceContainerLow
         }
         Row(
             Modifier.fillMaxWidth().background(bg)
-                .combinedClickable(onClick = { if (selecting) mail.toggle(e.id) else mail.open(e) }, onLongClick = { mail.startSelect(e.id) })
+                .then(if (highlight) Modifier.border(1.dp, Color(0xFF82BAF0)) else Modifier)
+                .combinedClickable(
+                    interactionSource = interactions, indication = LocalIndication.current,
+                    onClick = { if (selecting) mail.toggle(e.id) else mail.open(e) },
+                    onLongClick = { mail.startSelect(e.id) },
+                )
                 .padding(start = 4.dp, end = 12.dp, top = 9.dp, bottom = 9.dp)
                 .semantics { contentDescription = rowDescription(e) },
         ) {
