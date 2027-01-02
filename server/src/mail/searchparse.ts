@@ -22,6 +22,7 @@ export interface ParsedSearch {
   newsletter: boolean | null;
   needsReply: boolean | null;
   hasAttachment: boolean | null;
+  hasNote?: boolean;
   attachment: string | null;  // T6.2: attachment:"invoice 1234" → tsquery over extracted attachment text
   filename: string | null;    // T6.2: filename:quote*.pdf → glob on attachment file names
   disposable: 'any' | number | null; // T3 F-25: is:disposable / disposable:<id>
@@ -126,6 +127,7 @@ export function parseSearch(query: string, textTerms?: string[]): ParsedSearch {
           continue;
         case 'has':
           if (val === 'attachment') out.hasAttachment = true;
+          if (val === 'note') out.hasNote = true;
           continue;
         case 'attachment': { const esc = ftsEscape(val); if (esc) out.attachment = esc; continue; }
         case 'filename': out.filename = val; continue;

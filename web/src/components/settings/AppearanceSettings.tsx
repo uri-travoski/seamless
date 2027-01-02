@@ -1,5 +1,8 @@
 /** Settings → Appearance (T0 F-05): theme, light/dark/system, density, accent colour, font. */
-import { getTheme, THEMES } from '../../theme/registry.ts';
+import { useState } from 'react';
+import type { ClientSettings } from '../../state/session.ts';
+import { Paperclip, Star } from '@phosphor-icons/react';
+import { getTheme, THEMES, effectiveMode } from '../../theme/registry.ts';
 import { useSession } from '../../state/session.ts';
 import { SunIcon, MoonIcon, SystemIcon, CheckIcon } from '../../icons.tsx';
 
@@ -13,16 +16,20 @@ const POPULAR_FONTS = [
 ];
 
 export default function AppearanceSettings() {
-  const s = useSession((x) => x.settings);
-  const save = useSession((x) => x.saveSettings);
+  const current = useSession((x) => x.settings);
+  const apply = useSession((x) => x.saveSettings);
+  const [draft, setDraft] = useState<Partial<ClientSettings>>({});
+  const save = (patch: Partial<ClientSettings>) => setDraft(prev => ({ ...prev, ...patch }));
+  const s = { ...current, ...draft };
   const theme = getTheme(s.theme);
+  const palette = theme.tokens[effectiveMode(theme, s.mode, matchMedia('(prefers-color-scheme: dark)').matches)]!;
   const defaultFont = theme.bundledFont ?? (theme.systemFont ? 'System font' : 'Inter');
   const fontName = !s.fontFamily || s.fontFamily === 'Inter' ? defaultFont : s.fontFamily;
 
   return (
     <div>
       <h2>Appearance</h2>
-      <p className="settings-desc">Changes apply immediately to your web workspace and follow you between browsers. Set the Android theme and text size in the app.</p>
+      <p className="settings-desc">Changes stay in this preview until you apply them. Web preferences follow you between browsers. Set the Android theme and text size in the app.</p>
 
       <h3 id="theme" tabIndex={-1}>Theme</h3>
       <div className="theme-cards">
@@ -37,13 +44,16 @@ export default function AppearanceSettings() {
         ))}
       </div>
 
-      <details className="settings-card appearance-preview">
-        <summary>Preview message rows</summary>
-        <div className="msg-row table read"><strong>Read</strong><span>Workshop agenda</span></div>
-        <div className="msg-row table unread"><strong>Unread</strong><span>Invoice ready for review</span></div>
-        <div className="msg-row table selected"><strong>Selected</strong><span>Updated timetable</span></div>
-      </details>
-
+      <div className="sample-list" style={{ ...palette, background: palette['--color-surface'], color: palette['--color-text'],
+        fontSize: s.fontSize, fontFamily: s.fontFamily && s.fontFamily !== 'Inter' ? s.fontFamily : theme.bundledFont || 'Inter, sans-serif' }}>
+        <div><b>Inbox</b> · Sample preview · {fontName}</div>
+        {['Riverside site walkthrough', 'March invoice • INV-1048', 'New access cards'].map((subject,j) =>
+          <div key={subject} style={{ minHeight: s.density === 'compact' ? 48 : 60, fontWeight: j === 2 ? 450 : 670,
+            background: j === 2 ? undefined : palette['--color-accent-soft'], borderLeft: '3px solid ' + (j === 2 ? 'transparent' : s.accent || palette['--color-accent']) }}>
+            <Star size={17}/><span>{['Maya Chen','Daniel Reed','Nora Patel'][j]}</span><span>{subject}</span>
+            <small>{['Projects','Finance','Operations'][j]}</small>{j === 1 && <Paperclip size={17}/>}
+          </div>)}
+      </div>
       <h3>Mode</h3>
       <div className="seg" role="group" aria-label="Colour mode">
         {([['light', 'Light', SunIcon], ['dark', 'Dark', MoonIcon], ['system', 'Match system', SystemIcon]] as const).map(([v, label, Icon]) => (
@@ -88,7 +98,10 @@ export default function AppearanceSettings() {
         <input type="range" min={12} max={20} step={1} value={s.fontSize} onChange={(e) => save({ fontSize: Number(e.target.value) })} aria-label="Text size" />
         <output>{s.fontSize}px</output>
       </div>
-      <div className="font-preview">The quick brown fox jumps over the lazy dog — {fontName} at {s.fontSize}px.</div>
+      <div className="appearance-actions">
+        <button className="btn" onClick={() => setDraft({})}>Cancel</button>
+        <button className="btn primary" disabled={!Object.keys(draft).length} onClick={() => { apply(draft); setDraft({}); }}>Apply appearance</button>
+      </div>
     </div>
   );
 }

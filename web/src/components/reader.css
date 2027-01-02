@@ -6,7 +6,6 @@
 .read-pane .read-thread-controls { display: flex; gap: 6px; margin-block-end: 10px; }
 .read-pane .read-toolbar-group { column-gap: 5px; }
 .read-pane .reader-overflow { max-height: min(66vh, 32rem); overflow-y: auto; }
-.main:has(> .reader-focus) > :is(.sidebar, .list-pane, .sidebar-scrim) { display: none; }
 .reader-resize { display: none; }
 @container (min-width: 680px) {
   .read-pane .read-layout.with-details { grid-template-columns: minmax(0, 1fr) min(50%, var(--reader-inspector-width)); }

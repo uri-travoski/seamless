@@ -188,6 +188,7 @@ function RiskBanner({ email, linksOn, onEnableLinks }: { email: ApiEmail; linksO
   const r = email.risk;
   const refreshCurrent = useMail((s) => s.refreshCurrent);
   if (!r) return null;
+  const similar = r.reasons.find(x => x.code === 'lookalike')?.text.match(/domain (\S+) looks very like ([^,]+),/);
   const high = r.level === 'high';
   const safe = async () => {
     try { await api.post(`/api/risk/${email.id}/safe`); toast(`${email.from[0]?.email ?? 'The sender'} is now trusted`); await refreshCurrent(); }
@@ -200,11 +201,16 @@ function RiskBanner({ email, linksOn, onEnableLinks }: { email: ApiEmail; linksO
   return (
     <div className={`risk-banner ${r.level}`} role="alert">
       <div className="risk-head"><ShieldWarnIcon size={18} weight="fill" /> <strong>{high ? 'Be careful — this may be a scam' : 'Take care with this message'}</strong></div>
+      <div className="risk-address">From <bdi>{email.from[0]?.email}</bdi>{high && !linksOn && ' · Links blocked'}</div>
+      {similar && <details><summary>Compare domains</summary>
+        {[similar[1], similar[2]].map((domain, index) => <div key={index}>{index ? 'Known domain' : 'This sender'} · <bdi dir="ltr">{[...domain].map((ch, j) =>
+          ch === similar[2 - index][j] ? ch : <strong key={j} style={{ textDecoration: 'underline' }}>{ch}</strong>)}</bdi></div>)}
+      </details>}
       <ul>{r.reasons.map((x) => <li key={x.code}>{x.text}</li>)}</ul>
       <div className="risk-actions">
         <button className="btn danger small" onClick={() => void report()}>Report phishing</button>
-        <button className="btn small" onClick={() => void safe()}>This is safe</button>
-        {high && !linksOn && <button className="btn ghost small" onClick={onEnableLinks}>Enable links anyway</button>}
+        <button className="btn small" onClick={() => { if (window.confirm("Trust this sender for future messages?")) void safe(); }}>This is safe</button>
+        {high && !linksOn && <button className="btn ghost small" onClick={() => { if (window.confirm("Enable links in this suspicious message?")) onEnableLinks(); }}>Enable links anyway</button>}
         {high && linksOn && <span className="dim">Links are on — be careful.</span>}
       </div>
     </div>
@@ -259,6 +265,14 @@ type LabelChoice = { kind: 'existing'; id: number; name: string } | { kind: 'new
 function TeachPanel({ email, onClose }: { email: ApiEmail; onClose: () => void }) {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  const labels = useMail(s => s.labels);
+  const [samples, setSamples] = useState<{available:boolean; samples:{id:number;subject:string;matched:boolean}[]}>();
+  const previewImpact = async () => {
+    setBusy(true);
+    try { setSamples(await api.post('/api/processor-notes/preview', {emailId: email.id})); }
+    catch { toast('Could not compare indexed mail.', 'error'); }
+    finally { setBusy(false); }
+  };
   const [result, setResult] = useState<TeachParse | null>(null);
   const [choice, setChoice] = useState<LabelChoice>({ kind: 'none' });
 
@@ -321,6 +335,19 @@ function TeachPanel({ email, onClose }: { email: ApiEmail; onClose: () => void }
               <button className={`chip-choice ${choice.kind === 'none' ? 'on' : ''}`} onClick={() => setChoice({ kind: 'none' })}>No label</button>
             </div>
           </div>
+          <section className="impact">
+            <strong>Impact on future mail</strong>
+            <p>{choice.kind === 'none' ? 'No label' : 'Label · ' + choice.name} · {result.autoRead ? 'Mark read' : 'Keep read status'}</p>
+            {choice.kind === 'existing' && labels.filter(l => l.id === choice.id && l.retentionDays != null).map(l =>
+              <p key={l.id}>Existing label retention · {l.retentionDays} days</p>)}
+            <p>Compare this message using your configured embedding provider. Other messages stay on this server.</p>
+            <button className="btn" disabled={busy} onClick={() => void previewImpact()}>Preview similar mail</button>
+            {samples && <div role="status">
+              {!samples.available ? 'No embedding provider configured.' : !samples.samples.length ? 'No comparable indexed messages in the last 30 days.' :
+                'Estimated similarity · up to 200 indexed messages from the last 30 days. Other rules may take priority.'}
+              {samples.samples.map(item => <div className="impact-row" key={item.id}><span>{item.subject || '(no subject)'}</span><b>{item.matched ? 'Likely match' : 'Unchanged'}</b></div>)}
+            </div>}
+          </section>
           {(result.retentionDays != null || result.autoRead || result.deleteIfUnread) && (
             <ul className="teach-actions">
               {result.retentionDays != null && <li>Delete after <b>{result.retentionDays} days</b>{result.deleteIfUnread ? ' (only if never read)' : ''}</li>}
@@ -425,21 +452,23 @@ function MessageCard({ heading, footer, multiple, email, expanded, onToggle, onI
     acknowledgeMessageNotifications(email.id);
   }, [canAcknowledge, email.id]);
 
+  const automaticImages = settings.allowRemoteImages && email.risk?.level !== 'high';
   const needsBody = expanded || !!detailsHost;
   useEffect(() => {
     if (!needsBody) return;
     let alive = true;
     setBody(null);
-    setRemoteLoaded(settings.allowRemoteImages);
+    setRemoteLoaded(automaticImages);
     // cache first, then network
-    void cache.getBody(email.id).then((hit) => { if (alive && hit && !settings.allowRemoteImages) setBody(hit); });
-    fetchBody(email.id, settings.allowRemoteImages)
-      .then((b) => { if (alive) { setBody(b); if (!settings.allowRemoteImages && !b.pgp?.decrypted && !b.smime?.decrypted) void cache.putBody(email.id, b); } })
+    void cache.getBody(email.id).then((hit) => { if (alive && hit && !automaticImages) setBody(hit); });
+    fetchBody(email.id, automaticImages)
+      .then((b) => { if (alive) { setBody(b); if (!automaticImages && !b.pgp?.decrypted && !b.smime?.decrypted) void cache.putBody(email.id, b); } })
       .catch(() => {});
     return () => { alive = false; };
-  }, [email.id, needsBody, settings.allowRemoteImages]);
+  }, [email.id, needsBody, automaticImages]);
 
   const loadRemote = async () => {
+    if (email.risk?.level === 'high' && !window.confirm('This message looks suspicious. Loading remote images may tell the sender that you opened it. Load images?')) return;
     try {
       const b = await fetchBody(email.id, true);
       setBody(b);
@@ -458,7 +487,7 @@ function MessageCard({ heading, footer, multiple, email, expanded, onToggle, onI
   const receivedAt = new Date(email.receivedAt);
   const when = receivedAt.toLocaleString(displayLocale(), { timeZone: displayZone(), dateStyle: 'medium', timeStyle: 'short' });
 
-  const [preview, setPreview] = useState<string>();
+  const [preview, setPreview] = useState<number>();
   return (
     <article className={`msg-card${detailsHost ? ' details-current' : ''}`} data-message-id={email.id} data-expanded={expanded}>
       {heading}
@@ -516,12 +545,12 @@ function MessageCard({ heading, footer, multiple, email, expanded, onToggle, onI
 
       {expanded && (
         <>
+          <RiskBanner email={email} linksOn={linksOn} onEnableLinks={() => setLinksOn(true)} />
           <BounceBanner email={email} />
           {!viewing && <DisposableChip email={email} />}
           {body?.verificationCode
-            ? <VerificationCodeCard code={body.verificationCode} />
+            ? <VerificationCodeCard key={body.verificationCode} code={body.verificationCode} />
             : body && !viewing && <NewsletterPrompt email={email} />}
-          <RiskBanner email={email} linksOn={linksOn} onEnableLinks={() => setLinksOn(true)} />
           {email.needsReview && <ReviewBanner email={email} />}
           {!viewing && <FollowupBanner email={email} />}
           {body?.hasBlockedRemote && !remoteLoaded && (
@@ -542,11 +571,11 @@ function MessageCard({ heading, footer, multiple, email, expanded, onToggle, onI
           </div>
           {body && body.attachments.length > 0 && (
             <div className="att-strip">
-              {body.attachments.map((a) => {
+              {body.attachments.map((a, index) => {
                 const url = `/api/blob/${email.id}/${a.partId}`;
                 const hasThumbnail = (a.imagePreview || a.pdfPreview) && !failedThumbnails.has(a.partId);
                 const kind = a.contentType === 'application/pdf' ? 'PDF' : a.filename.split('.').pop()!.slice(0, 6).toUpperCase();
-                const show = () => a.imagePreview ? setImagePreview({ url, filename: a.filename }) : setPreview(preview === url ? undefined : url);
+                const show = () => setPreview(index);
                 return <div className="att-tile" key={a.partId}>
                   <button className="attachment-open" title={a.filename} onClick={show}>
                     <span className="att-preview">
@@ -567,14 +596,10 @@ function MessageCard({ heading, footer, multiple, email, expanded, onToggle, onI
               })}
             </div>
           )}
-          {body?.attachments.map(a => {
-            const url = `/api/blob/${email.id}/${a.partId}`;
-            return preview === url && <section key={url}>
-              <button className="btn ghost small" onClick={() => setPreview(undefined)}>Close preview</button>
-              {a.pdfPreview ? <iframe title={a.filename} className="attachment-pdf" src={url} />
-                : <p>Preview unavailable for this file type. Download to open it.</p>}
-            </section>;
-          })}
+          {body && preview !== undefined && body.attachments[preview] && <ImageLightbox
+            image={{ url: `/api/blob/${email.id}/${body.attachments[preview].partId}`, filename: body.attachments[preview].filename }}
+            file={body.attachments[preview]} sender={email.from[0]?.name || email.from[0]?.email} index={preview} count={body.attachments.length}
+            onNavigate={setPreview} onClose={() => setPreview(undefined)} />}
           {imagePreview && <ImageLightbox image={imagePreview} onClose={() => setImagePreview(null)} />}
           {!viewing && !email.keywords.$draft && <QuickReplies email={email} />}
           {!viewing && email.keywords.$draft && <div className="card-actions">
@@ -727,28 +752,15 @@ export default function ReadingPane() {
   const detailsTrigger = useRef<HTMLButtonElement>(null);
   const lastDetailsTrigger = useRef<HTMLButtonElement | null>(null);
   const detailsId = useId();
-  const [detailsClosed, setDetailsClosed] = useState(() => localStorage.getItem('reader.inspector.closed') === 'true');
+  const [detailsClosed, setDetailsClosed] = useState(() => localStorage.getItem('reader.inspector.closed') !== 'false');
   const [inspectorWidth, setInspectorWidth] = useState(() => Math.max(260, Math.min(480, Number(localStorage.getItem('reader.inspector.width')) || 320)));
-  const [focusMode, setFocusMode] = useState(false);
   const [detailsHost, setDetailsHost] = useState<HTMLDivElement | null>(null);
   const [teamNotesHost, setTeamNotesHost] = useState<HTMLDivElement | null>(null);
   const [inspection, setInspection] = useState<{ selectedId: string; emailId: string; section?: MessageDetailSection }>();
   const selected = selectedId ? emails[selectedId] : null;
-  const detailsOpen = !detailsClosed && !focusMode;
+  const detailsOpen = !detailsClosed;
   useEffect(() => { localStorage.setItem('reader.inspector.closed', String(detailsClosed)); }, [detailsClosed]);
   useEffect(() => { localStorage.setItem('reader.inspector.width', String(inspectorWidth)); }, [inspectorWidth]);
-  useEffect(() => {
-    if (!selectedId) { setFocusMode(false); return; }
-    const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || event.repeat ||
-        (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable], [role="dialog"]'))) return;
-      if (event.key !== 'F8') return;
-      event.preventDefault();
-      setFocusMode((value) => !value);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [selectedId]);
   const readingId = selectedId && (initialExpandedIds.includes(selectedId) ? selectedId : initialExpandedIds[0] ?? selectedId);
   const readingIndex = readingId ? threadIds.indexOf(readingId) : -1;
 
@@ -794,7 +806,6 @@ export default function ReadingPane() {
     setInspection({ selectedId: selected.id, emailId, section });
     setExpanded((ids) => ids.has(emailId) ? ids : new Set([...ids, emailId]));
     setDetailsClosed(false);
-    setFocusMode(false);
   };
   const closeDetails = () => {
     const focused = document.activeElement;
@@ -854,7 +865,7 @@ export default function ReadingPane() {
   const inBin = selected.mailboxRole === 'trash' || selected.mailboxRole === 'junk';
 
   return (
-    <section className={`read-pane${focusMode ? ' reader-focus' : ''}`}>
+    <section className="read-pane">
       <IconContext.Provider value={{ weight: 'regular', size: 18 }}>
       <div className="read-toolbar">
         <div className="read-toolbar-main">
@@ -864,18 +875,18 @@ export default function ReadingPane() {
 
           <div className="read-toolbar-group" role="group" aria-label="Read and file message">
 
-            {canFile && <>
-              {inBin && <button className="icon-btn" aria-label="Restore to Inbox" title={selected.mailboxRole === 'junk' ? 'Not spam' : 'Restore to Inbox'} onClick={() => selected.mailboxRole === 'junk' ? actions.notSpam(selected.id) : actions.restore(selected.id)}><RestoreMailIcon /></button>}
-              {!inBin && <button className="icon-btn" title="Archive (e)" aria-label="Archive" onClick={() => actions.archive(selected.id)}><ArchiveToolbarIcon /></button>}
-              {selected.mailboxRole !== 'junk' && <button className="icon-btn read-toolbar-danger" title="Report spam (!)" aria-label="Report spam"
-                onClick={() => actions.spam(selected.id)}><JunkIcon /></button>}
-              <button className="icon-btn read-toolbar-danger" title={inBin ? 'Delete forever (#)' : 'Delete (#)'} aria-label={inBin ? 'Delete forever' : 'Delete'} onClick={() => actions.trash(selected.id)}><TrashIcon /></button>
-            </>}
             <button className="icon-btn" title={markAsRead ? 'Mark read (Shift+I)' : 'Mark unread (Shift+U)'} aria-label={readAction}
               onClick={() => {
                 markRead(selected.id, markAsRead);
                 if (!markAsRead) void select(null);
               }}>{markAsRead ? <EnvelopeOpenIcon /> : <EnvelopeIcon />}</button>
+            {canFile && <>
+              {selected.mailboxRole !== 'junk' && <button className="icon-btn read-toolbar-danger" title="Report spam (!)" aria-label="Report spam"
+                onClick={() => actions.spam(selected.id)}><JunkIcon /></button>}
+              {inBin && <button className="icon-btn" aria-label="Restore to Inbox" title={selected.mailboxRole === 'junk' ? 'Not spam' : 'Restore to Inbox'} onClick={() => selected.mailboxRole === 'junk' ? actions.notSpam(selected.id) : actions.restore(selected.id)}><RestoreMailIcon /></button>}
+              {!inBin && <button className="icon-btn" title="Archive (e)" aria-label="Archive" onClick={() => actions.archive(selected.id)}><ArchiveToolbarIcon /></button>}
+              <button className="icon-btn read-toolbar-danger" title={inBin ? 'Delete forever (#)' : 'Delete (#)'} aria-label={inBin ? 'Delete forever' : 'Delete'} onClick={() => actions.trash(selected.id)}><TrashIcon /></button>
+            </>}
           </div>
           <div className="read-toolbar-group" role="group" aria-label="Organise message">
             <button className={`icon-btn ${selected.keywords.$flagged ? 'active' : ''}`} title="Star (s)" aria-label="Star" onClick={() => actions.star(selected.id)}><StarIcon weight={selected.keywords.$flagged ? 'fill' : 'regular'} /></button>
@@ -883,9 +894,9 @@ export default function ReadingPane() {
               onChange={(ids) => applyLabels(selected.id, ids)} />
           </div>
           {(canFile || canSnooze) && <div className="read-toolbar-group" role="group" aria-label="Move or snooze">
+            {canFile && <MoveMenu targets={moveTargets} onPick={(target) => actions.move(selected.id, target, moveTargets.find(([id]) => id === target)?.[1] ?? 'folder')} />}
             {canSnooze && selected.snoozeAllowed === false && <button className="icon-btn" disabled title="Snoozing is off for this shared mailbox" aria-label="Snoozing is off for this shared mailbox"><SnoozeIcon /></button>}
             {canSnooze && selected.snoozeAllowed !== false && <SnoozeButton onPick={(at) => void actions.snooze(selected.id, at)} />}
-            {canFile && <MoveMenu targets={moveTargets} onPick={(target) => actions.move(selected.id, target, moveTargets.find(([id]) => id === target)?.[1] ?? 'folder')} />}
           </div>}
           <div className="read-toolbar-group" role="group" aria-label="More message actions">
             <ToolbarMore email={selected} onTeach={viewing ? undefined : () => setTeachOpen((v) => !v)} />
@@ -899,12 +910,9 @@ export default function ReadingPane() {
             <button className="btn primary read-summarize" aria-label={summarizing ? 'Summarising…' : 'Summarise with AI'} title="Summarise with AI"
               disabled={summarizing} onClick={summarize}><SparkleIcon /></button>
           </>}
-          <button className="btn ghost" aria-pressed={focusMode} title="Toggle reading focus (F8)" onClick={() => setFocusMode((v) => !v)}>
-            {focusMode ? 'Exit focus' : 'Focus'}
-          </button>
-          {!focusMode && <button className="icon-btn desktop-only" title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => saveSettings({ sidebarCollapsed: !collapsed })}><SidebarCollapseIcon /></button>}
-          {!focusMode && <button ref={detailsTrigger} className={`icon-btn read-details-toggle ${detailsOpen ? 'active' : ''}`}
+          <button className="icon-btn desktop-only" title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => saveSettings({ sidebarCollapsed: !collapsed })}><SidebarCollapseIcon /></button>
+          <button ref={detailsTrigger} className={`icon-btn read-details-toggle ${detailsOpen ? 'active' : ''}`}
             aria-label="Message details" title={detailsOpen ? 'Hide message details' : 'Show message details'}
             aria-expanded={detailsOpen} aria-controls={detailsOpen ? detailsId : undefined}
             onClick={() => {
@@ -914,7 +922,7 @@ export default function ReadingPane() {
                 setInspection(undefined);
                 setDetailsClosed(false);
               }
-            }}><SidebarCollapseIcon mirrored weight={detailsOpen ? 'fill' : 'regular'} /></button>}
+            }}><SidebarCollapseIcon mirrored weight={detailsOpen ? 'fill' : 'regular'} /></button>
         </div>
       </div>
       </IconContext.Provider>
@@ -929,7 +937,7 @@ export default function ReadingPane() {
         <div className="read-main-column">
         <div className="read-scroll" ref={readScroll} onScroll={followVisibleMessage}>
           <div className="read-thread">
-            {teachOpen && <div style={{ padding: '12px 16px 0' }}><TeachPanel email={selected} onClose={() => setTeachOpen(false)} /></div>}
+            {teachOpen && <div style={{ padding: '12px 16px 0' }}><TeachPanel key={selected.id} email={selected} onClose={() => setTeachOpen(false)} /></div>}
 
             {selected.snoozedUntil && selected.snoozedBy && <p className="read-snooze-status">Snoozed by {selected.snoozedBy} until {new Date(selected.snoozedUntil).toLocaleString(displayLocale(), { timeZone: displayZone() })}</p>}
             {summary && (
@@ -1023,10 +1031,12 @@ export default function ReadingPane() {
 }
 
 function VerificationCodeCard({ code }: { code: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => { if (copied) { const id = setTimeout(() => setCopied(false), 2000); return () => clearTimeout(id); } }, [copied]);
   async function copy() {
     try {
       await navigator.clipboard.writeText(code);
-      toast('Code copied');
+      setCopied(true);
     } catch {
       toast('Clipboard unavailable. Select the code and copy it manually.', 'error');
     }
@@ -1034,7 +1044,7 @@ function VerificationCodeCard({ code }: { code: string }) {
   return (
     <section className="verification-code" aria-label="Verification code">
       <div>Verification code<bdi dir="ltr">{code}</bdi></div>
-      <button type="button" className="btn primary" onClick={copy}>Copy code</button>
+      <button type="button" className="btn primary" onClick={copy} aria-live="polite">{copied ? 'Copied' : 'Copy code'}</button>
     </section>
   );
 }

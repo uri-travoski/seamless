@@ -36,9 +36,9 @@ interface QuickTime { label: string; at: number }
 function quickScheduleTimes(): QuickTime[] {
   const now = new Date();
   const out: QuickTime[] = [];
-  const fmt = (d: Date) => d.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+  const fmt = (d: Date) => d.toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
   const inHour = new Date(now.getTime() + 3_600_000);
-  out.push({ label: `In 1 hour · ${inHour.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`, at: inHour.getTime() });
+  out.push({ label: `In 1 hour · ${fmt(inHour)}`, at: inHour.getTime() });
   const evening = new Date(now); evening.setHours(18, 0, 0, 0);
   if (evening.getTime() > now.getTime() + 1_800_000) out.push({ label: `This evening · ${fmt(evening)}`, at: evening.getTime() });
   const tomorrow = new Date(now); tomorrow.setDate(now.getDate() + 1); tomorrow.setHours(8, 0, 0, 0);
@@ -242,6 +242,27 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
   const draftStatus = viewingMode ? '' : failedSnapshot === snapshot && dirty
     ? 'Draft could not be saved. Your edits are still open.'
     : dirty || savingDraft ? 'Saving draft…' : draft.draftId ? 'Draft saved' : '';
+  const mailbox = useMail(s => s.overview?.mailboxes.find(m => m.id === draft.identity?.accountId));
+  const failed = failedSnapshot === snapshot && dirty;
+  useEffect(() => {
+    if (viewingMode || (!dirty && !uploading)) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = true; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [viewingMode, dirty, uploading]);
+  const saveWarning = failed && !viewingMode && <div className="draft-warning" role="alert">
+    <strong>Draft hasn’t synced. Keep this editor open.</strong>
+    <button className="btn small" disabled={draftBusy || uploading} onClick={async () => {
+      setSavingDraft(true);
+      try { await autosaveDraft(draft.key, payload(), snapshot); }
+      catch { toast('Draft still unsaved', 'error'); }
+      finally { setSavingDraft(false); }
+    }}>Retry save</button>
+    <button className="btn small" onClick={async () => {
+      try { await navigator.clipboard.writeText(editor?.getText() ?? ''); toast('Message text copied'); }
+      catch { toast('Select the message text and copy it manually.', 'error'); }
+    }}>Copy message text</button>
+  </div>;
   const draftStatusLine = <span className="compose-save-status" role="status">{draftStatus}</span>;
 
   useLayoutEffect(() => {
@@ -337,7 +358,7 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
         sendPayload.pgpPassphrase = pp;
       }
       const res = await sendMail(sendPayload);
-      showSendCountdown(res);
+      showSendCountdown(res, draft.subject, draft.identity.email, [...draft.to, ...draft.cc, ...draft.bcc]);
       close(draft.key);
       void useMail.getState().refreshCurrent();
     } catch (e: any) {
@@ -386,6 +407,7 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
   };
 
   const doDiscard = async () => {
+    if (dirty && !window.confirm('Discard unsaved changes to this draft?')) return;
     setDiscarding(true);
     try {
       await finishDraftSave(draft.key);
@@ -584,6 +606,7 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
             disabled={draftBusy || uploading} onClick={() => void doSaveDraft()}><CloseIcon /></button>
         </div>
         {draft.replyNotice && <p className="dim">{draft.replyNotice}</p>}
+        {saveWarning}
         {draftStatusLine}
         {draft.attachments.length > 0 && <div className="compose-atts">{draft.attachments.map((file) => (
           <span className="addr-chip" key={file.id}>{file.filename}
@@ -640,8 +663,9 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
         <button className="icon-btn" title="Close (saves draft)" disabled={draftBusy || uploading} onClick={(e) => { e.stopPropagation(); void doSaveDraft(); }}><CloseIcon /></button>
       </div>
       <div className="compose-body">
-        <div className="compose-row">
+        <div className="compose-row sender-identity">
           <span className="lbl">From</span>
+          {mailbox && <span className="identity-badge" title={mailbox.email}><span className="acct-dot" style={{background:mailbox.color}} />{mailbox.name || mailbox.email}</span>}
           {(() => {
             const biz = businesses.find((b) => b.id === draft.identity?.businessId);
             return biz ? <span className="biz-chip" title={biz.name} style={{ background: biz.brandColor }} /> : null;
@@ -723,7 +747,7 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
                   <div className="schedule-zone dim">{Intl.DateTimeFormat().resolvedOptions().timeZone.replaceAll('_', ' ')}</div>
                   <div className="schedule-custom">
                     <input type="datetime-local" className="text-input" aria-label="Send at in your local time zone" value={customDt} onChange={(e) => setCustomDt(e.target.value)} />
-                    <button className="btn" disabled={draftBusy || !customDt} onClick={() => void doSchedule(new Date(customDt).getTime())}>Schedule</button>
+                    <button className="btn" disabled={draftBusy || !(new Date(customDt).getTime() > Date.now())} onClick={() => void doSchedule(new Date(customDt).getTime())}>Schedule</button>
                   </div>
                 </div>
               )}
@@ -794,7 +818,8 @@ export default function ComposeWindow({ draft, inline = false, initialAction }: 
               )}
             </div>
           </div>
-          {draftStatusLine}
+          {saveWarning}
+        {draftStatusLine}
         </div>
       </div>
     </div>

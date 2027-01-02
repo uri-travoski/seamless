@@ -1,14 +1,8 @@
 .list-pane .msg-row.unread:not(.selected, .checked, :hover) {
-  background: var(--color-surface);
-}
-:root:not([data-mode="dark"]) .list-pane .msg-row.unread:not(.selected, .checked, :hover) {
-  background: #fff;
+  background: color-mix(in srgb, var(--color-accent-soft) 70%, var(--color-surface));
 }
 .list-pane .msg-row.read:not(.selected, .checked, :hover) {
-  background: color-mix(in srgb, var(--color-surface) 95%, var(--color-text) 5%);
-}
-:root[data-mode="light"] .list-pane .msg-row.read:not(.selected):not(.checked):not(:hover) {
-  background-color: #e6ebf2 !important;
+  background: var(--color-surface);
 }
 .list-pane .msg-row.unread :is(.from, .subject, .tbl-from, .tbl-subject) {
   font-weight: 700;
@@ -88,14 +82,8 @@
   color: var(--color-accent-strong);
 }
 @media (hover: hover) {
-  :root[data-mode="light"] .list-pane .msg-row:is(.read, .unread):hover:not(.selected, .checked, .keyboard-focused) {
-    background-color: #dceeff !important;
-    box-shadow: inset 0 0 0 1px #82baf0, inset 0 -3px 6px -4px #3979b552 !important;
-  }
-  :root[data-mode="light"] .list-pane .msg-row:is(.read, .unread):hover:not(.selected, .checked, .keyboard-focused) .row-actions {
-    background-color: #fff;
-    border-radius: 8px;
-    box-shadow: 0 1px 5px #19385826;
+  .list-pane .msg-row:is(.read, .unread):hover:not(.selected, .checked, .keyboard-focused) {
+    background: var(--color-hover);
   }
   .list-pane .msg-row:hover .row-actions {
     opacity: 1;
@@ -202,7 +190,7 @@
     justify-content: end;
     gap: 4px;
   }
-  .list-pane .msg-row.table .tbl-metas > :not(.tbl-date, .unread-dot, .row-attachments) {
+  .list-pane .msg-row.table .tbl-metas > :not(.tbl-date, .unread-dot, .row-attachments, .risk-flag) {
     display: none;
   }
   .list-pane .msg-row.table .tbl-date {

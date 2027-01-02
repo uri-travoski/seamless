@@ -12,21 +12,8 @@ export function onRetention(fn: (userId: number) => void): void { broadcastChang
 
 interface Candidate { id: number; user_id: number; subject: string; from_addr: string; delete_at: number }
 
-/**
- * The retention sweep (DESIGN.md §4). Never touches: protected labels, user_touched,
- * trash/junk/sent/drafts/scheduled. Dry-run (default ON) only logs what it would do.
- * Deleting = recoverable Trash; purge empties everything in Trash (swept or hand-deleted)
- * after the trash grace window.
- */
-export async function sweepRetention(now = Date.now()): Promise<{ trashed: number; purged: number; dryRun: number }> {
-  const stats = { trashed: 0, purged: 0, dryRun: 0 };
-  const users = await q<{ id: number }>('SELECT id FROM users');
-
-  for (const u of users) {
-    const dryRun = (await getUserSetting(u.id, 'dry_run')) !== 'false';
-    const trashDays = Number(await getUserSetting(u.id, 'trash_days')) || 30;
-
-    const candidates = await q<Candidate>(`
+function labelCandidates(userId: number, now: number) {
+  return q<Candidate>(`
       SELECT m.id, m.user_id, m.subject, m.from_addr, m.delete_at
       FROM messages m JOIN mailboxes mb ON mb.id = m.mailbox_id
       WHERE m.user_id = ? AND m.disposition = 'delete' AND m.delete_at IS NOT NULL AND m.delete_at < ?
@@ -42,7 +29,67 @@ export async function sweepRetention(now = Date.now()): Promise<{ trashed: numbe
         )
       ORDER BY m.delete_at
       LIMIT 500
-    `, [u.id, now]);
+    `, [userId, now]);
+}
+
+function expiredDisposable(userId: number, now: number) {
+  return q<{ id: number; subject: string; from_addr: string }>(`
+      SELECT m.id, m.subject, m.from_addr FROM messages m JOIN mailboxes mb ON mb.id = m.mailbox_id
+      WHERE m.user_id = ? AND m.disposable_id IS NOT NULL AND m.delete_at IS NOT NULL AND m.delete_at < ? AND m.keep_reason IS NULL
+        AND (mb.role IS NULL OR mb.role IN ('inbox','archive')) ORDER BY m.delete_at LIMIT 500`, [userId, now]);
+}
+
+function binCandidates(userId: number, now: number, trashDays: number) {
+  return q<{ id: number; subject: string }>(`
+      SELECT m.id, m.subject FROM messages m JOIN mailboxes mb ON mb.id = m.mailbox_id
+      WHERE m.user_id = ? AND mb.role = 'trash'
+        AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = m.account_id AND a.gmail_takeout) AND m.trashed_at IS NOT NULL AND m.trashed_at < ?
+      LIMIT 500
+    `, [userId, now - trashDays * 86_400_000]);
+}
+
+
+// Only read candidate sets. Even a dry-run sweep updates logs and expires disposable mail.
+export async function previewRetention(userId: number, now = Date.now()) {
+  const trashDays = Number(await getUserSetting(userId, 'trash_days')) || 30;
+  const [labels, later, disposable, purge, protectedMail] = await Promise.all([
+    labelCandidates(userId, now), retentionCandidates(userId, now), expiredDisposable(userId, now),
+    binCandidates(userId, now, trashDays),
+    q<{id: number; subject: string}>(`
+      SELECT m.id, m.subject FROM messages m JOIN mailboxes mb ON mb.id = m.mailbox_id
+      WHERE m.user_id = ? AND m.disposition = 'delete' AND m.delete_at < ?
+      AND (mb.role IS NULL OR mb.role IN ('inbox','archive'))
+      AND EXISTS (SELECT 1 FROM message_labels ml JOIN labels l ON l.id = ml.label_id
+                  WHERE ml.message_id = m.id AND (l.protected OR l.keep_default))
+      ORDER BY m.delete_at LIMIT 500`, [userId, now]),
+  ]);
+  const moves = new Map<number, {subject: string; reason: string}>();
+  for (const item of labels) moves.set(item.id, {subject:item.subject, reason:'Label expired'});
+  for (const item of later) moves.set(item.id, {subject:item.subject, reason:'Read later expired'});
+  for (const item of disposable) moves.set(item.id, {subject:item.subject, reason:'Disposable address · even during dry run'});
+  return {
+    at: now, limited: [labels, later, disposable, purge, protectedMail].some(items => items.length === 500),
+    move: [...moves.values()],
+    purge: purge.map(item => ({subject:item.subject, reason:`In Bin over ${trashDays} days`})),
+    keep: protectedMail.filter(item => !moves.has(item.id)).map(item => ({subject:item.subject, reason:'Protected label'})),
+  };
+}
+
+/**
+ * The retention sweep (DESIGN.md §4). Never touches: protected labels, user_touched,
+ * trash/junk/sent/drafts/scheduled. Dry-run (default ON) only logs what it would do.
+ * Deleting = recoverable Trash; purge empties everything in Trash (swept or hand-deleted)
+ * after the trash grace window.
+ */
+export async function sweepRetention(now = Date.now(), onlyUser?: number): Promise<{ trashed: number; purged: number; dryRun: number }> {
+  const stats = { trashed: 0, purged: 0, dryRun: 0 };
+  const users = onlyUser === undefined ? await q<{ id: number }>('SELECT id FROM users') : [{ id: onlyUser }];
+
+  for (const u of users) {
+    const dryRun = (await getUserSetting(u.id, 'dry_run')) !== 'false';
+    const trashDays = Number(await getUserSetting(u.id, 'trash_days')) || 30;
+
+    const candidates = await labelCandidates(u.id, now);
 
     for (const c of candidates) {
       if (dryRun) {
@@ -58,10 +105,7 @@ export async function sweepRetention(now = Date.now()): Promise<{ trashed: numbe
 
     // one-week rule (T10.2): mail on a disposable address goes to the Bin at its delete_at unless kept. Not dry-run gated:
     // the user set the rule on the address itself. Kept mail has no delete_at.
-    const expired = await q<{ id: number; subject: string; from_addr: string }>(`
-      SELECT m.id, m.subject, m.from_addr FROM messages m JOIN mailboxes mb ON mb.id = m.mailbox_id
-      WHERE m.user_id = ? AND m.disposable_id IS NOT NULL AND m.delete_at IS NOT NULL AND m.delete_at < ? AND m.keep_reason IS NULL
-        AND (mb.role IS NULL OR mb.role IN ('inbox','archive')) ORDER BY m.delete_at LIMIT 500`, [u.id, now]);
+    const expired = await expiredDisposable(u.id, now);
     for (const c of expired) {
       await moveEmail(u.id, `m${c.id}`, 'u:trash', { reason: 'retention' });
       await run('UPDATE messages SET trashed_at = ?, delete_at = NULL WHERE id = ?', [now, c.id]);
@@ -93,12 +137,7 @@ export async function sweepRetention(now = Date.now()): Promise<{ trashed: numbe
                  AND mailbox_id IN (SELECT mb.id FROM mailboxes mb JOIN accounts a ON a.id = mb.account_id
                                     WHERE mb.role = 'trash' AND NOT a.gmail_takeout)`, [now, u.id]);
     }
-    const purgeable = await q<{ id: number; subject: string }>(`
-      SELECT m.id, m.subject FROM messages m JOIN mailboxes mb ON mb.id = m.mailbox_id
-      WHERE m.user_id = ? AND mb.role = 'trash'
-        AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = m.account_id AND a.gmail_takeout) AND m.trashed_at IS NOT NULL AND m.trashed_at < ?
-      LIMIT 500
-    `, [u.id, now - trashDays * 86_400_000]);
+    const purgeable = await binCandidates(u.id, now, trashDays);
     for (const p of purgeable) {
       if (dryRun) {
         stats.dryRun++;
@@ -113,8 +152,10 @@ export async function sweepRetention(now = Date.now()): Promise<{ trashed: numbe
     if (candidates.length || purgeable.length || stale.length) broadcastChange(u.id);
   }
 
-  await cleanupStopped(now).catch((e) => console.error('[disposable] cleanup failed:', e?.message ?? e));
-  await pruneLogs();
+  if (onlyUser === undefined) {
+    await cleanupStopped(now).catch((e) => console.error('[disposable] cleanup failed:', e?.message ?? e));
+    await pruneLogs();
+  }
   if (stats.trashed || stats.purged) await bumpState();
   return stats;
 }

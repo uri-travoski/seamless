@@ -4,6 +4,7 @@ import { makeApp, resetLimiters, login } from './app.ts';
 import { q, one, run, setSetting } from '../src/db.ts';
 import { INTERVAL_HOURS } from '../src/backup/schedule.ts';
 import { runHealthAlerts, shouldAlert } from '../src/health/alerts.ts';
+import { syncManager } from '../src/imap/sync.ts';
 import { healthReport, resetStorageProbe } from '../src/health/status.ts';
 import { enqueueJob } from '../src/jobs/runner.ts';
 import { mailStore } from '../src/s3.ts';
@@ -15,6 +16,8 @@ const H = 3_600_000;
 const events = (type: string) => q<any>('SELECT * FROM events WHERE type = ?', [type]);
 
 beforeEach(async () => {
+  // resetDb reuses account ids. Drop live sync state left by the resync test first.
+  await syncManager.stopAll();
   await resetDb(); resetLimiters(); resetStorageProbe();
   await run("DELETE FROM settings WHERE key LIKE 'backup_%'");
 });

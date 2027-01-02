@@ -10,6 +10,8 @@ import { useEffect, useMemo, useState } from 'react';
 import type { ComponentType } from 'react';
 import type { ApiLabel } from '@seamless/shared';
 import { goToMailList, useMail, scopeToSlug } from '../state/mail.ts';
+import { useViews } from '../state/views.ts';
+import { ViewGlyph } from './viewIcons.tsx';
 import { useCompose } from '../state/compose.ts';
 import { useSession, normaliseSidebar, SIDEBAR_FOLDERS } from '../state/session.ts';
 import { useRouter, FOLDER_ROLE, FOLDER_TITLE } from '../router.ts';
@@ -55,6 +57,9 @@ export function labelTree(labels: ApiLabel[], sort: 'az' | 'manual' | 'count', f
 export default function Sidebar({ open, onNavigate, onAddLabel }: { open: boolean; onNavigate: () => void; onAddLabel: () => void }) {
   const mailboxes = useMail((s) => s.mailboxes);
   const labels = useMail((s) => s.labels);
+  const views = useViews(s => s.views);
+  const viewCounts = useViews(s => s.counts);
+  const pinned = views.filter(v => v.pinned);
   const reviewCount = useMail((s) => s.reviewCount);
   const scope = useMail((s) => s.scope);
   const overview = useMail((s) => s.overview);
@@ -225,7 +230,7 @@ export default function Sidebar({ open, onNavigate, onAddLabel }: { open: boolea
   })();
 
   return (
-    <IconContext.Provider value={{ weight: ['simply', 'ansa'].includes(settings.theme) ? 'regular' : 'fill', size: 18 }}>
+    <IconContext.Provider value={{ weight: ['seamless', 'simply', 'ansa'].includes(settings.theme) ? 'regular' : 'fill', size: 18 }}>
     <nav className={`sidebar ${open ? 'open' : ''} ${settings.sidebarCollapsed ? 'collapsed' : ''}`} aria-label="Folders">
       <div className="side-brand mobile-only"><MailLogo size="1.4em" /><span className="app-name">{settings.appName || 'Seamless'}</span></div>
       {!viewingMode && <div className="compose-actions">
@@ -250,6 +255,20 @@ export default function Sidebar({ open, onNavigate, onAddLabel }: { open: boolea
             </>
           )}
         </div>
+
+        {pinned.length > 0 && <div className="side-section">
+          <div className="side-header inbox-side-header">{sectionToggle('pinned', 'Pinned views')}</div>
+          {sectionOpen('pinned') && pinned.map(v => {
+            const targetScope = scopeToSlug(v.scope, overview);
+            const active = route.page === 'mail' && route.folder === 'search' && route.scope === targetScope && route.q === v.query;
+            return <button key={v.id} className={`side-item${active ? ' active' : ''}`} title={v.name}
+              onClick={() => { goToMailList({page:'mail', scope:targetScope, folder:'search', q:v.query}); onNavigate(); }}>
+              <ViewGlyph icon={v.icon} className="glyph" />
+              <span className="name">{v.name}</span>
+              {v.showCount && <span className="count">{viewCounts[String(v.id)]}</span>}
+            </button>;
+          })}
+        </div>}
 
         <div className={`side-section labels-section ${overId === 'top' ? 'drop-top' : ''}`}
           onDragOver={(e) => { if (canDropTop) { e.preventDefault(); if (overId !== 'top') setOverId('top'); } }}

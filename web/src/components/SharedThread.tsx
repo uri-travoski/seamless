@@ -95,7 +95,7 @@ export default function SharedThread({ email, notesHost }: { email: ApiEmail; no
 
   const noteContents = (
     <>
-      <p className="comments-hint">Visible to teammates with access to this mailbox.</p>
+      <p className="comments-hint">Visible to teammates with mailbox access. Never sent to the customer.</p>
       {commentError && <p role="alert">{commentError}</p>}
       {comments.length > 0 && <div className="comments-list" tabIndex={0} role="region" aria-label="Team notes history">{comments.map((c) => (
         <div key={c.id} className="comment">
@@ -107,7 +107,7 @@ export default function SharedThread({ email, notesHost }: { email: ApiEmail; no
         <div className="comment-form">
           <textarea value={text} aria-label="Add a team note" disabled={sending} maxLength={5000} placeholder="Add a team internal comment… use @name to mention someone" onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void send(); }} />
-          <button className="btn" disabled={sending || !text.trim()} onClick={() => void send()}>{sending ? 'Posting…' : 'Post note'}</button>
+          <button className="btn" disabled={sending || !text.trim()} onClick={() => void send()}>{sending ? 'Posting…' : 'Post to team'}</button>
         </div>
       )}
     </>

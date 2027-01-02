@@ -50,7 +50,7 @@ export function register(app: FastifyInstance): void {
   app.get('/api/health/mailboxes', async (req) => {
     const rows = (await mailboxHealth(uid(req))).filter((m) => !m.ignored);
     const status = rows.some((m) => m.status === 'red') ? 'red' : rows.some((m) => m.status === 'warn') ? 'warn' : 'ok';
-    return { status, problems: rows.filter((m) => m.status !== 'ok').map((m) => ({ email: m.email, status: m.status, error: m.lastError, paused: !m.enabled })) };
+    return { status, problems: rows.filter((m) => m.status !== 'ok').map((m) => ({ email: m.email, lastSyncAt: m.lastSyncAt, status: m.status, error: m.lastError, paused: !m.enabled })) };
   });
 
   /** Public, for an uptime monitor: only "is it up". */

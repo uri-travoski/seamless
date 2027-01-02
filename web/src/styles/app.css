@@ -830,8 +830,8 @@ svg { flex: 0 0 auto; vertical-align: middle; }
 /* The envelope follows the header text so it remains visible on light themes. */
 .mail-logo {
   flex: none; display: block; background-color: currentColor;
-  -webkit-mask: url('/icon.svg?v=navy-mail-1') center / contain no-repeat;
-  mask: url('/icon.svg?v=navy-mail-1') center / contain no-repeat;
+  -webkit-mask: url('/icon.svg?v=envelope-216') center / contain no-repeat;
+  mask: url('/icon.svg?v=envelope-216') center / contain no-repeat;
 }
 .topbar .brand-link {
   display: inline-flex; align-items: center; gap: 8px; background: none; border: none; color: inherit;
@@ -1711,10 +1711,7 @@ mark[data-ai-pending], mark[data-unknown-var] { outline: 1px dashed var(--md-bor
 .list-pager .pager-jump { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; }
 .list-pager .pager-jump input { width: 110px; padding: 4px 8px; }
 
-/* Preserve the custom light read-row base in Seamless and Simply Seamless. */
-:root[data-theme="seamless"][data-mode="light"] .msg-row.read:not(.selected):not(.checked):not(:hover),
-:root[data-theme="simply"][data-mode="light"] .msg-row.read:not(.selected):not(.checked):not(:hover),
-:root[data-theme="simply"] .msg-row.table.read:not(.selected):not(.checked):not(:hover) { background: color-mix(in srgb, #f2f4f8 93%, black); }
+
 
 /* Archive old mail (T8.5) */
 .archive-card { border-top: 1px solid var(--md-border); margin-top: 18px; padding-top: 6px; }

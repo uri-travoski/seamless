@@ -21,11 +21,12 @@ import type { ApiContactSuggestion } from '@seamless/shared';
 import './HeaderSearch.css';
 
 const filterTitles: Record<string, string> = {
-  from: 'From', to: 'To', contact: 'Contact', after: 'After', before: 'Before',
+  is: 'Status', subject: 'Subject', label: 'Label', from: 'From', to: 'To', contact: 'Contact', after: 'After', before: 'Before',
   newer_than: 'Within', mailbox: 'Mailbox', in: 'Folder', filetype: 'File type', filename: 'Filename',
 };
 
 function chipText(token: string): string {
+  if (token === 'has:note') return 'Has private note';
   if (token === 'has:attachment') return 'Has attachment';
   const match = /^(\w+):(.+)$/.exec(token);
   return match && Object.hasOwn(filterTitles, match[1]) ? `${filterTitles[match[1]]} · ${match[2].replace(/^"|"$/g, '')}` : '';
@@ -66,7 +67,7 @@ export default function AppHeader({ onMenu, connected }: { onMenu: () => void; c
 
   // the dot: green = all well; amber = offline, or a mailbox is struggling; red = a mailbox has stopped working.
   // Mailboxes set to "ignore" (Settings → Health or the mailbox's own settings) don't count.
-  const [mbHealth, setMbHealth] = useState<{ status: 'ok' | 'warn' | 'red'; problems: { email: string; status: string; error: string; paused: boolean }[] }>({ status: 'ok', problems: [] });
+  const [mbHealth, setMbHealth] = useState<{ status: 'ok' | 'warn' | 'red'; problems: { email: string; status: string; error: string; lastSyncAt?: number | null; paused: boolean }[] }>({ status: 'ok', problems: [] });
   useEffect(() => {
     let alive = true;
     const load = () => api.get<typeof mbHealth>('/api/health/mailboxes').then((r) => { if (alive) setMbHealth(r); }).catch(() => {});
@@ -97,6 +98,17 @@ export default function AppHeader({ onMenu, connected }: { onMenu: () => void; c
     }
   };
 
+  const saveSearch = () => {
+    const parts = searchTokens(search.trim());
+    if (route.page === 'mail') {
+      if (['inbox', 'sent', 'drafts', 'archive', 'bin', 'spam'].includes(route.folder) && !parts.some(t => /^in:/i.test(t))) {
+        parts.push('in:' + route.folder);
+      }
+      const quick = route.quick === 'unread' ? 'is:unread' : route.quick === 'attach' ? 'has:attachment' : '';
+      if (quick && !parts.some(t => t.toLowerCase() === quick)) parts.push(quick);
+    }
+    useViews.getState().openSave(parts.join(' '), useMail.getState().scope);
+  };
   const tokens = searchTokens(routeSearch);
   const browsingAttachments = viewing && tokens.includes('has:attachment');
   const chips = tokens.map((token, index) => ({ token, index, label: chipText(token) })).filter((chip) => chip.label);
@@ -131,7 +143,7 @@ export default function AppHeader({ onMenu, connected }: { onMenu: () => void; c
           }}
         />
         {!search && <kbd className="search-kbd" aria-hidden>/</kbd>}
-        {search.trim() && <button className="icon-btn" onClick={() => useViews.getState().openSave(search.trim(), useMail.getState().scope)} aria-label="Save this search" title="Save this search as a smart view"><BookmarkSimple /></button>}
+        {search.trim() && <button className="icon-btn" onClick={saveSearch} aria-label="Save this search" title="Save this search as a smart view"><BookmarkSimple /></button>}
         {search && <button className="icon-btn" onClick={clear} aria-label="Clear search"><CloseIcon /></button>}
         <button className={`icon-btn adv-btn ${advOpen ? 'active' : ''}`} onClick={() => setAdvOpen((v) => !v)} aria-label="Search options and filters" aria-expanded={advOpen} title="Search options — and create a filter"><SearchOptionsIcon /></button>
         {showSuggestions && <div className="search-suggestions" aria-label="Search suggestions">
@@ -172,7 +184,7 @@ export default function AppHeader({ onMenu, connected }: { onMenu: () => void; c
         {chips.map((chip) => <span key={chip.index} className="search-chip applied">
           <button onClick={() => {
             const [key, ...parts] = chip.token.split(':');
-            if (key === 'has') { setAdvOpen(true); return; }
+            if (key === 'has' || key === 'is') { setAdvOpen(true); return; }
             setFocused(false);
             setEditChip({ index: chip.index, key, value: parts.join(':').replace(/^"|"$/g, ''), label: filterTitles[key] });
           }} aria-label={`Edit ${chip.label}`}>{chip.label}</button>
@@ -209,7 +221,7 @@ export default function AppHeader({ onMenu, connected }: { onMenu: () => void; c
             aria-label={live ? (mbHealth.status === 'ok' ? 'Live connection, all mailboxes working' : 'Live connection, a mailbox has a problem') : 'Offline, reconnecting'} />
         } />
         <button className="icon-btn" aria-label="Open command palette" title="Open command palette" onClick={() => window.dispatchEvent(new Event('seamless-commands'))}><Command size={18} /></button>
-        {!viewing && <><AlertPill /><NotificationBell /></>}
+        {!viewing && <><AlertPill /><NotificationBell connected={live} problems={mbHealth.problems} /></>}
         <AppMenu />
       </div>
     </header>

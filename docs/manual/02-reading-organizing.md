@@ -66,7 +66,7 @@ Plain-text mail uses a narrow reading column. Recognised signatures appear in qu
 
 Select the arrow beside **To** to see delivery details. Press **Escape** or click outside to close. Mail and signing domains and transport come from message headers when available. These claims do not prove the sender’s identity. The sidebar toggle beside **Focus** hides or restores folders. The other panel button controls **Message details**.
 
-The toolbar groups filing actions, read status, star, labels, move, and snooze. Hover over an action to see its shortcut where available. Use **More** for actions such as **Teach the AI about mail like this**, **Print**, **View original**, **Download .eml**, filters, sender blocking, and configured integrations. **Summarise with AI** sits beside the conversation information. Click **Focus** or press **F8** to hide the mailbox sidebar, message list, and Message details. Use **Exit focus** or press **F8** again to restore them. Drag the left edge of Message details to resize it, or focus the divider and press the left or right arrow. Double-click the divider to reset its width.
+The toolbar groups filing actions, read status, star, labels, move, and snooze. Hover over an action to see its shortcut where available. Use **More** for actions such as **Teach the AI about mail like this**, **Print**, **View original**, **Download .eml**, filters, sender blocking, and configured integrations. **Summarise with AI** sits beside the conversation information. Drag the left edge of Message details to resize it, or focus the divider and press the left or right arrow. Double-click the divider to reset its width.
 
 ### Message details sidebar
 

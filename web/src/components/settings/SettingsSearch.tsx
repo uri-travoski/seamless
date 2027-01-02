@@ -1,8 +1,10 @@
 /** Search box at the top of Settings: type "trash", "undo send", "api token"… and jump to the right tab. */
-import { useMemo, useState } from 'react';
+import { useSession } from '../../state/session.ts';
+import { api } from '../../api/client.ts';
+import { useEffect, useMemo, useState } from 'react';
 import { navigate } from '../../router.ts';
 
-export interface SettingsEntry { label: string; tab: string; section?: 'disposable'; tabName: string; target?: string; words?: string; admin?: boolean; liveOnly?: boolean }
+export interface SettingsEntry { label: string; tab: string; section?: 'disposable'; tabName: string; target?: string; valueKey?: string; words?: string; admin?: boolean; liveOnly?: boolean }
 
 /** One row per option people look for. `words` are extra search terms. */
 export const ENTRIES: Omit<SettingsEntry, 'tabName'>[] = [
@@ -15,9 +17,9 @@ export const ENTRIES: Omit<SettingsEntry, 'tabName'>[] = [
   { label: 'Continue setting up Seamless', tab: 'general', target: 'continue-setup', liveOnly: true, words: 'wizard onboarding connect mailbox' },
   { label: 'Open tracking', target: 'open-tracking', tab: 'sending', words: 'pixel tracking recipient privacy domains' },
   { label: 'Undo send delay', target: 'send-countdown', tab: 'sending', words: 'hold send countdown' },
-  { label: 'Snooze and reply behaviour', target: 'send-countdown', tab: 'sending', words: 'snoozed bring back' },
+  { label: 'Snooze and reply behaviour', valueKey: 'wake', target: 'send-countdown', tab: 'sending', words: 'snoozed bring back' },
   { label: 'Keyboard shortcuts on/off', target: 'keyboard-shortcuts', tab: 'general', words: 'keys hotkeys' },
-  { label: 'Theme, colour mode, accent', target: 'theme', tab: 'appearance', words: 'dark light rolltop density font' },
+  { label: 'Theme, colour mode, accent', target: 'theme', tab: 'appearance', words: 'dark light rolltop density font text size compact comfortable' },
   { label: 'Default From address for new messages', tab: 'mailboxes', target: 'default-sender', words: 'preferred sender email identity alias send from' },
   { label: 'Mailbox signature', tab: 'mailboxes', words: 'account identity formatting colour color hyperlink image logo' },
   { label: 'Add a mailbox', tab: 'mailboxes', words: 'account imap smtp gmail outlook pop3 mxroute own domain cloudflare' },
@@ -36,10 +38,10 @@ export const ENTRIES: Omit<SettingsEntry, 'tabName'>[] = [
   { label: 'PGP and S/MIME keys', target: 'encryption-keys', tab: 'encryption', words: 'encrypt sign certificate p12 openpgp gpg' },
   { label: 'Rules', tab: 'rules', words: 'automation ai classify' },
   { label: 'Bin retention (empty Bin after N days)', target: 'trash-retention', tab: 'storage', words: 'trash deleted recycle bin recycle-bin bin retention delete deleted mail purge empty auto delete older than days keep' },
-  { label: 'Dry run (retention only logs, deletes nothing)', target: 'trash-retention', tab: 'storage', words: 'trash deleted recycle bin retention sweep test mode' },
-  { label: 'Run the retention sweep now', target: 'trash-retention', tab: 'storage', words: 'trash deleted recycle bin retention purge clean up' },
+  { label: 'Dry run for retention', valueKey: 'dry', target: 'trash-retention', tab: 'storage', words: 'trash deleted recycle bin retention sweep test mode' },
+  { label: 'Run the retention sweep now', valueKey: 'dry', target: 'trash-retention', tab: 'storage', words: 'trash deleted recycle bin retention purge clean up' },
   { label: 'Read later: archive after reading, delete after N days', tab: 'newsletters', words: 'unsubscribe newsletter archive after read retention deleted' },
-  { label: 'Log retention (auto-clear logs after N days)', target: 'trash-retention', tab: 'storage', words: 'logs keep days retention clean up' },
+  { label: 'Log retention (auto-clear logs after N days)', valueKey: 'days', target: 'trash-retention', tab: 'storage', words: 'logs keep days retention clean up' },
   { label: 'Import a rules spreadsheet', tab: 'automation', words: 'xlsx excel config seed labels rules' },
   { label: 'Filters / block a sender or company', tab: 'filters', words: 'block spam junk domain move delete deleted trash bin stop' },
   { label: 'AI provider and model', tab: 'ai', words: 'openai anthropic ollama key classify' },
@@ -78,6 +80,39 @@ export default function SettingsSearch({ tabs, isAdmin, viewing }: { tabs: { id:
       .filter((e) => { const k = e.tab + e.label; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 8);
   }, [q, names, tabs, isAdmin, viewing]);
 
+  const prefs = useSession(s => s.settings);
+  type Sending = { undoSendSeconds: number; snoozeWakeOnReply: boolean };
+  type Retention = { dryRun: boolean; trashDays: number; logRetentionDays: number };
+  const [sending, setSending] = useState<Sending>();
+  const [retention, setRetention] = useState<Retention>();
+  const showRetention = hits.some(h => h.target === 'trash-retention');
+  useEffect(() => {
+    if (!showRetention) return;
+    let active = true;
+    setRetention(undefined);
+    api.get<Retention>('/api/retention/settings').then(v => { if (active) setRetention(v); }).catch(() => {});
+    return () => { active = false; };
+  }, [showRetention]);
+  const delay = sending?.undoSendSeconds;
+  const showDelay = hits.some(h => h.target === 'send-countdown');
+  useEffect(() => {
+    if (!showDelay) return;
+    let active = true;
+    setSending(undefined);
+    api.get<Sending>('/api/settings/server').then(v => { if (active) setSending(v); }).catch(() => {});
+    return () => { active = false; };
+  }, [showDelay]);
+  const values: Record<string,string> = {
+    wake: sending ? sending.snoozeWakeOnReply ? 'Return on reply' : 'Stay snoozed' : '',
+    dry: retention ? retention.dryRun ? 'Dry run' : 'Live cleanup' : '',
+    days: retention ? retention.logRetentionDays + ' days' : '',
+    'trash-retention': retention ? retention.trashDays + ' days' : '',
+    theme: [prefs.theme, prefs.mode, prefs.density, prefs.fontSize + ' px'].join(' · '),
+    'keyboard-shortcuts': prefs.shortcuts ? 'On' : 'Off',
+    'time-preferences': prefs.displayZone || 'Device time',
+    'open-tracking': prefs.trackByDefault ? 'On' : 'Off',
+    'send-countdown': delay == null ? '' : delay ? `On · ${delay} seconds` : 'Off',
+  };
   const pick = (e: SettingsEntry) => { setQ(''); navigate(`/settings/${e.tab}${e.section ? `?section=${e.section}` : ''}${e.target ? `#${e.target}` : ''}`); };
   return (
     <div className="settings-search">
@@ -87,7 +122,7 @@ export default function SettingsSearch({ tabs, isAdmin, viewing }: { tabs: { id:
         <div className="settings-search-results" role="listbox">
           {hits.length ? hits.map((e) => (
             <button key={e.tab + e.label} className="side-item" role="option" onClick={() => pick(e)}>
-              <span className="name">{e.label}</span><span className="where">Settings → {e.tabName}</span>
+              <span className="name">{e.label}{e.target && values[e.valueKey ?? e.target] && <small className="setting-value">{values[e.valueKey ?? e.target]}</small>}</span><span className="where">Settings → {e.tabName}</span>
             </button>
           )) : <div className="empty">No settings match “{q}”.</div>}
         </div>

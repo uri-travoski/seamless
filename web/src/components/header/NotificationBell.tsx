@@ -42,7 +42,10 @@ export function NotifRow({ n, onOpen }: { n: ApiNotification; onOpen: () => void
   );
 }
 
-export default function NotificationBell() {
+export default function NotificationBell({ connected, problems }: {
+  connected: boolean;
+  problems: { email: string; paused: boolean; lastSyncAt?: number | null; status: string; error: string }[];
+}) {
   const unread = useNotifs((s) => s.unread);
   const latest = useNotifs((s) => s.latest);
   const refresh = useNotifs((s) => s.refresh);
@@ -76,8 +79,15 @@ export default function NotificationBell() {
             <button className="icon-btn" title="Notification settings" onClick={() => { setOpen(false); navigate({ page: 'settings', tab: 'notifications' }); }}><SettingsIcon size={16} /></button>
           </div>
           <div className="notif-list">
+            {!connected && <p className="draft-warning" role="status">Browser disconnected. Showing the last known mailbox status.</p>}
+            {problems.map(p => <div className="mail-issue" key={p.email}>
+              <strong>{p.email} · {p.paused ? 'Paused' : p.status === 'red' ? 'Sync stopped' : 'Sync delayed'}</strong>
+              <small>Last sync · {p.lastSyncAt ? new Date(p.lastSyncAt).toLocaleString() : 'No confirmed sync'}</small>
+              {p.error && <details><summary>Connection details</summary>{p.error}</details>}
+              <button className="btn small" onClick={() => { setOpen(false); navigate({page:'settings',tab:'mailboxes'}); }}>Review mailbox</button>
+            </div>)}
             <AlertList onOpen={() => setOpen(false)} />
-            {latest.length === 0 && alertCount === 0 && <div className="menu-empty">You're all caught up.</div>}
+            {connected && !problems.length && latest.length === 0 && alertCount === 0 && <div className="menu-empty">You're all caught up.</div>}
             {latest.map((n) => <NotifRow key={n.id} n={n} onOpen={() => { setOpen(false); openNotification(n); }} />)}
           </div>
           <button className="switch-foot" onClick={() => { setOpen(false); navigate({ page: 'notifications', params: {} }); }}>See all notifications</button>

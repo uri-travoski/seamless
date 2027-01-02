@@ -432,6 +432,10 @@ export async function queryEmails(userId: number, req: EmailQueryRequest, option
     }
     if (p.unread !== null) where.push(`m.unread = ${p.unread ? 'true' : 'false'}`);
     if (p.starred) where.push('m.flagged = true');
+    if (p.hasNote) {
+      where.push("EXISTS (SELECT 1 FROM notes n WHERE n.user_id = ? AND n.email_id IN ('m' || m.id, 'thread:' || m.account_id || ':' || m.thread_id))");
+      params.push(userId);
+    }
     if (p.hasAttachment) where.push('m.has_attachments = true');
     if (p.newsletter) where.push('m.is_newsletter = true');
     if (p.needsReply) where.push(`m.ai_needs_reply AND NOT m.answered

@@ -15,6 +15,9 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
 import java.time.DayOfWeek
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -340,7 +343,12 @@ class MailViewModel(
         if (viewingMode) { snacks.tryEmit(Snack("Viewing mode: this server is not sending mail, so you can't write a message.")); return }
         if (composer != null) { snacks.tryEmit(Snack("Finish or close the message you're writing first.")); return }
         composer = ComposeViewModel(api, session, scope, request, MailQuery.accountOf(scopeId), viewingMode, files,
-            onSent = { result, _, subject -> sentOne(result, subject) }, onScheduled = ::scheduledOne, onClose = {
+            onSent = { result, payload, subject ->
+                val recipients = payload["to"]?.jsonArray
+                val first = recipients?.firstOrNull()?.jsonObject?.get("email")?.jsonPrimitive?.content.orEmpty()
+                val recipient = if ((recipients?.size ?: 0) > 1) "$first +${recipients!!.size - 1}" else first
+                sentOne(result, listOf(recipient, subject, payload["fromEmail"]?.jsonPrimitive?.content.orEmpty()).filter { it.isNotBlank() }.joinToString(" · "))
+            }, onScheduled = ::scheduledOne, onClose = {
                 composer = null
                 cancelledDrafts.removeFirstOrNull()?.let(::compose)
             }, onSignedOut = onSignedOut).also { it.start() }
@@ -529,4 +537,7 @@ enum class SnoozePreset(val title: String) {
     Tomorrow("Tomorrow morning") { override fun at(n: ZonedDateTime) = n.plusDays(1).withHour(8).withMinute(0).withSecond(0).withNano(0) },
     NextWeek("Next Monday") { override fun at(n: ZonedDateTime) = n.with(TemporalAdjusters.next(DayOfWeek.MONDAY)).withHour(8).withMinute(0).withSecond(0).withNano(0) };
     abstract fun at(n: ZonedDateTime): ZonedDateTime
+    fun displayTitle(): String = "$title · " + at(ZonedDateTime.now()).format(
+        java.time.format.DateTimeFormatter.ofPattern("EEE d MMM, h:mm a z", java.util.Locale.getDefault())
+    )
 }

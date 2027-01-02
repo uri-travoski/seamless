@@ -8,8 +8,8 @@ import { embedText, embeddingInput } from '../classify/ai.ts';
 import { broadcast } from '../ws.ts';
 import { importWorkbook } from '../import/xlsx.ts';
 import { reclassifyUser, kickClassifier } from '../classify/engine.ts';
-import { sweepRetention } from '../classify/retention.ts';
-import { allUserSettings, setUserSetting } from '../classify/settings.ts';
+import { sweepRetention, previewRetention } from '../classify/retention.ts';
+import { getUserSetting, allUserSettings, setUserSetting } from '../classify/settings.ts';
 import { uid } from './util.ts';
 
 export function register(app: FastifyInstance): void {
@@ -37,8 +37,10 @@ export function register(app: FastifyInstance): void {
     return { queued: n };
   });
 
-  app.post('/api/retention/sweep', async () => {
-    const stats = await sweepRetention();
+  app.get('/api/retention/preview', async req => previewRetention(uid(req)));
+
+  app.post('/api/retention/sweep', async (req) => {
+    const stats = await sweepRetention(Date.now(), uid(req));
     kickClassifier();
     return stats;
   });
@@ -92,6 +94,31 @@ export function register(app: FastifyInstance): void {
       id: n.id, scope: n.scope, scopeValue: n.scope_value, note: n.note, labelId: n.label_id,
       autoRead: n.auto_read, retentionDays: n.retention_days, deleteIfUnread: n.delete_if_unread, active: n.active,
     })));
+
+  // Compare the selected message only with previously indexed mail belonging to this user.
+  app.post('/api/processor-notes/preview', async (req, reply) => {
+    const userId = uid(req);
+    const row = await getMsgRow(userId, String((req.body as {emailId?: string})?.emailId ?? ''));
+    if (!row || row.user_id !== userId) return reply.code(404).send({ error: 'Preview requires a message from your own mailbox.' });
+    const provider = await getTaskProvider(userId, 'embed');
+    if (!provider) return { available: false, samples: [] };
+    const threshold = Number(await getUserSetting(userId, 'teach_threshold')) || 0.86;
+    const vec = await embedText(provider, embeddingInput(row));
+    const samples = await q<{id:number;subject:string;matched:boolean}>(`
+      WITH recent AS MATERIALIZED (
+        SELECT m.id, m.subject, v.embedding
+        FROM email_vectors v JOIN messages m ON v.message_id = m.id
+        WHERE v.user_id = ? AND m.user_id = ? AND m.id <> ? AND v.dim = ? AND v.model = ?
+          AND m.date >= ? ORDER BY m.date DESC LIMIT 200
+      ), scored AS (
+        SELECT id, subject, 1 - (embedding <=> ?::vector) AS sim FROM recent
+      )
+      SELECT id, subject, sim >= ? AS matched FROM (
+        SELECT *, row_number() OVER (PARTITION BY sim >= ? ORDER BY sim DESC) AS rank FROM scored
+      ) ranked WHERE rank <= 3 ORDER BY sim DESC`,
+      [userId,userId,row.id,vec.length,provider.model,Date.now()-30*86400000,JSON.stringify(vec),threshold,threshold]);
+    return {available:true, samples};
+  });
 
   // parse a plain-English instruction into directives + candidate labels (no save yet)
   app.post('/api/processor-notes/parse', async (req) => {

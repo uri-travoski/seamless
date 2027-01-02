@@ -202,7 +202,7 @@ private fun FromRow(c: ComposeViewModel) {
             verticalAlignment = Alignment.CenterVertically) {
             Text("From", Modifier.width(52.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(if (i == null) "…" else if (i.name.isNotBlank()) "${i.name} <${i.email}>" else i.email, Modifier.weight(1f).semantics { contentDescription = "From ${i?.email.orEmpty()}" },
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (c.identities.size > 1) Icon(Icons.Filled.ArrowDropDown, null)
         }
         DropdownMenu(open, { open = false }) {
@@ -391,7 +391,7 @@ fun PendingSendBars(mail: MailViewModel, onCancelled: () -> Unit, modifier: Modi
                         Column(Modifier.weight(1f)) {
                             Text("Sending in ${left}s…", color = MaterialTheme.colorScheme.inverseOnSurface)
                             if (pending.subject.isNotBlank()) Text(pending.subject, color = MaterialTheme.colorScheme.inverseOnSurface,
-                                style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
                         }
                         if (left > 0) TextButton(onClick = { mail.cancelPendingSend(pending.jobId, onCancelled) }, enabled = !pending.cancelling,
                             colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.inversePrimary)) {

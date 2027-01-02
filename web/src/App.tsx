@@ -12,6 +12,7 @@ import ForcePasswordChange from './components/ForcePasswordChange.tsx';
 import Sidebar from './components/Sidebar.tsx';
 import SaveViewDialog from './components/SaveViewDialog.tsx';
 import { useViews } from './state/views.ts';
+import SplitDivider from './components/SplitDivider.tsx';
 import MessageList from './components/MessageList.tsx';
 import ReadingPane from './components/ReadingPane.tsx';
 import ComposeDock from './components/ComposeDock.tsx';
@@ -279,7 +280,7 @@ export default function App() {
       <div className={`main ${isMail && layout === 'table' ? 'table-mode' : ''} ${isMail && selectedId ? 'reading' : ''} ${isMail ? '' : 'page-mode'}`}>
         <Sidebar open={sidebarOpen} onNavigate={() => setSidebarOpen(false)} onAddLabel={addLabel} />
         <div className={`sidebar-scrim mobile-only${sidebarOpen ? ' open' : ''}`} aria-hidden="true" onClick={() => setSidebarOpen(false)} />
-        {isMail && <><MessageList /><ReadingPane /></>}
+        {isMail && <><MessageList />{layout === 'split' && <SplitDivider />}<ReadingPane /></>}
         <Suspense fallback={<div className="page-loading" />}>
           {!viewingMode && route.page === 'mail' && route.folder === 'templates' && <TemplatesView />}
           {route.page === 'notifications' && <NotificationsPage params={route.params} />}

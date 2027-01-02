@@ -8,6 +8,7 @@ import './styles/modern-themes.css';
 import './styles/motion.css';
 import './styles/workspace.css';
 import './styles/compose.css';
+import './styles/mail-workspace.css';
 import { applyCachedAppearance } from './state/session.ts';
 
 applyCachedAppearance();
@@ -15,8 +16,8 @@ applyCachedAppearance();
 const favicon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
 function updateTabIcon() {
   if (favicon) favicon.href = document.hidden
-    ? '/favicon-inactive.svg?v=transparent-1'
-    : '/favicon.svg?v=transparent-1';
+    ? '/favicon-inactive.svg?v=envelope-216'
+    : '/favicon.svg?v=envelope-216';
 }
 document.addEventListener('visibilitychange', updateTabIcon);
 updateTabIcon();

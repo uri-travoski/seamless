@@ -199,12 +199,14 @@ export default function ScopeSwitcher({ dot }: { dot?: React.ReactNode }) {
   return (
     <div className="scope-switcher" ref={ref}>
       <button ref={buttonRef} className="scope-btn" onClick={(e) => setOpen(open ? false : e.detail === 0 ? 'keyboard' : 'pointer')} aria-haspopup="listbox" aria-expanded={!!open} title="Switch mailbox (Ctrl+Shift+K)">
-        {scope !== 'unified' && dot}
-        {(scope === 'unified' || !current.icon) && <span className="acct-dot" style={{ background: current.color }} />}
+        {scope === 'unified' || scope.startsWith('category:')
+          ? <CategoryGlyph icon={current.icon ?? 'folder'} color="#fff" size={19} />
+          : <span className="acct-dot" style={{ background: current.color }} />}
         <span className="scope-name">{current.name}</span>
         {current.unread > 0 && <span className="switch-count">{current.unread}</span>}
         <CaretDownIcon size={13} />
       </button>
+      {dot}
       {open && (
         <>
           <div className="sheet-scrim" onClick={() => setOpen(false)} />

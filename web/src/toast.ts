@@ -48,7 +48,7 @@ export function countdownToast(label: (secs: number) => string, remainingMs: num
     });
   };
   if (duration > 0) state.update(id, {
-    action: { label: 'Cancel', linkStyle: true, keepOpen: true, run: act(cancel) },
+    action: { label: 'Cancel send', linkStyle: true, keepOpen: true, run: act(cancel) },
     extraAction: { label: 'Send now', keepOpen: true, run: act(sendNow) },
     progress: 1,
   });

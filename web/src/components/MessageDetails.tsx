@@ -6,6 +6,8 @@ import { actions } from '../state/actions.ts';
 import { toast } from '../toast.ts';
 import { displayLocale, displayZone, dayKey } from '../displayTime.ts';
 import { navigate } from '../router.ts';
+import { useMail } from '../state/mail.ts';
+import { useShared } from '../state/shared.ts';
 import PrivateReaderNote from './PrivateReaderNote.tsx';
 import MessageActivity from './MessageActivity.tsx';
 import SenderContact, { useMessageContact } from './SenderContact.tsx';
@@ -232,9 +234,14 @@ export default function MessageDetails({ email, viewing, size, attachments, requ
   const sender = email.from[0];
   const senderContact = useMessageContact(sender?.name ?? '', sender?.email ?? '', email.accountId);
   const [metadataOpen, setMetadataOpen] = useState(false);
+  const [audience, setAudience] = useState<'private' | 'team'>('private');
+  const sharedWithMe = useMail(s => s.overview?.shared?.some(m => m.id === email.accountId));
+  const sharedByMe = useShared(s => s.ownedShared.includes(email.accountId));
+  const shared = !viewing && (sharedWithMe || sharedByMe);
   const [activityOpen, setActivityOpen] = useState(false);
 
   useEffect(() => {
+    if (request?.section === 'note') setAudience('private');
     if (request?.section === 'metadata' && metadata.current) {
       metadata.current.open = true;
       metadata.current.querySelector('summary')?.focus();
@@ -265,15 +272,20 @@ export default function MessageDetails({ email, viewing, size, attachments, requ
           <button className="btn ghost small" onClick={() => navigate({ page: 'mail', scope: 'unified', folder: 'search', q: `contact:${sender.email}` })}>Mail with {sender.name || sender.email}</button>
         </div>}
       </section>
-      <PrivateReaderNote email={email} request={request?.section === 'note' ? request : undefined} />
-      <div className="team-notes-slot" ref={teamNotesRef} />
-      {!viewing && email.openCount >= 0 && <OpenTracking email={email} focus={request?.section === 'tracking'} />}
-      {attachments.length > 0 && <section className="message-detail-block">
-        <h3>Attachments</h3>
+      {shared && <div className="note-switch">
+        <button className="btn" aria-pressed={audience === 'team'} onClick={() => setAudience('team')}>Team</button>
+        <button className="btn" aria-pressed={audience === 'private'} onClick={() => setAudience('private')}>Private</button>
+      </div>}
+      <div hidden={shared && audience === 'team'}><PrivateReaderNote email={email} request={request?.section === 'note' ? request : undefined} /></div>
+      <div hidden={shared && audience === 'private'}><div className="team-notes-slot" ref={teamNotesRef} /></div>
+      {!viewing && email.openCount >= 0 && <details className="message-detail-block" open={request?.section === 'tracking' || undefined}>
+        <summary>Open estimates · {email.openCount}</summary><OpenTracking email={email} focus={request?.section === 'tracking'} /></details>}
+      {attachments.length > 0 && <details className="message-detail-block">
+        <summary>Attachments · {attachments.length}</summary>
         <ul className="reader-detail-list">{attachments.map((file) => <li key={file.partId}>
           <a href={`/api/blob/${email.id}/${file.partId}?download=1`}>{file.filename}</a>
         </li>)}</ul>
-      </section>}
+      </details>}
       <RelatedConversations email={email} />
       <details ref={activity} className="message-detail-block message-detail-accordion" onToggle={(event) => setActivityOpen(event.currentTarget.open)}>
         <summary>Message Activity <CaretRightIcon size={14} aria-hidden="true" /></summary>

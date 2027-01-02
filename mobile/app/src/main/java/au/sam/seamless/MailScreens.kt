@@ -231,7 +231,12 @@ private fun TopBar(mail: MailViewModel, onScope: () -> Unit, onNotifications: ()
             verticalAlignment = Alignment.CenterVertically) {
             Text(mail.folderTitle, fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.widthIn(max = 124.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(" · ", color = colors.outline)
+            Spacer(Modifier.width(6.dp))
+            val category = mail.overview?.categories?.find { "category:${it.id}" == mail.scopeId }
+            val account = mail.overview?.mailboxes?.find { "account:${it.id}" == mail.scopeId }
+            if (account != null) Box(Modifier.size(9.dp).background(parseColor(account.color, colors.primary), CircleShape))
+            else Icon(scopeGlyph(category?.key ?: "unified"), null, Modifier.size(18.dp), tint = colors.onSurface)
+            Spacer(Modifier.width(5.dp))
             Text(mail.scopeTitle, Modifier.weight(1f, fill = false), color = colors.onSurfaceVariant,
                 fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Icon(Icons.Filled.ArrowDropDown, null, tint = colors.onSurfaceVariant)
@@ -382,7 +387,7 @@ private fun SelectionSheets(mail: MailViewModel, sheet: Sheet, close: () -> Unit
                 Sheet.Snooze -> {
                     SheetTitle("Snooze until")
                     SnoozePreset.entries.forEach { p ->
-                        SheetRow(p.title) { mail.act("snooze", mail.selection, value = mail.snoozeUntil(p)); close() }
+                        SheetRow(p.displayTitle()) { mail.act("snooze", mail.selection, value = mail.snoozeUntil(p)); close() }
                     }
                 }
                 Sheet.Move -> {
@@ -400,13 +405,26 @@ private val MOVE_ROLES = setOf("inbox", "archive", "junk", "trash")
 
 @Composable private fun SheetTitle(t: String) = Text(t, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
 
+private fun scopeGlyph(key: String) = when (key) {
+    "unified" -> Icons.Filled.Layers
+    "work" -> Icons.Filled.Work
+    "personal" -> Icons.Filled.Home
+    "disposable" -> Icons.Filled.Timer
+    "monitor" -> Icons.Filled.Visibility
+    else -> Icons.Filled.Folder
+}
+
 @Composable
-private fun SheetRow(text: String, dotColor: Color? = null, trailing: String? = null, problem: Boolean = false, selected: Boolean = false, onClick: () -> Unit) {
+private fun SheetRow(text: String, dotColor: Color? = null, trailing: String? = null, problem: Boolean = false, selected: Boolean = false, category: String? = null, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 52.dp).background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
             .clickable(onClick = onClick).padding(horizontal = 24.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (category != null) {
+            Icon(scopeGlyph(category), null, Modifier.size(20.dp))
+            Spacer(Modifier.width(10.dp))
+        }
         if (dotColor != null) { Box(Modifier.size(14.dp).clip(CircleShape).background(dotColor)); Spacer(Modifier.width(16.dp)) }
         Column(Modifier.weight(1f)) {
             val parts = text.split("\n", limit = 2)
@@ -442,12 +460,12 @@ private fun ScopeSheet(mail: MailViewModel) {
             )
             LazyColumn(state = rememberLazyListState()) {
                 if (unified) item(key = "unified") {
-                    SheetRow("Unified Mailbox", Color(0xFF39A1FF), ov?.unifiedUnread?.takeIf { it > 0 }?.let { Format.count(it) }, selected = mail.scopeId == MailQuery.UNIFIED) { pick(MailQuery.UNIFIED) }
+                    SheetRow("Unified Mailbox", category = "unified", trailing = ov?.unifiedUnread?.takeIf { it > 0 }?.let { Format.count(it) }, selected = mail.scopeId == MailQuery.UNIFIED) { pick(MailQuery.UNIFIED) }
                 }
                 if (categories.isNotEmpty()) item(key = "categories") { SheetHeader("Categories") }
                 items(categories, key = { "category:${it.id}" }) { c ->
                     val label = if (c.key == "monitor") "${c.name}\nExcluded from Unified Mailbox view" else c.name
-                    SheetRow(label, parseColor(c.color, MaterialTheme.colorScheme.primary), c.unread.takeIf { it > 0 }?.let { Format.count(it) }, selected = mail.scopeId == "category:${c.id}") { pick("category:${c.id}") }
+                    SheetRow(label, category = c.key, trailing = c.unread.takeIf { it > 0 }?.let { Format.count(it) }, selected = mail.scopeId == "category:${c.id}") { pick("category:${c.id}") }
                 }
                 if (accounts.isNotEmpty()) item(key = "accounts") { SheetHeader("Mailboxes") }
                 items(accounts, key = { "account:${it.id}" }) { m ->
@@ -578,9 +596,9 @@ private fun EmailRow(e: ApiEmail, mail: MailViewModel, showDot: Boolean, labelBy
         val highlight = light && hovered && !selected
         val bg = when {
             selected -> colors.primaryContainer
-            highlight -> Color(0xFFDCEEFF)
-            e.unread -> colors.background
-            light -> Color(0xFFE6EBF2)
+            highlight -> Color(0xFFEDF2F8)
+            e.unread -> if (light) Color(0xFFEEF5FF) else colors.surfaceContainerHigh
+            light -> Color.White
             else -> colors.surfaceContainerLow
         }
         Row(
@@ -595,7 +613,7 @@ private fun EmailRow(e: ApiEmail, mail: MailViewModel, showDot: Boolean, labelBy
                 .semantics { contentDescription = rowDescription(e) },
         ) {
             Box(Modifier.size(7.dp, 40.dp), contentAlignment = Alignment.Center) {
-                if (e.unread) Box(Modifier.size(6.dp).background(colors.primary, CircleShape))
+                if (e.unread) Box(Modifier.size(3.dp, 30.dp).background(colors.primary, RoundedCornerShape(2.dp)))
             }
             Box(Modifier.size(48.dp).combinedClickable(
                 onClickLabel = if (selecting) "Select message" else "Contact details",

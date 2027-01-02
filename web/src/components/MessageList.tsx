@@ -19,7 +19,7 @@ import {
   TableViewIcon, SplitViewIcon, CompactIcon, ComfortableIcon, CloseIcon, NoteIcon, RestoreMailIcon, ReplyIcon, InboxIcon, SnoozeIcon,
 } from '../icons.tsx';
 import { useSession } from '../state/session.ts';
-import { navigate, useRouter } from '../router.ts';
+import { FOLDER_TITLE, navigate, useRouter } from '../router.ts';
 import { useUi } from '../state/ui.ts';
 import QuickStrip from './QuickStrip.tsx';
 import SnoozeButton from './SnoozeMenu.tsx';
@@ -145,8 +145,9 @@ function RowActions({ email, onMenu }: { email: ApiEmail; onMenu: RowProps['onMe
       {!viewing && <button className="icon-btn row-pin" title={pinTitle} aria-label={pinTitle} aria-pressed={pinned} onClick={stop(() => toggleConversationPin(email))}>
         <PushPin size={16} weight={pinned ? 'fill' : 'regular'} />
       </button>}
+      <LabelPicker accountId={email.accountId} value={email.labelIds} onChange={ids => actions.labels(email.id, ids)} floating />
       <button className="icon-btn row-more" title="More message actions" aria-label="More message actions" onClick={(event) => onMenu(event, email)}><DotsThree size={20} /></button>
-      <button className="icon-btn" title={unread ? 'Mark read (Shift+I)' : 'Mark unread (Shift+U)'} onClick={stop(() => actions.markRead(email.id, unread))}>
+      <button className="icon-btn row-read" title={unread ? 'Mark read (Shift+I)' : 'Mark unread (Shift+U)'} onClick={stop(() => actions.markRead(email.id, unread))}>
         {unread ? <EnvelopeOpenIcon size={17} /> : <EnvelopeIcon size={17} />}
       </button>
       {!viewing && email.mailboxRole === 'inbox' && email.snoozeAllowed === false && (
@@ -210,9 +211,9 @@ function SenderAvatar({ email, who, delivery, checked }: { email: ApiEmail; who:
   const showMailbox = useMail((s) => !s.scope.startsWith('account:'));
   const initials = who.replace(/^To: /, '').trim().split(/\s+/).slice(0, 2)
     .map((part) => [...part][0]?.toLocaleUpperCase()).join('');
-  return <span className="row-avatar">
+  return <span className={'row-avatar tone-' + (who.codePointAt(0) ?? 0) % 6} title={delivery}>
     <span className="row-initials" aria-hidden="true">{initials || '·'}</span>
-    <input type="checkbox" className="row-check" checked={checked} title="Select (x)" aria-label="Select"
+    <input type="checkbox" className="row-check" checked={checked} title={delivery} aria-label={`Select ${who} · ${delivery}`}
       onClick={(e) => e.stopPropagation()} onChange={(e) => toggleChecked(email.id, e.target.checked)} />
     {showMailbox && <span className="row-mailbox" style={{ background: email.accountColor }} title={delivery} role="img" aria-label={`Mailbox ${email.accountEmail}`} />}
   </span>;
@@ -221,7 +222,7 @@ function SenderAvatar({ email, who, delivery, checked }: { email: ApiEmail; who:
 function RowLabels({ labels }: { labels: ApiLabel[] }) {
   return <>
     {labels.slice(0, 2).map((label) => <span key={label.id} className="chip" title={label.name}
-      style={{ background: label.color, color: readableTextOn(label.color) }}>{label.name}</span>)}
+      style={{ '--label-color': label.color, background: label.color, color: readableTextOn(label.color) } as React.CSSProperties}>{label.name}</span>)}
     {labels.length > 2 && <span className="row-label-overflow" title={labels.slice(2).map((label) => label.name).join(', ')}>+{labels.length - 2}</span>}
   </>;
 }
@@ -316,12 +317,12 @@ function TableRow({ email, selected, focused, onMenu }: RowProps) {
         onClick={(e) => { e.stopPropagation(); actions.star(email.id); }}><StarIcon weight={email.keywords.$flagged ? 'fill' : 'regular'} size={18} /></button>
       <span className="tbl-from">{who}</span>
       <span className="tbl-main">
-        <RowLabels labels={chips} />
         <span className="tbl-subject">{email.subject || '(no subject)'}</span>
         {preview && <span className="tbl-snippet"> · {preview}</span>}
         <AttachmentMatch email={email} />
       </span>
       <span className="tbl-metas">
+        <RowLabels labels={chips} />
         {unread && <span className="unread-dot" title="Unread" role="img" aria-label="Unread" />}
         <MessageIndicators email={email} />
         <span className="tbl-date">{dateCell(email)}</span>
@@ -338,6 +339,7 @@ export default function MessageList() {
   const view = useMail((s) => s.view);
   const total = useMail((s) => s.total);
   const newMailPending = useMail((s) => s.newMailPending);
+  const online = useMail(s => s.online);
   const loading = useMail((s) => s.loadingPages.size > 0);
   const ids = useMail((s) => s.ids);
   const emails = useMail((s) => s.emails);
@@ -376,7 +378,7 @@ export default function MessageList() {
   }, [checkedCount, loadedCount, allMatching]);
 
   const scrollRef = useRef<HTMLDivElement>(null);
-  const rowH = DENSITY[density ?? 'comfortable'][table ? 'table' : 'split'];
+  const rowH = Math.ceil(DENSITY[density ?? 'comfortable'][table ? 'table' : 'split'] * Math.max(1, settings.fontSize / 16));
 
   const virtualizer = useVirtualizer({
     count: paged ? ids.length : total,
@@ -522,6 +524,8 @@ export default function MessageList() {
   const anyUnreadSelected = useMail((st) => allMatching || [...st.checked].some((id) => st.emails[id]?.keywords.$seen !== true));
   const bulkTotal = Math.min(total, BULK_MAX);
   const selectedCount = allMatching ? bulkTotal : checkedCount;
+  const selectPage = <input type="checkbox" className="row-check master always" title="Select all on this page" aria-label="Select all on this page"
+    checked={false} disabled={total === 0} onChange={() => setAllChecked(true)} />;
   const pageAllChecked = loadedCount > 0 && checkedCount >= loadedCount;
 
   return (
@@ -552,13 +556,12 @@ export default function MessageList() {
         </div>
       ) : (
         <div className="list-toolbar">
-          <input type="checkbox" className="row-check master always" title="Select all on this page" aria-label="Select all on this page"
-            checked={false} disabled={total === 0} onChange={() => setAllChecked(true)} />
-          <span className="title">{view.title}<span className="total">{total > 0 ? total.toLocaleString() : ''}</span></span>
+          {selectPage}
+          <span className="title">{route.page === 'mail' && route.q ? 'Search results' : view.title}<span className="total">{total.toLocaleString()} {total === 1 ? 'message' : 'messages'}</span></span>
           <span style={{ flex: 1 }} />
-          <button className="icon-btn" title={table ? 'Split view' : 'Table view'}
+          <button className="icon-btn layout-toggle" title={table ? 'Split view' : 'Table view'}
             onClick={() => saveSettings({ layout: table ? 'split' : 'table' })}>
-            {table ? <SplitViewIcon /> : <TableViewIcon />}
+            {table ? <SplitViewIcon /> : <TableViewIcon />} <span>{table ? 'Table' : 'Split'}</span>
           </button>
           <button className="icon-btn" title={settings.density === 'compact' ? 'Comfortable rows' : 'Compact rows'}
             onClick={() => saveSettings({ density: settings.density === 'compact' ? 'comfortable' : 'compact' })}>
@@ -566,16 +569,21 @@ export default function MessageList() {
           </button>
         </div>
       )}
-      {(scope !== 'unified' || view.kind === 'search' || selectedCount > 0) && (
+      {(scope !== 'unified' || view.kind === 'search' || view.search || selectedCount > 0) && (
         <div className="mail-list-scope">
-          <span>{selectedCount > 0 ? 'Selection scope' : 'Mailbox scope'} · {mailboxScope}</span>
+          {selectedCount > 0 ? <strong role="status">{selectedCount.toLocaleString()} of {total.toLocaleString()} · {view.title} · {mailboxScope}</strong> : <span>{mailboxScope}</span>}
+          {selectedCount === 0 && route.page === 'mail' && route.q && <select className="search-scope" aria-label="Search folder" value={route.folder}
+            onChange={e => navigate({ ...route, folder: e.target.value, arg: undefined })}>
+            {!['search','inbox','sent','drafts','archive','bin','spam'].includes(route.folder) && <option value={route.folder}>{view.title}</option>}
+            {['search','inbox','sent','drafts','archive','bin','spam'].map(k => <option key={k} value={k}>{k === 'search' ? 'All folders' : FOLDER_TITLE[k]}</option>)}
+          </select>}
           {view.kind === 'search' && pairedSearch.requested && <span>Local results below Viewer results</span>}
-          {view.kind === 'search' && route.page === 'mail' && (
-            <button className="btn-link" onClick={() => navigate({ page: 'mail', scope: route.scope, folder: 'inbox' })}>Clear search</button>
+          {route.page === 'mail' && route.q && selectedCount === 0 && (
+            <button className="btn-link" onClick={() => navigate({ ...route, q: undefined, folder: route.folder === 'search' ? 'inbox' : route.folder })}>Clear search</button>
           )}
         </div>
       )}
-      <div className={checkedCount ? 'strip-hold' : ''}><QuickStrip view={view} unread={viewMailbox?.unreadEmails ?? 0} /></div>
+      {selectedCount === 0 && <div className="filter-host"><QuickStrip view={view} unread={viewMailbox?.unreadEmails ?? 0}>{selectPage}</QuickStrip></div>}
       {!allMatching && pageAllChecked && total > checkedCount && (
         <div className="select-all-banner">
           {paged ? `All ${checkedCount.toLocaleString()} messages on this page are selected.` : `All ${checkedCount.toLocaleString()} loaded messages are selected.`}{' '}
@@ -606,7 +614,14 @@ export default function MessageList() {
           }}>Show new mail</button>
         </div>}
         {total === 0 && !loading && <div className="list-empty">
-          {view.kind === 'search' || view.quick ? 'No messages match these filters.' : view.kind === 'waiting' ? 'No conversations are waiting for a reply.' : view.mailboxId === 'u:inbox' ? 'Your inbox is empty.' : 'No messages here.'}
+          {!online ? <><h3>Couldn’t load mail</h3><button className="btn" onClick={() => void loadPage(pageIndex)}>Try again</button></> :
+          route.page === 'mail' && (route.q || route.quick) ? <>
+            <h3>No {route.quick === 'unread' ? 'unread ' : ''}matches in {route.folder === 'search' ? mailboxScope : view.title}</h3>
+            <p>{route.q && <>“{route.q}” · </>}{route.quick === 'attach' && 'With attachments · '}Try a wider search.</p>
+            {route.quick && <button className="btn primary" onClick={() => navigate({ ...route, quick: undefined })}>{route.quick === 'unread' ? 'Include read mail' : 'Include mail without attachments'}</button>}
+            {route.folder !== 'search' && <button className="btn" onClick={() => navigate({ ...route, folder: 'search', arg: undefined })}>Search all folders</button>}
+            {route.q && <button className="btn ghost" onClick={() => navigate({ ...route, folder: route.folder === 'search' ? 'inbox' : route.folder, q: undefined, quick: undefined })}>Clear filters</button>}
+          </> : view.kind === 'search' || view.quick ? 'No messages match these filters.' : view.kind === 'waiting' ? 'No conversations are waiting for a reply.' : view.mailboxId === 'u:inbox' ? 'Your inbox is empty.' : 'No messages here.'}
           {viewing && view.kind === 'mailbox' && view.mailboxId === 'u:inbox' && <p>
             <a href="/settings/mailboxes">Set up IMAP backup</a> or <a href="/settings/archives">open an archive</a>.
           </p>}

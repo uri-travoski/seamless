@@ -22,7 +22,7 @@ export interface ThemeDef {
   swatch: [string, string, string];              // preview chips in Settings → Appearance
 }
 
-const HEADER_HEIGHT = '50.4px';
+const HEADER_HEIGHT = '60px';
 
 /** Every token every theme must define (the list the CSS reads). */
 export const TOKEN_NAMES = [
@@ -44,44 +44,44 @@ const SYSTEM_SANS = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hel
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace';
 
 const seamlessLight: Tokens = {
-  '--color-bg': '#f4f6f8', '--color-surface': '#ffffff', '--color-surface-2': '#f7f9fb',
-  '--color-border': '#e2e6ea', '--color-border-strong': '#bac2c9',
-  '--color-text': '#434654', '--color-text-strong': '#191c1e', '--color-text-soft': '#5b6570', '--color-text-muted': '#8a939c',
-  '--color-accent': '#1867c0', '--color-accent-strong': '#12508f', '--color-accent-soft': '#e8f1fb', '--color-accent-contrast': '#ffffff', '--color-accent-warm': '#1867c0',
-  '--color-hover': '#eef2f6', '--color-selected': '#dcebfb', '--color-selected-rule': 'transparent', '--color-checked': '#fdf3d6',
+  '--color-bg': '#f4f7fb', '--color-surface': '#ffffff', '--color-surface-2': '#f7f9fb',
+  '--color-border': '#dfe6ef', '--color-border-strong': '#bac2c9',
+  '--color-text': '#192f49', '--color-text-strong': '#192f49', '--color-text-soft': '#586c84', '--color-text-muted': '#63758a',
+  '--color-accent': '#225fce', '--color-accent-strong': '#1c59c4', '--color-accent-soft': '#e7f0ff', '--color-accent-contrast': '#ffffff', '--color-accent-warm': '#225fce',
+  '--color-hover': '#edf2f8', '--color-selected': '#dcebfb', '--color-selected-rule': 'transparent', '--color-checked': '#dae9ff',
   '--color-header-bg': '#1b314e', '--color-header-text': '#ffffff', '--color-header-search-bg': 'rgba(255, 255, 255, 0.16)',
   '--color-header-search-text': '#ffffff', '--color-header-rule': 'transparent',
-  '--color-sidebar-bg': '#ffffff', '--color-sidebar-icon': '#243959', '--color-ink': '#243959', '--color-ink-hover': '#1b2c47', '--color-ink-text': '#ffffff',
+  '--color-sidebar-bg': '#f4f7fb', '--color-sidebar-icon': '#243959', '--color-ink': '#243959', '--color-ink-hover': '#1b2c47', '--color-ink-text': '#ffffff',
   '--color-critical': '#c8102e', '--color-critical-soft': '#fde7ea', '--color-critical-text': '#ffffff',
   '--color-danger': '#d64541', '--color-danger-soft': '#fdeaea', '--color-warning': '#b26a00', '--color-warning-soft': '#fff8e6',
   '--color-success': '#2f7d4a', '--color-success-soft': '#e3f2e6',
   '--color-unread': '#1e88e5', '--color-star': '#f4b400',
   '--color-note-bg': '#fff8d6', '--color-note-border': '#ecdc94', '--color-note-text': '#4a3d00',
   '--color-toast-bg': '#2c3540', '--color-toast-text': '#ffffff', '--color-overlay': 'rgba(20, 28, 38, 0.45)',
-  '--color-login-bg': 'linear-gradient(160deg, #1867c0, #12508f)', '--color-highlight': 'rgba(229, 169, 40, 0.30)', '--color-focus': '#1867c0',
+  '--color-login-bg': 'linear-gradient(160deg, #225fce, #1c59c4)', '--color-highlight': 'rgba(229, 169, 40, 0.30)', '--color-focus': '#225fce',
   '--radius-sm': '5px', '--radius-md': '8px', '--radius-lg': '12px',
   '--shadow-1': '0 1px 3px rgba(20, 30, 40, 0.10), 0 4px 14px rgba(20, 30, 40, 0.08)',
   '--shadow-2': '0 6px 18px rgba(20, 30, 40, 0.18), 0 18px 48px rgba(20, 30, 40, 0.16)',
-  '--font-sans': SYSTEM_SANS, '--font-display': SYSTEM_SANS, '--font-mono': MONO, '--display-weight': '700',
-  '--header-height': HEADER_HEIGHT, '--sidebar-width': '232px',
+  '--font-sans': '"Inter Variable", ' + SYSTEM_SANS, '--font-display': SYSTEM_SANS, '--font-mono': MONO, '--display-weight': '700',
+  '--header-height': HEADER_HEIGHT, '--sidebar-width': '211px',
 };
 
 const seamlessDark: Tokens = {
   ...seamlessLight,
-  '--color-bg': '#11161d', '--color-surface': '#18202a', '--color-surface-2': '#1d2631',
-  '--color-border': '#2a3441', '--color-border-strong': '#465262',
-  '--color-text': '#d6dce4', '--color-text-strong': '#f3f6f9', '--color-text-soft': '#a7b1bd', '--color-text-muted': '#7f8b98',
-  '--color-accent': '#3d8de0', '--color-accent-strong': '#9cc8f5', '--color-accent-soft': '#1b3150', '--color-accent-contrast': '#ffffff', '--color-accent-warm': '#3d8de0',
-  '--color-hover': '#212b37', '--color-selected': '#1f3858', '--color-checked': '#3a3322',
-  '--color-header-bg': '#162236', '--color-header-search-bg': 'rgba(255, 255, 255, 0.10)',
-  '--color-sidebar-bg': '#18202a', '--color-sidebar-icon': '#a7b1bd', '--color-ink': '#2a4a78', '--color-ink-hover': '#335a90',
+  '--color-bg': '#0f1927', '--color-surface': '#182638', '--color-surface-2': '#1d2631',
+  '--color-border': '#334356', '--color-border-strong': '#465262',
+  '--color-text': '#eaf0f9', '--color-text-strong': '#f3f6f9', '--color-text-soft': '#afc0d6', '--color-text-muted': '#7f8b98',
+  '--color-accent': '#245ec2', '--color-accent-strong': '#9cc8f5', '--color-accent-soft': '#253e61', '--color-accent-contrast': '#ffffff', '--color-accent-warm': '#245ec2',
+  '--color-hover': '#233449', '--color-selected': '#1f3858', '--color-checked': '#28476c',
+  '--color-header-bg': '#142235', '--color-header-search-bg': 'rgba(255, 255, 255, 0.10)',
+  '--color-sidebar-bg': '#182638', '--color-sidebar-icon': '#afc0d6', '--color-ink': '#2a4a78', '--color-ink-hover': '#335a90',
   '--color-critical': '#ff5d6c', '--color-critical-soft': '#4a1820', '--color-critical-text': '#1a0508',
   '--color-danger': '#f07470', '--color-danger-soft': '#3a1f22', '--color-warning': '#f0b45a', '--color-warning-soft': '#342a17',
   '--color-success': '#6ccc8c', '--color-success-soft': '#1b3324',
   '--color-unread': '#5aa9f0', '--color-star': '#f6c343',
   '--color-note-bg': '#3a3418', '--color-note-border': '#5e5426', '--color-note-text': '#f3e7b0',
-  '--color-toast-bg': '#e6ebf1', '--color-toast-text': '#11161d', '--color-overlay': 'rgba(0, 0, 0, 0.55)',
-  '--color-login-bg': 'linear-gradient(160deg, #162236, #0d1420)', '--color-highlight': 'rgba(224, 182, 77, 0.30)', '--color-focus': '#5aa9f0',
+  '--color-toast-bg': '#e6ebf1', '--color-toast-text': '#0f1927', '--color-overlay': 'rgba(0, 0, 0, 0.55)',
+  '--color-login-bg': 'linear-gradient(160deg, #142235, #0d1420)', '--color-highlight': 'rgba(224, 182, 77, 0.30)', '--color-focus': '#5aa9f0',
   '--shadow-1': '0 1px 3px rgba(0, 0, 0, 0.40), 0 4px 14px rgba(0, 0, 0, 0.30)',
   '--shadow-2': '0 6px 18px rgba(0, 0, 0, 0.45), 0 18px 48px rgba(0, 0, 0, 0.40)',
 };
@@ -312,6 +312,6 @@ export function effectiveMode(theme: ThemeDef, wanted: 'light' | 'dark' | 'syste
 }
 
 export const DENSITY = {
-  comfortable: { split: 84, table: 44 },
-  compact: { split: 66, table: 34 },
+  comfortable: { split: 76, table: 60 },
+  compact: { split: 66, table: 48 },
 } as const;

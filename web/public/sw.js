@@ -1,10 +1,10 @@
 /* Seamless service worker: offline app shell + web push */
-const SHELL_CACHE = 'seamless-shell-v16';
+const SHELL_CACHE = 'seamless-shell-v17';
 const RUNTIME_CACHE = 'seamless-runtime-v1';
 const BRAND_ASSETS = [
   '/manifest.webmanifest', '/icon.svg', '/apple-touch-icon.png',
-  '/icon-192.png', '/icon-512.png',
-].map(path => path + '?v=navy-mail-1').concat('/favicon.svg?v=transparent-1', '/favicon-inactive.svg?v=transparent-1');
+  '/icon-maskable-512.png', '/icon-192.png', '/icon-512.png',
+].map(path => path + '?v=envelope-216').concat('/favicon.svg?v=envelope-216', '/favicon-inactive.svg?v=envelope-216');
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -65,8 +65,8 @@ self.addEventListener('push', (event) => {
     self.registration.showNotification(data.title, {
       body: data.body,
       tag: data.tag,
-      icon: '/apple-touch-icon.png?v=navy-mail-1',
-      badge: '/icon-192.png?v=navy-mail-1',
+      icon: '/apple-touch-icon.png?v=envelope-216',
+      badge: '/icon-192.png?v=envelope-216',
     }),
   );
 });

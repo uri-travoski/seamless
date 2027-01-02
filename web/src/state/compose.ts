@@ -85,13 +85,16 @@ async function quotedBody(email: ApiEmail): Promise<string> {
   }
 }
 
-export function showSendCountdown(result: Awaited<ReturnType<typeof sendMail>>, message = 'Sending'): void {
+export function showSendCountdown(result: Awaited<ReturnType<typeof sendMail>>, subject: string, sender: string, recipients: { email: string }[]): void {
   if (!result.queued || result.jobId === undefined || result.releaseAt === undefined) {
     toast('Message sent');
     return;
   }
   const { jobId, releaseAt, remainingMs } = result;
-  countdownToast((seconds) => seconds ? `${message} in ${seconds}s…` : `${message}…`, remainingMs ?? releaseAt - Date.now(), async () => {
+  const recipient = recipients[0]?.email || 'recipients';
+  const title = subject.length > 64 ? subject.slice(0, 63) + '…' : subject || '(no subject)';
+  const message = `To ${recipient}${recipients.length > 1 ? ' +' + (recipients.length - 1) : ''} · ${title} · From ${sender}`;
+  countdownToast((seconds) => seconds ? `Sending in ${seconds}s · ${message}` : `Sending · ${message}`, remainingMs ?? releaseAt - Date.now(), async () => {
     try {
       const { payload } = await undoSendApi(jobId);
       useCompose.getState().openFromPayload(payload);
@@ -244,7 +247,7 @@ export const useCompose = create<ComposeState>((set, get) => ({
             accountId: identity.accountId, fromEmail: identity.email, identityId: identity.id, to, cc, bcc: [], subject,
             html, inReplyTo: email.messageId ?? undefined, replyToEmailId: email.id, attachmentIds: [], track: false, quickReplyId: template.id,
           });
-          showSendCountdown(res, `Sending “${template.name}”`);
+          showSendCountdown(res, subject, identity.email, [...to, ...cc]);
           return;
         }
       } catch (e: any) { toast(e?.message ?? 'Could not fill the template', 'error'); }

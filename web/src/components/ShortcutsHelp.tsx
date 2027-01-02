@@ -32,7 +32,6 @@ export const SHORTCUTS: [string, string][][] = [
     ['g b / g t / g d', 'Snoozed / Sent / Drafts'],
     ['g u', 'Unified mailbox'],
     ['g w / g p / g x', 'Work / Personal / Disposable'],
-    ['F8', 'Toggle reading focus'],
     ['Ctrl+K', 'Find mail, contacts, settings and actions'],
     ['Ctrl+Shift+K', 'Switch mailbox (type to filter)'],
   ],

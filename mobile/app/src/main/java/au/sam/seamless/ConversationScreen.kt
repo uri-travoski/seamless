@@ -116,11 +116,10 @@ private fun ConvTopBar(conv: ConversationViewModel, viewing: Boolean) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton({ conv.leave() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             Spacer(Modifier.weight(1f))
-            if (!viewing) IconButton(conv::archive) { Icon(Icons.Default.Archive, "Archive") }
-            if (!viewing) IconButton(conv::delete) { Icon(Icons.Default.Delete, "Delete") }
-            IconButton(conv::markUnread) { Icon(Icons.Default.MarkEmailUnread, "Mark as unread") }
             IconButton({ conv.sheet = ConvSheet.Label }) { Icon(Icons.AutoMirrored.Filled.Label, "Labels") }
             if (!viewing) IconButton({ conv.sheet = ConvSheet.Snooze }) { Icon(Icons.Default.Snooze, "Snooze") }
+            IconButton(conv::markUnread) { Icon(Icons.Default.MarkEmailUnread, "Mark as unread") }
+            if (!viewing) IconButton(conv::delete) { Icon(Icons.Default.Delete, "Delete") }
             if (!viewing) Box {
                 IconButton({ conv.moreOpen = true }) { Icon(Icons.Default.MoreVert, "More") }
                 DropdownMenu(conv.moreOpen, { conv.moreOpen = false }) {
@@ -552,7 +551,7 @@ private fun ConvSheets(mail: MailViewModel, conv: ConversationViewModel) {
                 ConvSheet.Label -> LabelPicker(mail, conv)
                 ConvSheet.Snooze -> {
                     Title("Snooze until")
-                    SnoozePreset.entries.forEach { p -> ConvRow(p.title) { conv.sheet = null; conv.snooze(p) } }
+                    SnoozePreset.entries.forEach { p -> ConvRow(p.displayTitle()) { conv.sheet = null; conv.snooze(p) } }
                 }
                 ConvSheet.Move -> {
                     Title("Move to")
