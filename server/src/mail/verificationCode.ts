@@ -1,5 +1,16 @@
-// Mailparser generates text for HTML-only messages. Inspect only the current
-// message, on demand, without recording codes in the database or logs.
+import sanitizeHtml from 'sanitize-html';
+import type { ParsedMail } from 'mailparser';
+
+// A multipart message can have a generic plain-text part and the code only in HTML.
+export function messageCode({ subject, text, html }: Pick<ParsedMail, 'subject' | 'text' | 'html'>) {
+  const plain = verificationCode(subject, text);
+  if (!html || plain) return plain;
+  const visible = sanitizeHtml(html.slice(0, 128000), {
+    allowedTags: [], nonTextTags: ['head', 'style', 'script', 'textarea', 'option', 'blockquote'],
+  }).replace(/&nbsp;|&#160;/gi, ' ');
+  return verificationCode(subject, visible);
+}
+
 const label = /\b(?:(?:verification|verify|security|authentication|auth|confirmation|log[ -]?in|sign[ -]?in|access|one[ -]?time|temporary|2fa|mfa|two[ -]factor|password reset)\s*(?:code|pin|passcode|pass code)|one[ -]?time password|otp|code de v[ée]rification|c[ó]digo de verifica(?:ci[ó]n|ção)|bestätigungscode|sicherheitscode|passcode)\b/i;
 const endsWithLabel = new RegExp(label.source + '$', 'i');
 const token = /\b(?:\d{3}[ -]\d{3}|\d{4}[ -]\d{4}|\d(?:\s\d){3,7}|[a-zA-Z0-9]{4,8})\b/g;

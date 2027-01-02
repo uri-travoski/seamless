@@ -1,10 +1,10 @@
 /* Seamless service worker: offline app shell + web push */
-const SHELL_CACHE = 'seamless-shell-v15';
+const SHELL_CACHE = 'seamless-shell-v16';
 const RUNTIME_CACHE = 'seamless-runtime-v1';
 const BRAND_ASSETS = [
   '/manifest.webmanifest', '/icon.svg', '/apple-touch-icon.png',
   '/icon-192.png', '/icon-512.png',
-].map(path => path + '?v=navy-mail-1').concat('/favicon.svg?v=navy-wide-1');
+].map(path => path + '?v=navy-mail-1').concat('/favicon.svg?v=transparent-1', '/favicon-inactive.svg?v=transparent-1');
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

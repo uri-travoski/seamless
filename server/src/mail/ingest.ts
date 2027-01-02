@@ -1,3 +1,4 @@
+import { messageCode } from './verificationCode.ts';
 import { normalizeAttachments, isExpandedWrapper } from './attachments.ts';
 import { observeCatchAllProbe } from '../transport/inbound/catchallVerification.ts';
 import { plog } from '../classify/settings.ts';
@@ -236,7 +237,8 @@ export async function ingestMessage(args: IngestArgs): Promise<IngestResult | nu
 
   if (mailbox.role === 'inbox') {   // T6.3: newsletter detection; chosen senders skip the Inbox view (never VIP / snoozed mail)
     const det = detectNewsletter(rawHeaders(args.raw), from.email);
-    await newsletterOnIngest(userId, rowId, det, readMinutes(bodyText), { live: isInboxLive }).catch((err) => console.error('[newsletters] ingest hook failed:', err?.message ?? err));
+    // Transactional codes can share delivery headers with marketing mail.
+    if (det.isNewsletter && !messageCode(parsed)) await newsletterOnIngest(userId, rowId, det, readMinutes(bodyText), { live: isInboxLive }).catch((err) => console.error('[newsletters] ingest hook failed:', err?.message ?? err));
   }
   if (isInboxLive) {   // T8.3: round-robin assignment of a NEW live thread on a shared mailbox (never backfill, never replies)
     await import('./team.ts').then(async (m) => {

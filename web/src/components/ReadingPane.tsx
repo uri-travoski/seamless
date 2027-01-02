@@ -517,7 +517,10 @@ function MessageCard({ heading, footer, multiple, email, expanded, onToggle, onI
       {expanded && (
         <>
           <BounceBanner email={email} />
-          {!viewing && <><DisposableChip email={email} /><NewsletterPrompt email={email} /></>}
+          {!viewing && <DisposableChip email={email} />}
+          {body?.verificationCode
+            ? <VerificationCodeCard code={body.verificationCode} />
+            : body && !viewing && <NewsletterPrompt email={email} />}
           <RiskBanner email={email} linksOn={linksOn} onEnableLinks={() => setLinksOn(true)} />
           {email.needsReview && <ReviewBanner email={email} />}
           {!viewing && <FollowupBanner email={email} />}
@@ -531,7 +534,6 @@ function MessageCard({ heading, footer, multiple, email, expanded, onToggle, onI
             <PgpBar emailId={email.id} smime={body.smime ?? null} pgp={body.pgp ?? null} keys={body.pgpKeys ?? []} onUnlock={(pass) => fetchBody(email.id, remoteLoaded, pass).then(setBody).catch(() => toast('Could not open the message', 'error'))} onImported={() => fetchBody(email.id, remoteLoaded).then(setBody).catch(() => {})} />
           )}
           {!viewing && body?.invite && <InviteCard invite={body.invite} onChange={(invite) => setBody({ ...body, invite })} />}
-          {body?.verificationCode && <VerificationCodeCard code={body.verificationCode} />}
           <div className="msg-body">
             {!body && <div style={{ color: 'var(--md-text-faint)', fontSize: 13 }}>Loading…</div>}
             {body && (body.html

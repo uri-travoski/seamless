@@ -7,7 +7,8 @@ res=mobile/app/src/main/res
 sed '/fill="#1B314E"/d;s/Email favicon/Email/' mobile/play/icon.svg > "$web/icon.svg"
 cp "$web/icon.svg" "$web/icon-active.svg"
 # Widen only the favicon envelope from 24 to 26 units, centred on x=16.
-sed 's|<rect x="4".*mask="url(#mail-cut)" />|<g transform="translate(16 0) scale(1.08333333 1) translate(-16 0)">\n    &\n  </g>|' mobile/play/icon.svg > "$web/favicon.svg"
+sed '/fill="#1B314E"/d;s|<rect x="4".*mask="url(#mail-cut)" />|<g transform="translate(16 0) scale(1.08333333 1) translate(-16 0)">\n    &\n  </g>|' mobile/play/icon.svg > "$web/favicon-inactive.svg"
+sed '/mask="url(#mail-cut)"/s/#FFFFFF/#1B314E/' "$web/favicon-inactive.svg" > "$web/favicon.svg"
 for size in 192 512; do rsvg-convert -w "$size" "$web/icon.svg" -o "$web/icon-$size.png"; done
 render() { rsvg-convert -w "$1" mobile/play/icon.svg -o "$2"; }
 sed 's/ rx="7"//' mobile/play/icon.svg | rsvg-convert -w 512 -o "$web/icon-maskable-512.png"

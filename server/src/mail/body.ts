@@ -1,5 +1,5 @@
 import { normalizeAttachments, isExpandedWrapper } from './attachments.ts';
-import { verificationCode } from './verificationCode.ts';
+import { messageCode } from './verificationCode.ts';
 import { simpleParser, type ParsedMail } from 'mailparser';
 import sanitizeHtml from 'sanitize-html';
 import type { ApiEmailBody, TrackingInfo } from '@seamless/shared';
@@ -176,7 +176,7 @@ export async function getEmailBody(userId: number, emailId: string, allowRemote:
     id: emailId,
     html,
     text: parsed.text ?? null,
-    verificationCode: verificationCode(parsed.subject, parsed.text),
+    verificationCode: messageCode(parsed),
     hasBlockedRemote,
     note: await getNote(userId, emailId),
     attachments,

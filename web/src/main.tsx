@@ -12,6 +12,15 @@ import { applyCachedAppearance } from './state/session.ts';
 
 applyCachedAppearance();
 
+const favicon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+function updateTabIcon() {
+  if (favicon) favicon.href = document.hidden
+    ? '/favicon-inactive.svg?v=transparent-1'
+    : '/favicon.svg?v=transparent-1';
+}
+document.addEventListener('visibilitychange', updateTabIcon);
+updateTabIcon();
+
 if ('serviceWorker' in navigator && !import.meta.env.DEV) {
   window.addEventListener('load', () => {
     void navigator.serviceWorker.register('/sw.js');

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { simpleParser } from 'mailparser';
-import { verificationCode } from '../src/mail/verificationCode.ts';
+import { messageCode, verificationCode } from '../src/mail/verificationCode.ts';
 
 it.each([
   ['', 'Your login password is abc123', null],
@@ -32,4 +32,12 @@ it.each([
 it('reads HTML-only mail through the production parser', async () => {
   const mail = await simpleParser('Content-Type: text/html; charset=utf-8\r\n\r\n<p>Your verification code is</p><b>001234</b>');
   expect(verificationCode(mail.subject, mail.text)).toBe('001234');
+});
+
+it('finds a password reset code in the HTML alternative and preserves leading zeros', () => {
+  expect(messageCode({
+    subject: 'Account password reset',
+    text: 'Please view in HTML.',
+    html: '<p>Your security code is <strong>001234</strong>. This code is valid for 5 minutes.</p>',
+  })).toBe('001234');
 });

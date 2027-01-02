@@ -63,6 +63,12 @@ describe('detection', () => {
     expect(unsubMethod('<mailto:u@x.test>', null)).toBe('mailto');
     expect(unsubMethod(null, null)).toBeNull();
   });
+  it('keeps password reset codes in Inbox even for Read later senders', async () => {
+    await setSenderChoice(A, 'weekly.news.test', 'read_later');
+    const subject = 'Account password reset';
+    await ingest(acct, inbox, mailWith(NEWS, { subject, body: 'Your security code is 001234. This code is valid for 5 minutes.' }), {});
+    expect(await rowOf(subject)).toMatchObject({ is_newsletter: false, read_later: false });
+  });
   it('exposes the prompt data on the API email', async () => {
     await ingest(acct, inbox, mailWith(NEWS), {});
     const id = (await inboxIds())[0];

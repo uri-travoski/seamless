@@ -6,8 +6,7 @@
     </mask>
   </defs>
 
-  <rect width="32" height="32" rx="7" fill="#1B314E" />
   <g transform="translate(16 0) scale(1.08333333 1) translate(-16 0)">
-    <rect x="4" y="7.5" width="24" height="17" rx="1.5" fill="#FFFFFF" mask="url(#mail-cut)" />
+    <rect x="4" y="7.5" width="24" height="17" rx="1.5" fill="#1B314E" mask="url(#mail-cut)" />
   </g>
 </svg>
