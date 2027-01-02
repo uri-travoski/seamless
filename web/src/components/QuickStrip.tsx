@@ -1,4 +1,4 @@
-/** One scrolling row above the message list: quick filters (All / Unread / Attachments), smart views, then Leads. */
+/** Quick filters and the Views menu above the message list. */
 import { searchTokens } from './header/AdvancedSearch.tsx';
 import { CaretDown, Paperclip, SquaresFour } from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
@@ -20,14 +20,13 @@ export default function QuickStrip({ view, unread, children }: { view: View; unr
   const overview = useMail((s) => s.overview);
   const views = useViews((s) => s.views);
   const counts = useViews((s) => s.counts);
-  const destinations = [...views.filter(v => v.pinned), ...views.filter(v => !v.pinned)];
   const currentSlug = scopeToSlug(scope, overview);
   const builtIns = [
     { name: 'Waiting for reply', folder: 'waiting', query: 'is:waiting', icon: Hourglass },
     { name: 'Read later', folder: 'readlater', query: '', icon: BookmarkSimple },
     { name: 'Newsletters', folder: 'search', query: 'is:newsletter', icon: EnvelopeSimple },
     ...(showNeedsReply ? [{ name: 'Needs reply', folder: 'search', query: 'is:needs-reply', icon: ChatCircle }] : []),
-  ].filter(({ query }) => !query || !destinations.some((view) => view.query === query && view.scope === scope));
+  ].filter(({ query }) => !query || !views.some((view) => view.query === query && view.scope === scope));
   const [newLeads, setNewLeads] = useState(0);
   useEffect(() => { void useViews.getState().load(); }, [overview]);
   useEffect(() => { if (!viewing) void api.get<{ total: number }>('/api/leads?status=new&limit=1').then((r) => setNewLeads(r.total)).catch(() => {}); }, [overview, viewing]);
@@ -80,7 +79,7 @@ export default function QuickStrip({ view, unread, children }: { view: View; unr
         <div><button type="button" className="btn ghost" onClick={() => apply(tokens.filter(t => !extra.includes(t)))}>Reset</button> <button className="btn primary">Show messages</button></div>
       </form>}
       {panel === 'views' && <div className="dropdown quick-pop view-pop">
-      {destinations.map((v) => (
+      {views.map((v) => (
         <span key={v.id} className={`quick-pill view-pill ${active(v) ? 'on' : ''}`}>
           <button className="view-pill-open" aria-pressed={active(v)} onClick={() => open(v)} title={v.query}>
             <ViewGlyph icon={v.icon} className="glyph" />{v.name}

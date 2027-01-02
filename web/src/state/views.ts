@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import type { ApiSavedView, ApiViewSuggestion } from '@seamless/shared';
 import { api } from '../api/client.ts';
 
-export interface ViewDraft { id?: number; name: string; query: string; scope: string; icon: string; color: string | null; pinned: boolean; showCount: boolean; notify: boolean }
+export interface ViewDraft { id?: number; name: string; query: string; scope: string; icon: string; color: string | null; showCount: boolean; notify: boolean }
 
 interface ViewsState {
   views: ApiSavedView[];
@@ -39,7 +39,7 @@ export const useViews = create<ViewsState>((set, get) => ({
     try { set({ counts: await api.get<Record<string, number>>('/api/views/counts') }); } catch { /* keep old */ }
   },
   save: async (d) => {
-    const body = { name: d.name, query: d.query, scope: d.scope, icon: d.icon, color: d.color, pinned: d.pinned, showCount: d.showCount, notify: d.notify };
+    const body = { name: d.name, query: d.query, scope: d.scope, icon: d.icon, color: d.color, showCount: d.showCount, notify: d.notify };
     if (d.id) await api.put(`/api/views/${d.id}`, body); else await api.post('/api/views', body);
     set({ editing: null });
     await get().load();
@@ -50,7 +50,7 @@ export const useViews = create<ViewsState>((set, get) => ({
     await get().load();
   },
   dismissSuggestions: async () => { await api.post('/api/views/suggestions/dismiss'); set({ suggestions: [] }); },
-  openSave: (query, scope) => set({ editing: { name: '', query, scope, icon: 'magnifying-glass', color: null, pinned: true, showCount: true, notify: false } }),
-  openEdit: (v) => set({ editing: { id: v.id, name: v.name, query: v.query, scope: v.scope, icon: v.icon, color: v.color, pinned: v.pinned, showCount: v.showCount, notify: v.notify } }),
+  openSave: (query, scope) => set({ editing: { name: '', query, scope, icon: 'magnifying-glass', color: null, showCount: true, notify: false } }),
+  openEdit: (v) => set({ editing: { id: v.id, name: v.name, query: v.query, scope: v.scope, icon: v.icon, color: v.color, showCount: v.showCount, notify: v.notify } }),
   close: () => set({ editing: null }),
 }));

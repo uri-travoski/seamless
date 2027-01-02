@@ -22,7 +22,9 @@ export default function AppearanceSettings() {
   const save = (patch: Partial<ClientSettings>) => setDraft(prev => ({ ...prev, ...patch }));
   const s = { ...current, ...draft };
   const theme = getTheme(s.theme);
-  const palette = theme.tokens[effectiveMode(theme, s.mode, matchMedia('(prefers-color-scheme: dark)').matches)]!;
+  const mode = effectiveMode(theme, s.mode, matchMedia('(prefers-color-scheme: dark)').matches);
+  const palette = theme.tokens[mode]!;
+  const tintedRow = 'color-mix(in srgb, var(--color-accent-soft) 70%, var(--color-surface))';
   const defaultFont = theme.bundledFont ?? (theme.systemFont ? 'System font' : 'Inter');
   const fontName = !s.fontFamily || s.fontFamily === 'Inter' ? defaultFont : s.fontFamily;
 
@@ -49,7 +51,7 @@ export default function AppearanceSettings() {
         <div><b>Inbox</b> · Sample preview · {fontName}</div>
         {['Riverside site walkthrough', 'March invoice • INV-1048', 'New access cards'].map((subject,j) =>
           <div key={subject} style={{ minHeight: s.density === 'compact' ? 48 : 60, fontWeight: j === 2 ? 450 : 670,
-            background: j === 2 ? undefined : palette['--color-accent-soft'], borderLeft: '3px solid ' + (j === 2 ? 'transparent' : s.accent || palette['--color-accent']) }}>
+            background: (j === 2) === (mode === 'light') ? tintedRow : palette['--color-surface'], borderLeft: '3px solid ' + (j === 2 ? 'transparent' : s.accent || palette['--color-accent']) }}>
             <Star size={17}/><span>{['Maya Chen','Daniel Reed','Nora Patel'][j]}</span><span>{subject}</span>
             <small>{['Projects','Finance','Operations'][j]}</small>{j === 1 && <Paperclip size={17}/>}
           </div>)}

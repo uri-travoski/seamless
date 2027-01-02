@@ -1,6 +1,6 @@
 /**
  * Saved searches / smart views (T4 F-34). A view is a stored query in the search language
- * plus a scope; its sidebar count and its list both come from queryEmails, so they agree.
+ * plus a scope; its matching count and its list both come from queryEmails, so they agree.
  */
 import type { ApiSavedView, ApiViewSuggestion } from '@seamless/shared';
 import { q, one, run, insertId, bumpState } from '../db.ts';
@@ -11,12 +11,12 @@ import { broadcast } from '../ws.ts';
 
 interface ViewRow {
   id: number; user_id: number; name: string; icon: string; color: string | null; query: string; scope: string; sort: string;
-  pinned: boolean; show_count: boolean; sort_order: number; notify: boolean; last_notified_message_id: number | null;
+  show_count: boolean; sort_order: number; notify: boolean; last_notified_message_id: number | null;
 }
 
 const toApi = (r: ViewRow): ApiSavedView => ({
   id: r.id, name: r.name, icon: r.icon, color: r.color, query: r.query, scope: r.scope, sort: r.sort,
-  pinned: r.pinned, showCount: r.show_count, sortOrder: r.sort_order, notify: r.notify,
+  showCount: r.show_count, sortOrder: r.sort_order, notify: r.notify,
 });
 
 export class ViewError extends Error { constructor(msg: string, public status = 400) { super(msg); } }
@@ -27,7 +27,7 @@ export async function listViews(userId: number): Promise<ApiSavedView[]> {
 
 export interface ViewInput {
   name?: string; icon?: string; color?: string | null; query?: string; scope?: string;
-  sort?: string; pinned?: boolean; showCount?: boolean; notify?: boolean;
+  sort?: string; showCount?: boolean; notify?: boolean;
 }
 
 export async function createView(userId: number, b: ViewInput): Promise<ApiSavedView> {
@@ -37,10 +37,10 @@ export async function createView(userId: number, b: ViewInput): Promise<ApiSaved
   if (!query) throw new ViewError('query required');
   const next = await one<{ n: number }>('SELECT COALESCE(MAX(sort_order), -1) + 1 AS n FROM saved_views WHERE user_id = ?', [userId]);
   const id = await insertId(
-    `INSERT INTO saved_views(user_id, name, icon, color, query, scope, sort, pinned, show_count, sort_order, notify, last_notified_message_id)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?, (SELECT COALESCE(MAX(id), 0) FROM messages WHERE user_id = ?))`,
+    `INSERT INTO saved_views(user_id, name, icon, color, query, scope, sort, show_count, sort_order, notify, last_notified_message_id)
+     VALUES (?,?,?,?,?,?,?,?,?,?, (SELECT COALESCE(MAX(id), 0) FROM messages WHERE user_id = ?))`,
     [userId, name, b.icon || 'magnifying-glass', b.color ?? null, query, b.scope || 'unified', b.sort || 'date_desc',
-      b.pinned ?? true, b.showCount ?? true, next?.n ?? 0, b.notify ?? false, userId]);
+      b.showCount ?? true, next?.n ?? 0, b.notify ?? false, userId]);
   countCache.delete(userId);
   await bumpState();
   broadcast({ type: 'stateChange' }, userId);
@@ -54,9 +54,9 @@ export async function updateView(userId: number, id: number, b: ViewInput): Prom
   const query = b.query !== undefined ? String(b.query).trim() : cur.query;
   if (!name || !query) throw new ViewError('name and query are required');
   await run(
-    `UPDATE saved_views SET name=?, icon=?, color=?, query=?, scope=?, sort=?, pinned=?, show_count=?, notify=? WHERE id=? AND user_id=?`,
+    `UPDATE saved_views SET name=?, icon=?, color=?, query=?, scope=?, sort=?, show_count=?, notify=? WHERE id=? AND user_id=?`,
     [name, b.icon ?? cur.icon, b.color !== undefined ? b.color : cur.color, query, b.scope ?? cur.scope, b.sort ?? cur.sort,
-      b.pinned ?? cur.pinned, b.showCount ?? cur.show_count, b.notify ?? cur.notify, id, userId]);
+      b.showCount ?? cur.show_count, b.notify ?? cur.notify, id, userId]);
   if (b.notify === true && !cur.notify) {
     // turning notifications on: only mail from now on counts
     await run('UPDATE saved_views SET last_notified_message_id = (SELECT COALESCE(MAX(id), 0) FROM messages WHERE user_id = ?) WHERE id = ?', [userId, id]);
@@ -83,7 +83,7 @@ export async function reorderViews(userId: number, ids: number[]): Promise<void>
   broadcast({ type: 'stateChange' }, userId);
 }
 
-// ---- counts (one query per pinned view with show_count, cached 30 s per user) ----
+// ---- counts (one query per view with show_count, cached 30 s per user) ----
 const COUNT_TTL = 30_000;
 const countCache = new Map<number, { at: number; counts: Record<string, number> }>();
 
@@ -99,7 +99,7 @@ export async function viewCount(userId: number, v: { query: string; scope: strin
 export async function viewCounts(userId: number, now = Date.now()): Promise<Record<string, number>> {
   const hit = countCache.get(userId);
   if (hit && now - hit.at < COUNT_TTL) return hit.counts;
-  const views = await q<ViewRow>('SELECT * FROM saved_views WHERE user_id = ? AND pinned = true AND show_count = true ORDER BY sort_order, id', [userId]);
+  const views = await q<ViewRow>('SELECT * FROM saved_views WHERE user_id = ? AND show_count = true ORDER BY sort_order, id', [userId]);
   const counts: Record<string, number> = {};
   for (const v of views) counts[String(v.id)] = await viewCount(userId, v);
   countCache.set(userId, { at: now, counts });

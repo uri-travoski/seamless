@@ -77,7 +77,7 @@ class MailTest {
         val ov = json.decodeFromString<ApiCategoryOverview>(res("categories.json"))
         assertEquals(3, ov.categories.size); assertTrue(ov.mailboxes.any { it.email == "sam@acmecleaning.test" }); assertTrue(ov.unifiedUnread > 0)
         assertTrue(json.decodeFromString<List<ApiLabel>>(res("labels.json")).any { it.parentId != null })
-        assertTrue(json.decodeFromString<List<ApiSavedView>>(res("views.json")).first().pinned)
+        assertEquals("is:waiting", json.decodeFromString<List<ApiSavedView>>(res("views.json")).first().query)
     }
 
     @Test fun accountProblemDetection() {

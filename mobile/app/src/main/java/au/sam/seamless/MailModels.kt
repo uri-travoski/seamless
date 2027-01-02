@@ -122,7 +122,7 @@ data class ApiNotificationSummary(
 
 @Serializable data class ApiIdentity(val email: String = "", val name: String = "", val accountId: Int = 0, val isDefault: Boolean = false, val isAlias: Boolean = false, val id: Int? = null, val bccSelf: Boolean = false, val preferredSender: Boolean = false)
 
-@Serializable data class ApiSavedView(val id: Int, val name: String = "", val query: String = "", val scope: String = "unified", val pinned: Boolean = false)
+@Serializable data class ApiSavedView(val id: Int, val name: String = "", val query: String = "", val scope: String = "unified")
 
 @Serializable data class ApiAlert(val id: Int, val kind: String = "", val title: String = "", val body: String = "", val link: String? = null, val state: String = "open")
 

@@ -201,8 +201,8 @@ async function importViews(imp: ImportRow, cfg: any): Promise<Counts> {
   for (const v of cfg.savedViews ?? []) {
     if (await one('SELECT 1 FROM saved_views WHERE user_id = ? AND name = ?', [imp.user_id, v.name])) { res.skipped++; continue; }
     const scope = /^(account|category):/.test(String(v.scope)) ? 'unified' : (v.scope || 'unified');   // ids of another instance mean nothing here
-    await run('INSERT INTO saved_views(user_id, name, icon, color, query, scope, sort, pinned, show_count, sort_order) VALUES (?,?,?,?,?,?,?,?,?,?)',
-      [imp.user_id, v.name, v.icon ?? 'magnifying-glass', v.color ?? null, v.query, scope, v.sort ?? 'date_desc', v.pinned !== false, v.showCount !== false, v.order ?? 0]);
+    await run('INSERT INTO saved_views(user_id, name, icon, color, query, scope, sort, show_count, sort_order) VALUES (?,?,?,?,?,?,?,?,?)',
+      [imp.user_id, v.name, v.icon ?? 'magnifying-glass', v.color ?? null, v.query, scope, v.sort ?? 'date_desc', v.showCount !== false, v.order ?? 0]);
     res.created++;
   }
   return res;

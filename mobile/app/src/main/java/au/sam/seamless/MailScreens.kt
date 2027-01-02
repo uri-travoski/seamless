@@ -203,7 +203,7 @@ fun MailHome(mail: MailViewModel, onNotifications: () -> Unit) {
             Column(Modifier.fillMaxSize().padding(pad)) {
                 if (selecting) SelectionBar(mail, onSheet = { sheet = it })
                 else TopBar(mail, onScope = { mail.pickerOpen = true }, onNotifications = onNotifications)
-                if (!selecting) QuickChips(mail)
+                QuickChips(mail)
                 mail.alert?.let { AlertBanner(it) { alertOpen = true } }
                 mail.bannerOffer?.let { o -> OfferBanner(o) { action -> mail.answerOffer(o, action) } }
                 if (mail.viewingMode) NoticeBanner("Viewing mode: this server is not sending mail, so Compose and Send are off.")
@@ -225,7 +225,7 @@ enum class Sheet { Label, Snooze, Move }
 @Composable
 private fun TopBar(mail: MailViewModel, onScope: () -> Unit, onNotifications: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 6.dp).heightIn(min = 54.dp),
+    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 6.dp).height(60.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).heightIn(min = 48.dp).clickable(onClickLabel = "Change mailbox", onClick = onScope),
             verticalAlignment = Alignment.CenterVertically) {
@@ -595,10 +595,10 @@ private fun EmailRow(e: ApiEmail, mail: MailViewModel, showDot: Boolean, labelBy
         val light = colors.background == Color.White
         val highlight = light && hovered && !selected
         val bg = when {
-            selected -> colors.primaryContainer
+            selected -> if (light) Color(0xFFFDF3D6) else Color(0xFF3A3322)
             highlight -> Color(0xFFEDF2F8)
-            e.unread -> if (light) Color(0xFFEEF5FF) else colors.surfaceContainerHigh
-            light -> Color.White
+            e.unread -> if (light) Color.White else colors.surfaceContainerHigh
+            light -> Color(0xFFEEF5FF)
             else -> colors.surfaceContainerLow
         }
         Row(
@@ -650,15 +650,15 @@ private fun EmailRow(e: ApiEmail, mail: MailViewModel, showDot: Boolean, labelBy
                             fontWeight = if (e.unread) FontWeight.Medium else FontWeight.Normal,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            val chips = e.labelIds.mapNotNull { labelById[it] }
+                            if (chips.isNotEmpty()) {
+                                MessageLabel(chips.first(), Modifier.widthIn(max = 82.dp))
+                                if (chips.size > 1) Text(" +${chips.size - 1}", color = muted, fontSize = 11.sp, lineHeight = 14.sp)
+                                Spacer(Modifier.width(5.dp))
+                            }
                             val preview = remember(e.subject, e.preview) { inboxSnippet(e.subject, e.preview) }
                             Text(preview, maxLines = 1, overflow = TextOverflow.Ellipsis, color = muted,
                                 fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.weight(1f))
-                            val chips = e.labelIds.mapNotNull { labelById[it] }
-                            if (chips.isNotEmpty()) {
-                                Spacer(Modifier.width(5.dp))
-                                MessageLabel(chips.first(), Modifier.widthIn(max = 82.dp))
-                                if (chips.size > 1) Text(" +${chips.size - 1}", color = muted, fontSize = 11.sp, lineHeight = 14.sp)
-                            }
                         }
                     }
                     if (!selecting) Box(Modifier.align(Alignment.BottomEnd).size(28.dp, 36.dp)
@@ -684,7 +684,7 @@ private fun EmailRow(e: ApiEmail, mail: MailViewModel, showDot: Boolean, labelBy
 internal fun MessageLabel(label: ApiLabel, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val color = parseColor(label.color, colors.primary)
-    Text(label.name, modifier.clip(RoundedCornerShape(5.dp)).background(lerp(colors.surface, color, 0.15f))
+    Text(label.name, modifier.clip(RoundedCornerShape(5.dp)).background(lerp(colors.surface, color, 0.20f))
         .padding(horizontal = 5.dp, vertical = 1.dp),
         color = lerp(colors.onSurface, color, 0.28f), fontSize = 11.sp, lineHeight = 14.sp,
         maxLines = 1, overflow = TextOverflow.Ellipsis)

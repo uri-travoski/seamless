@@ -1,4 +1,4 @@
-/** "Save this search" / edit a smart view (T4 F-34): name, icon, colour, pin, count, notify. */
+/** "Save this search" / edit a smart view (T4 F-34): name, icon, colour, count, notify. */
 import { useState, useEffect } from 'react';
 import { useViews, VIEW_ICONS, type ViewDraft } from '../state/views.ts';
 import { ViewGlyph } from './viewIcons.tsx';
@@ -38,7 +38,6 @@ export default function SaveViewDialog() {
               <input type="color" value={d.color ?? '#5f6368'} onChange={(e) => set({ color: e.target.value })} aria-label="Colour" />
               {d.color && <button type="button" className="btn" onClick={() => set({ color: null })}>No colour</button>}
             </div></div>
-          <label className="check"><input type="checkbox" checked={d.pinned} onChange={(e) => set({ pinned: e.target.checked })} /> Show in the sidebar</label>
           <label className="check"><input type="checkbox" checked={d.showCount} onChange={(e) => set({ showCount: e.target.checked })} /> Show how many messages match</label>
           <label className="check"><input type="checkbox" checked={d.notify} onChange={(e) => set({ notify: e.target.checked })} /> Notify me when new mail matches</label>
           <div className="modal-actions">

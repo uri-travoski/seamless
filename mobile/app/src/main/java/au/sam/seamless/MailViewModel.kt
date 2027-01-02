@@ -143,7 +143,7 @@ class MailViewModel(
             if (alertRequest && alert == null && al is ApiResult.Ok) { alertRequest = false; snacks.tryEmit(Snack("That problem has already been fixed.")) }
             (mode as? ApiResult.Ok)?.let { viewingMode = it.value.mode == "viewing" }
             (lab as? ApiResult.Ok)?.let { labels = it.value }
-            (vw as? ApiResult.Ok)?.let { views = it.value.filter { v -> v.pinned } }
+            (vw as? ApiResult.Ok)?.let { views = it.value }
             (mb as? ApiResult.Ok)?.let { f -> folders = f.value.filter { it.id.startsWith("u:") } }
         }
     }

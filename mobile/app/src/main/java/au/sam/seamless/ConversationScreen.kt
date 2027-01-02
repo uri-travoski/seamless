@@ -153,10 +153,8 @@ private fun ThreadList(mail: MailViewModel, conv: ConversationViewModel, api: Ap
             val chips = conv.labelIds.mapNotNull { byId[it] }
             if (chips.isNotEmpty()) Row(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 chips.take(4).forEach { l ->
-                    val c = parseColor(l.color, MaterialTheme.colorScheme.primary)
-                    Text(l.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium, color = Color.White,
-                        modifier = Modifier.widthIn(max = 140.dp).clip(RoundedCornerShape(6.dp)).background(c).clickable { conv.leave(); mail.chooseLabel(l) }.padding(horizontal = 8.dp, vertical = 3.dp)
-                            .semantics { contentDescription = "Label ${l.name}. Show this label." })
+                    MessageLabel(l, Modifier.widthIn(max = 140.dp).clickable { conv.leave(); mail.chooseLabel(l) }
+                        .semantics { contentDescription = "Label ${l.name}. Show this label." })
                 }
             }
             HorizontalDivider()

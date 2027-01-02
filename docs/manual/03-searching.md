@@ -57,21 +57,11 @@ Click the **sliders** icon at the right end of the search bar for a Gmail-style 
 
 ## Smart views
 
-A **smart view** is nothing more than a **saved search** that appears as a pill in the filter strip above your mail, with a live
-count of the messages that match. It never moves, deletes or changes mail. The AI never "runs" a view either: the AI only
-*labels* mail (see [AI, rules & retention](06-ai-automation.md)), and a view that mentions a label simply searches for
-that label.
+A **smart view** saves a search and its mailbox scope. Open **Views** next to **More filters** above your messages and choose a saved search. A view can show a live count of matching messages. Opening it leaves the messages in their original folders.
 
 ### The default views and the filter strip
 
-Smart views no longer sit in the sidebar. They live in the **filter strip** at the top of the message list, next to
-**All**, **Unread** and **Attachments**:
-
-- Each view is a **pill** with its live count. Click a pill to see its mail; click it again (or **All**) to go back.
-- The strip **scrolls sideways** — drag it, use the mouse wheel with Shift, or swipe — so every view is reachable however many you have.
-- **Leads** (if you use [lead capture](21-leads.md)) is the last pill after your views.
-- On the pill you are viewing, a **pencil** edits it.
-- The strip hides while you have rows ticked (the bulk toolbar takes its place).
+Use **All**, **Unread** and **Attachments** to filter your current list. The **Views** menu also includes **Leads** if you use [lead capture](21-leads.md). Clear any bulk selection to show the filters and **Views** again.
 
 Two views are created for you the first time: **Waiting for reply** (`is:waiting` — sent mail whose follow-up reminder is still open)
 and **Attachments 5 MB+** (`has:attachment size>5mb`). Edit or delete them like any other. Other handy ideas you can add yourself:
@@ -88,12 +78,12 @@ and **Attachments 5 MB+** (`has:attachment size>5mb`). Edit or delete them like 
 1. Type a search in the box at the top (try `from:bank is:unread has:attachment`).
 2. Click the **bookmark** button next to the **x**.
 3. In **Save this search** give it a **Name**, an **Icon** and optionally a **Colour**.
-4. Tick **Show in the filter strip**, **Show how many messages match** and/or **Notify me when new mail matches**.
+4. Choose whether to **Show how many messages match** or **Notify me when new mail matches**. You can enable both.
 5. Press **Save view**.
 
 ### Change or remove one
 
-1. Open the view's pill in the strip and click the **pencil** on it.
+1. Choose the saved search from **Views**, then reopen **Views** and click the **pencil** beside its name.
 2. Edit the name, the **Search** text, icon, colour or the tick-boxes, then **Save** — or press **Delete** to remove the
    view (your mail is untouched).
 

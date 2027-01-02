@@ -91,7 +91,7 @@ export async function buildConfig(userId: number, archiveId: number, messageIds:
       ...f, conditions: parseJson(f.conditions, []),
       actions: (parseJson(f.actions, []) as any[]).map((a) => (a?.type === 'label' && a.value ? { ...a, value: `L${a.value}`, labelKey: `L${a.value}` } : a)),
     }));
-  const views = await q<any>(`SELECT name, icon, color, query, scope, sort, pinned, show_count, sort_order FROM saved_views WHERE user_id = ? ORDER BY sort_order, id`, [userId]);
+  const views = await q<any>(`SELECT name, icon, color, query, scope, sort, show_count, sort_order FROM saved_views WHERE user_id = ? ORDER BY sort_order, id`, [userId]);
   const templates = await q<any>(`SELECT name, category, subject, body_html, shortcut, kind, pinned, pin_order, send_direct FROM templates WHERE user_id = ? ORDER BY id`, [userId]);
   const contactRows = await q<any>(
     `SELECT c.id, c.account_id, c.profile, c.display_name, c.org, c.notes, c.hidden, c.auto_created, c.phones_json, c.sent_count, c.received_count, c.last_interaction_at FROM contacts c WHERE c.user_id = ? ORDER BY c.id`, [userId]);
@@ -148,7 +148,7 @@ export async function buildConfig(userId: number, archiveId: number, messageIds:
       action: r.action, labelKey: lk(r.label_id), stop: r.stop, note: r.note,
     })),
     filters,
-    savedViews: views.map((v) => ({ name: v.name, icon: v.icon, color: v.color, query: v.query, scope: v.scope, sort: v.sort, pinned: v.pinned, showCount: v.show_count, order: v.sort_order })),
+    savedViews: views.map((v) => ({ name: v.name, icon: v.icon, color: v.color, query: v.query, scope: v.scope, sort: v.sort, showCount: v.show_count, order: v.sort_order })),
     templates: templates.map((t) => ({
       name: t.name, category: t.category, subject: t.subject, bodyHtml: t.body_html, shortcut: t.shortcut, kind: t.kind, pinned: t.pinned, pinOrder: t.pin_order, sendDirect: t.send_direct,
     })),

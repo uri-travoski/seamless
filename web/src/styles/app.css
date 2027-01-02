@@ -256,7 +256,7 @@ svg { flex: 0 0 auto; vertical-align: middle; }
 .msg-row.checked { background: var(--color-checked); }
 .msg-row.checked:hover { background: color-mix(in srgb, var(--color-checked) 88%, var(--color-text)); }
 .msg-row .acct-bar { width: 9px; height: 9px; border-radius: 50%; align-self: center; flex: 0 0 auto; }
-.msg-row .star-col { display: flex; flex-direction: column; align-items: center; gap: 3px; padding-top: 2px; margin-inline: -0.5px; }
+.msg-row .star-col { display: flex; flex-direction: column; align-items: center; gap: 3px; padding-top: 2px; margin-inline: 0 -0.5px; }
 .msg-row .star { background: none; border: none; cursor: pointer; font-size: 15px; color: var(--md-border-strong); padding: 0; line-height: 1.3; }
 .msg-row .star.on { color: var(--color-star); }
 .msg-row .rest { flex: 1; min-width: 0; }
@@ -511,7 +511,7 @@ svg { flex: 0 0 auto; vertical-align: middle; }
   margin: 3px 0 0; font-size: calc(var(--md-font-ui) * 1.35 - var(--detail-font-reduction)); font-weight: 650; line-height: 1.2; font-variant-numeric: tabular-nums;
 }
 .message-open-info .last-message-open { display: grid; gap: 2px; margin: 0 0 8px; }
-.last-message-open span, .open-client, .open-group-summary span, .open-event-detail, .header-sender-stats { color: var(--reader-secondary); }
+.last-message-open span, .open-client, .open-group-summary span, .open-event-detail { color: var(--reader-secondary); }
 .last-message-open time { font-weight: 600; }
 .recorded-opens h4 { margin: 0 0 6px; font-size: calc(var(--md-font-ui) * .9 - var(--detail-font-reduction)); font-weight: 650; }
 .message-open-log { display: grid; gap: 7px; max-height: 15rem; overflow: auto; font-size: calc(var(--md-font-ui) * .84 - var(--detail-font-reduction)); }
@@ -541,22 +541,6 @@ svg { flex: 0 0 auto; vertical-align: middle; }
 .message-detail-accordion > summary::-webkit-details-marker { display: none; }
 .message-detail-accordion > summary svg { flex: 0 0 auto; color: var(--reader-secondary); }
 .message-detail-accordion[open] > summary svg { transform: rotate(90deg); }
-.message-headers {
-  --headers-border: var(--md-border);
-  margin-top: 9px; border: 1px solid var(--headers-border); border-radius: var(--md-radius-sm); overflow: hidden;
-  font-size: calc(var(--md-font-ui) * .86 - var(--detail-font-reduction));
-}
-:root[data-mode="light"] .message-headers { --headers-border: #e2e8f0; }
-.message-headers table { width: 100%; border-collapse: collapse; text-align: start; }
-.message-headers :is(th, td) { padding: 5px 7px; text-align: start; vertical-align: top; overflow-wrap: anywhere; }
-.message-headers th {
-  width: 23%; border-inline-end: 1px solid var(--headers-border); color: var(--reader-secondary);
-  background: var(--md-bg); font-weight: 500;
-}
-.message-headers tr + tr, .message-headers tfoot { border-top: 1px solid var(--headers-border); }
-.message-headers tfoot { background: var(--md-bg); }
-.message-headers tfoot .message-open-report { font-size: inherit; }
-.header-sender { display: grid; }
 .msg-card .card-tracking { color: var(--color-success); }
 .read-subject { font-size: 1.35em; font-weight: 700; margin: 2px 0 4px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .thread-count { color: var(--md-text-faint); font-weight: 400; font-size: 0.93em; }
@@ -981,7 +965,7 @@ kbd { font-family: var(--font-mono); font-size: 11.5px; padding: 1px 6px; border
 .list-pane { position: relative; }
 .strip-hold { visibility: hidden; }
 /* overlays the (hidden) quick strip so the message list never shifts when rows are ticked */
-.select-all-banner { position: absolute; top: 50.6px; left: 0; right: 0; z-index: 5; box-sizing: border-box; padding: 7px 14px; font-size: 12.5px; background: var(--color-accent-soft); color: var(--color-accent-strong); border-bottom: 1px solid var(--color-border); text-align: center; }
+
 .skeleton { display: inline-block; height: 10px; width: 40%; border-radius: 4px; background: var(--color-surface-2); }
 .skeleton.wide { width: 75%; }
 .open-badge { border: none; cursor: pointer; font: inherit; font-size: 11px; font-weight: 700; }

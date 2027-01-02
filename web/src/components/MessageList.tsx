@@ -11,7 +11,7 @@ import { actions, runBulk } from '../state/actions.ts';
 import { useCompose } from '../state/compose.ts';
 import { keepMessage } from './settings/DisposableSettings.tsx';
 import LabelPicker from './LabelPicker.tsx';
-import { readableTextOn } from './LabelColorPicker.tsx';
+import MessageLabel from './MessageLabel.tsx';
 import { ContextMenu, type MenuPos } from './EmailMenu.tsx';
 import { IconContext, DotsThree, PushPin } from '@phosphor-icons/react';
 import {
@@ -221,8 +221,7 @@ function SenderAvatar({ email, who, delivery, checked }: { email: ApiEmail; who:
 
 function RowLabels({ labels }: { labels: ApiLabel[] }) {
   return <>
-    {labels.slice(0, 2).map((label) => <span key={label.id} className="chip" title={label.name}
-      style={{ '--label-color': label.color, background: label.color, color: readableTextOn(label.color) } as React.CSSProperties}>{label.name}</span>)}
+    {labels.slice(0, 2).map((label) => <MessageLabel key={label.id} label={label} />)}
     {labels.length > 2 && <span className="row-label-overflow" title={labels.slice(2).map((label) => label.name).join(', ')}>+{labels.length - 2}</span>}
   </>;
 }
@@ -317,12 +316,12 @@ function TableRow({ email, selected, focused, onMenu }: RowProps) {
         onClick={(e) => { e.stopPropagation(); actions.star(email.id); }}><StarIcon weight={email.keywords.$flagged ? 'fill' : 'regular'} size={18} /></button>
       <span className="tbl-from">{who}</span>
       <span className="tbl-main">
+        <RowLabels labels={chips} />
         <span className="tbl-subject">{email.subject || '(no subject)'}</span>
         {preview && <span className="tbl-snippet"> · {preview}</span>}
         <AttachmentMatch email={email} />
       </span>
       <span className="tbl-metas">
-        <RowLabels labels={chips} />
         {unread && <span className="unread-dot" title="Unread" role="img" aria-label="Unread" />}
         <MessageIndicators email={email} />
         <span className="tbl-date">{dateCell(email)}</span>
@@ -531,74 +530,72 @@ export default function MessageList() {
   return (
     <section className={`list-pane ${table ? 'table-list' : ''}`}>
       <IconContext.Provider value={TOOLBAR_ICONS}>
-      {selectedCount > 0 ? (
-        <div className="list-toolbar bulk">
-          <input ref={masterRef} type="checkbox" className="row-check master" title="Select all on this page"
-            checked={allMatching || pageAllChecked} onChange={(e) => setAllChecked(e.target.checked)} />
-          <span className="bulk-count">{selectedCount.toLocaleString()} selected</span>
-          {anyUnreadSelected
-            ? <button className="icon-btn" title="Mark read" onClick={() => void runBulk('read')}><EnvelopeOpenIcon /></button>
-            : <button className="icon-btn" title="Mark unread" onClick={() => void runBulk('unread')}><EnvelopeIcon /></button>}
-          {!viewing && <>
-            {inBin && <button className="icon-btn" title={inSpam ? 'Not spam' : 'Restore to Inbox'} onClick={() => void runBulk('inbox')}><RestoreMailIcon /></button>}
-            {!inSpam && <button className="icon-btn" title="Report spam" onClick={() => void runBulk('spam')}><JunkIcon /></button>}
-            {!inBin && <button className="icon-btn" title="Archive" onClick={() => void runBulk('archive')}><ArchiveToolbarIcon /></button>}
-            <button className="icon-btn" title={deletesPermanently ? 'Delete forever' : 'Move to Bin'} onClick={() => void runBulk('delete')}><TrashIcon /></button>
+      <div className="list-header">
+        {selectedCount > 0 && <div className="selection-header">
+          <div className="list-toolbar bulk">
+            <input ref={masterRef} type="checkbox" className="row-check master" title="Select all on this page"
+              checked={allMatching || pageAllChecked} onChange={(e) => setAllChecked(e.target.checked)} />
+            <span className="bulk-count">{selectedCount.toLocaleString()} selected</span>
+            {anyUnreadSelected
+              ? <button className="icon-btn" title="Mark read" onClick={() => void runBulk('read')}><EnvelopeOpenIcon /></button>
+              : <button className="icon-btn" title="Mark unread" onClick={() => void runBulk('unread')}><EnvelopeIcon /></button>}
+            {!viewing && <>
+              {inBin && <button className="icon-btn" title={inSpam ? 'Not spam' : 'Restore to Inbox'} onClick={() => void runBulk('inbox')}><RestoreMailIcon /></button>}
+              {!inSpam && <button className="icon-btn" title="Report spam" onClick={() => void runBulk('spam')}><JunkIcon /></button>}
+              {!inBin && <button className="icon-btn" title="Archive" onClick={() => void runBulk('archive')}><ArchiveToolbarIcon /></button>}
+              <button className="icon-btn" title={deletesPermanently ? 'Delete forever' : 'Move to Bin'} onClick={() => void runBulk('delete')}><TrashIcon /></button>
+              <span className="sep" />
+            </>}
+            <button className="icon-btn" title="Star" onClick={() => void runBulk('star')}><StarIcon /></button>
+            <LabelPicker value={[]} onChange={(ids2) => ids2.forEach((id) => void runBulk('label', id))} />
             <span className="sep" />
-          </>}
-          <button className="icon-btn" title="Star" onClick={() => void runBulk('star')}><StarIcon /></button>
-          <LabelPicker value={[]} onChange={(ids2) => ids2.forEach((id) => void runBulk('label', id))} />
-          <span className="sep" />
-          {!viewing && <><MoveMenu onPick={(target) => void runBulk('move', target)} />
-          <SnoozeButton title="Snooze" onPick={(at) => void runBulk('snooze', at)} /></>}
-          <div style={{ flex: 1 }} />
-          <button className="icon-btn" title="Clear selection" onClick={() => clearChecked()}><CloseIcon /></button>
-        </div>
-      ) : (
-        <div className="list-toolbar">
-          {selectPage}
-          <span className="title">{route.page === 'mail' && route.q ? 'Search results' : view.title}<span className="total">{total.toLocaleString()} {total === 1 ? 'message' : 'messages'}</span></span>
-          <span style={{ flex: 1 }} />
-          <button className="icon-btn layout-toggle" title={table ? 'Split view' : 'Table view'}
-            onClick={() => saveSettings({ layout: table ? 'split' : 'table' })}>
-            {table ? <SplitViewIcon /> : <TableViewIcon />} <span>{table ? 'Table' : 'Split'}</span>
-          </button>
-          <button className="icon-btn" title={settings.density === 'compact' ? 'Comfortable rows' : 'Compact rows'}
-            onClick={() => saveSettings({ density: settings.density === 'compact' ? 'comfortable' : 'compact' })}>
-            {settings.density === 'compact' ? <ComfortableIcon /> : <CompactIcon />}
-          </button>
-        </div>
-      )}
-      {(scope !== 'unified' || view.kind === 'search' || view.search || selectedCount > 0) && (
-        <div className="mail-list-scope">
-          {selectedCount > 0 ? <strong role="status">{selectedCount.toLocaleString()} of {total.toLocaleString()} · {view.title} · {mailboxScope}</strong> : <span>{mailboxScope}</span>}
-          {selectedCount === 0 && route.page === 'mail' && route.q && <select className="search-scope" aria-label="Search folder" value={route.folder}
-            onChange={e => navigate({ ...route, folder: e.target.value, arg: undefined })}>
-            {!['search','inbox','sent','drafts','archive','bin','spam'].includes(route.folder) && <option value={route.folder}>{view.title}</option>}
-            {['search','inbox','sent','drafts','archive','bin','spam'].map(k => <option key={k} value={k}>{k === 'search' ? 'All folders' : FOLDER_TITLE[k]}</option>)}
-          </select>}
-          {view.kind === 'search' && pairedSearch.requested && <span>Local results below Viewer results</span>}
-          {route.page === 'mail' && route.q && selectedCount === 0 && (
-            <button className="btn-link" onClick={() => navigate({ ...route, q: undefined, folder: route.folder === 'search' ? 'inbox' : route.folder })}>Clear search</button>
+            {!viewing && <><MoveMenu onPick={(target) => void runBulk('move', target)} />
+            <SnoozeButton title="Snooze" onPick={(at) => void runBulk('snooze', at)} /></>}
+            <div style={{ flex: 1 }} />
+            <button className="icon-btn" title="Clear selection" onClick={() => clearChecked()}><CloseIcon /></button>
+          </div>
+          <div className="selection-summary" role="status">
+            <strong>{selectedCount.toLocaleString()} of {total.toLocaleString()}</strong>
+            <span title={`${view.title} · ${mailboxScope}`}>{view.title} · {mailboxScope}</span>
+            {!allMatching && pageAllChecked && total > checkedCount &&
+              <button className="linklike" onClick={() => setAllMatching(true)}>
+                {total > BULK_MAX ? `Select newest ${BULK_MAX.toLocaleString()} (limit)` : `Select all ${total.toLocaleString()}`}
+              </button>}
+            {allMatching && total > BULK_MAX && <b>Newest {BULK_MAX.toLocaleString()} only</b>}
+          </div>
+        </div>}
+        {/* Keep the normal header in flow so the exact height, including wrapped filters, is reserved. */}
+        <div className="browse-header" aria-hidden={selectedCount > 0}>
+          <div className="list-toolbar">
+            {selectPage}
+            <span className="title">{route.page === 'mail' && route.q ? 'Search results' : view.title}<span className="total">{total.toLocaleString()} {total === 1 ? 'message' : 'messages'}</span></span>
+            <span style={{ flex: 1 }} />
+            <button className="icon-btn layout-toggle" title={table ? 'Split view' : 'Table view'}
+              onClick={() => saveSettings({ layout: table ? 'split' : 'table' })}>
+              {table ? <SplitViewIcon /> : <TableViewIcon />} <span>{table ? 'Table' : 'Split'}</span>
+            </button>
+            <button className="icon-btn" title={settings.density === 'compact' ? 'Comfortable rows' : 'Compact rows'}
+              onClick={() => saveSettings({ density: settings.density === 'compact' ? 'comfortable' : 'compact' })}>
+              {settings.density === 'compact' ? <ComfortableIcon /> : <CompactIcon />}
+            </button>
+          </div>
+          {(scope !== 'unified' || view.kind === 'search' || view.search) && (
+            <div className="mail-list-scope">
+              <span>{mailboxScope}</span>
+              {route.page === 'mail' && route.q && <select className="search-scope" aria-label="Search folder" value={route.folder}
+                onChange={e => navigate({ ...route, folder: e.target.value, arg: undefined })}>
+                {!['search','inbox','sent','drafts','archive','bin','spam'].includes(route.folder) && <option value={route.folder}>{view.title}</option>}
+                {['search','inbox','sent','drafts','archive','bin','spam'].map(k => <option key={k} value={k}>{k === 'search' ? 'All folders' : FOLDER_TITLE[k]}</option>)}
+              </select>}
+              {view.kind === 'search' && pairedSearch.requested && <span>Local results below Viewer results</span>}
+              {route.page === 'mail' && route.q && (
+                <button className="btn-link" onClick={() => navigate({ ...route, q: undefined, folder: route.folder === 'search' ? 'inbox' : route.folder })}>Clear search</button>
+              )}
+            </div>
           )}
+          <div className="filter-host"><QuickStrip view={view} unread={viewMailbox?.unreadEmails ?? 0}>{selectPage}</QuickStrip></div>
         </div>
-      )}
-      {selectedCount === 0 && <div className="filter-host"><QuickStrip view={view} unread={viewMailbox?.unreadEmails ?? 0}>{selectPage}</QuickStrip></div>}
-      {!allMatching && pageAllChecked && total > checkedCount && (
-        <div className="select-all-banner">
-          {paged ? `All ${checkedCount.toLocaleString()} messages on this page are selected.` : `All ${checkedCount.toLocaleString()} loaded messages are selected.`}{' '}
-          <button className="linklike" onClick={() => setAllMatching(true)}>
-            {total > BULK_MAX ? `Select the newest ${BULK_MAX.toLocaleString()} of ${total.toLocaleString()}` : `Select all ${total.toLocaleString()}`} in “{view.title}”
-          </button>
-          {total > BULK_MAX && <span className="dim"> (one action covers at most {BULK_MAX.toLocaleString()})</span>}
-        </div>
-      )}
-      {allMatching && (
-        <div className="select-all-banner">
-          {total > BULK_MAX ? `The newest ${bulkTotal.toLocaleString()} of ${total.toLocaleString()} messages` : `All ${total.toLocaleString()} messages`} in “{view.title}” are selected.{' '}
-          <button className="linklike" onClick={() => clearChecked()}>Clear selection</button>
-        </div>
-      )}
+      </div>
       </IconContext.Provider>
       {!viewing && pairedSearch.requested && pairedSearch.text &&
           <ViewerSearchResults key={pairedSearch.text} query={pairedSearch.text} />}

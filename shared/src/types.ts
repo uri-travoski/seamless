@@ -620,7 +620,7 @@ export interface ApiThreadComment { id: number; userId: number; userName: string
 // ---- saved searches / smart views (T4 F-34) ----
 export interface ApiSavedView {
   id: number; name: string; icon: string; color: string | null; query: string; scope: string; sort: string;
-  pinned: boolean; showCount: boolean; sortOrder: number; notify: boolean;
+  showCount: boolean; sortOrder: number; notify: boolean;
 }
 export interface ApiViewSuggestion { key: string; name: string; icon: string; query: string }
 export * from './addresses.ts';

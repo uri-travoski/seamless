@@ -20,6 +20,7 @@ import { NewsletterPrompt } from './NewsletterPrompt.tsx';
 import PgpBar from './PgpBar.tsx';
 import { FollowupBanner } from './FollowupMenu.tsx';
 import LabelPicker from './LabelPicker.tsx';
+import MessageLabel from './MessageLabel.tsx';
 import { readableTextOn } from './LabelColorPicker.tsx';
 import { EmailMenuItems } from './EmailMenu.tsx';
 import { actions } from '../state/actions.ts';
@@ -29,7 +30,7 @@ import { MoveMenu } from './MessageList.tsx';
 import {
   DownloadIcon, EyeIcon, ImageIcon, AttachIcon, PencilIcon, ReplyIcon, ReplyAllIcon, ForwardIcon,
   EnvelopeOpenIcon, BackIcon, ArchiveToolbarIcon, JunkIcon, TrashIcon, EnvelopeIcon, SparkleIcon, CloseIcon,
-  KebabIcon, SourceIcon, NoteIcon, ScheduledIcon, RestoreMailIcon, StarIcon, ShieldWarnIcon, SidebarCollapseIcon,
+  KebabIcon, NoteIcon, ScheduledIcon, RestoreMailIcon, StarIcon, ShieldWarnIcon, SidebarCollapseIcon,
   SnoozeIcon, CaretDownIcon,
 } from '../icons.tsx';
 import { IconContext } from '@phosphor-icons/react';
@@ -526,7 +527,6 @@ function MessageCard({ heading, footer, multiple, email, expanded, onToggle, onI
           <button className={`icon-btn ${menuOpen ? 'active' : ''}`} aria-label="More message actions" title="More message actions" onClick={() => setMenuOpen((v) => !v)}><KebabIcon /></button>
           {menuOpen && (
             <div className="dropdown card-menu" role="menu">
-              <button className="side-item" role="menuitem" onClick={(event) => inspect('metadata', event)}><SourceIcon /> Headers &amp; Technical Details</button>
               <button className="side-item" role="menuitem" onClick={(event) => inspect('note', event)}><NoteIcon /> Personal note</button>
               {!viewing && email.openCount >= 0 && <button className="side-item" role="menuitem" onClick={(event) => inspect('tracking', event)}><EyeIcon /> Message Open Info</button>}
               <button className="side-item" role="menuitem" onClick={(event) => inspect('activity', event)}><ScheduledIcon /> Message activity</button>
@@ -538,7 +538,7 @@ function MessageCard({ heading, footer, multiple, email, expanded, onToggle, onI
       </div>
 
       {detailsHost && createPortal(
-        <MessageDetails email={email} viewing={viewing} size={fmtSize(email.size)}
+        <MessageDetails email={email} viewing={viewing}
           attachments={body?.attachments ?? []} request={request} teamNotesRef={teamNotesRef} />,
         detailsHost,
       )}
@@ -958,11 +958,10 @@ export default function ReadingPane() {
                       {selected.subject || '(no subject)'}
                       {selected.sourceMissing && <span className="thread-count">Archived copy</span>}
                       <span className="thread-labels">{chips.map((l) => (
-                        <span key={l!.id} className="chip" style={{ background: l!.color, color: readableTextOn(l!.color) }}>
-                          {l!.name}
+                        <MessageLabel key={l!.id} label={l!}>
                           <button className="chip-x" title="Remove label" aria-label={`Remove label ${l!.name}`}
                             onClick={() => applyLabels(selected.id, selected.labelIds.filter((id) => id !== l!.id))}>×</button>
-                        </span>
+                        </MessageLabel>
                       ))}</span>
                     </h1>
                     {thread.length > 1 && <div className="read-thread-controls">

@@ -118,7 +118,9 @@ describe('saved views API', () => {
     const ord = (await api(cka, 'PUT', '/api/views/order', { ids: [v2.id, v1.id] })).json();
     expect(ord.map((v: any) => v.name)).toEqual(['Old', 'Big']);
     const up = (await api(cka, 'PUT', `/api/views/${v1.id}`, { name: 'Huge', pinned: false })).json();
-    expect(up.name).toBe('Huge'); expect(up.pinned).toBe(false);
+    expect(up.name).toBe('Huge'); expect(up).not.toHaveProperty('pinned');
+    await run('UPDATE saved_views SET pinned = false WHERE id = ?', [v1.id]);
+    expect((await api(cka, 'GET', '/api/views/counts')).json()).toHaveProperty(String(v1.id));
     const sug = (await api(cka, 'GET', '/api/views/suggestions')).json();
     expect(sug.length).toBeGreaterThan(0);
     expect(sug.some((s: any) => s.query === 'size>5mb')).toBe(false); // already saved: not suggested

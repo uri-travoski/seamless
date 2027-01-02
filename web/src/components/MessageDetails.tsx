@@ -15,7 +15,6 @@ import { WhyLine } from './WhyLine.tsx';
 
 const dateFormat = (date: Date) => new Intl.DateTimeFormat(displayLocale(), { timeZone: displayZone(), day: 'numeric', month: 'short', year: 'numeric' }).format(date);
 const shortTime = (date: number) => new Intl.DateTimeFormat(displayLocale(), { timeZone: displayZone(), hour: 'numeric', minute: '2-digit' }).format(date);
-const preciseTime = (date: Date) => new Intl.DateTimeFormat(displayLocale(), { timeZone: displayZone(), hour: 'numeric', minute: '2-digit', second: '2-digit' }).format(date);
 const formatOpenTime = (value: string | number) => `${dateFormat(new Date(value))}, ${shortTime(new Date(value).getTime())}`;
 
 function clientName(client: string) {
@@ -86,7 +85,7 @@ function RecordedOpens({ opens }: { opens: ApiOpen[] }) {
   );
 }
 
-export type MessageDetailSection = 'note' | 'activity' | 'metadata' | 'tracking';
+export type MessageDetailSection = 'note' | 'activity' | 'tracking';
 
 function OpenTracking({ email, focus }: { email: ApiEmail; focus: boolean }) {
   const [report, setReport] = useState<ApiOpenReport>();
@@ -190,8 +189,6 @@ function ParticipantList({ label, people, primaryAction, accountId }: {
   );
 }
 
-const addresses = (items: ApiEmail['from']) => items.map((a) => a.name ? `${a.name} <${a.email}>` : a.email).join(', ');
-
 function RelatedConversations({ email }: { email: ApiEmail }) {
   const address = email.from[0]?.email;
   const [related, setRelated] = useState<ApiEmail[]>([]);
@@ -221,19 +218,16 @@ function RelatedConversations({ email }: { email: ApiEmail }) {
   </section>;
 }
 
-export default function MessageDetails({ email, viewing, size, attachments, request, teamNotesRef }: {
+export default function MessageDetails({ email, viewing, attachments, request, teamNotesRef }: {
   email: ApiEmail;
   viewing: boolean;
-  size: string;
   attachments: ApiEmailBody['attachments'];
   request?: { section?: MessageDetailSection };
   teamNotesRef: (node: HTMLDivElement | null) => void;
 }) {
-  const metadata = useRef<HTMLDetailsElement>(null);
   const activity = useRef<HTMLDetailsElement>(null);
   const sender = email.from[0];
   const senderContact = useMessageContact(sender?.name ?? '', sender?.email ?? '', email.accountId);
-  const [metadataOpen, setMetadataOpen] = useState(false);
   const [audience, setAudience] = useState<'private' | 'team'>('private');
   const sharedWithMe = useMail(s => s.overview?.shared?.some(m => m.id === email.accountId));
   const sharedByMe = useShared(s => s.ownedShared.includes(email.accountId));
@@ -242,10 +236,6 @@ export default function MessageDetails({ email, viewing, size, attachments, requ
 
   useEffect(() => {
     if (request?.section === 'note') setAudience('private');
-    if (request?.section === 'metadata' && metadata.current) {
-      metadata.current.open = true;
-      metadata.current.querySelector('summary')?.focus();
-    }
     if (request?.section === 'activity' && activity.current) {
       activity.current.open = true;
       activity.current.querySelector('summary')?.focus();
@@ -280,48 +270,18 @@ export default function MessageDetails({ email, viewing, size, attachments, requ
       <div hidden={shared && audience === 'private'}><div className="team-notes-slot" ref={teamNotesRef} /></div>
       {!viewing && email.openCount >= 0 && <details className="message-detail-block" open={request?.section === 'tracking' || undefined}>
         <summary>Open estimates · {email.openCount}</summary><OpenTracking email={email} focus={request?.section === 'tracking'} /></details>}
-      {attachments.length > 0 && <details className="message-detail-block">
-        <summary>Attachments · {attachments.length}</summary>
+      {attachments.length > 0 && <section className="message-detail-block">
+        <h3>Attachments · {attachments.length}</h3>
         <ul className="reader-detail-list">{attachments.map((file) => <li key={file.partId}>
           <a href={`/api/blob/${email.id}/${file.partId}?download=1`}>{file.filename}</a>
         </li>)}</ul>
-      </details>}
+      </section>}
       <RelatedConversations email={email} />
       <details ref={activity} className="message-detail-block message-detail-accordion" onToggle={(event) => setActivityOpen(event.currentTarget.open)}>
         <summary>Message Activity <CaretRightIcon size={14} aria-hidden="true" /></summary>
         {activityOpen && <><p className="dim">Changes made to this message, such as moves and labelling.</p><MessageActivity emailId={email.id} /></>}
       </details>
-      <details ref={metadata} className="message-detail-block message-detail-accordion" onToggle={(event) => setMetadataOpen(event.currentTarget.open)}>
-        <summary>Headers &amp; Technical Details <CaretRightIcon size={14} aria-hidden="true" /></summary>
-        {metadataOpen && <>
-          <div className="message-headers">
-            <table aria-label="Message headers">
-              <tbody>
-                <tr><th scope="row">From</th><td>
-                  {email.from.map((person, index) => (
-                    <div className="header-sender" key={index}>
-                      {person.name && person.name !== person.email && <strong>{person.name}</strong>}
-                      <span>{person.name && person.name !== person.email ? `<${person.email}>` : person.email}</span>
-                    </div>
-                  ))}
-                  {!sender && '—'}
-                  {senderContact.contact && <span className="header-sender-stats">sent {senderContact.contact.sentCount} · received {senderContact.contact.receivedCount}</span>}
-                </td></tr>
-                {email.replyTo.length > 0 && <tr><th scope="row">Reply-To</th><td>{addresses(email.replyTo)}</td></tr>}
-                <tr><th scope="row">To</th><td>{addresses(email.to) || '—'}</td></tr>
-                {email.cc.length > 0 && <tr><th scope="row">Cc</th><td>{addresses(email.cc)}</td></tr>}
-                <tr><th scope="row">Date</th><td><time dateTime={email.receivedAt}>{dateFormat(new Date(email.receivedAt))}, {preciseTime(new Date(email.receivedAt))}</time></td></tr>
-                <tr><th scope="row">Via</th><td>{email.accountEmail}</td></tr>
-                <tr><th scope="row">Size</th><td>{size}</td></tr>
-              </tbody>
-              <tfoot><tr><td colSpan={2}><button className="message-open-report" onClick={() => actions.viewOriginal(email.id)}>
-                View original headers <ExternalIcon size={13} />
-              </button></td></tr></tfoot>
-            </table>
-          </div>
-          <WhyLine email={email} />
-        </>}
-      </details>
+      <WhyLine email={email} />
     </>
   );
 }

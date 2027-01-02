@@ -47,13 +47,13 @@ In this example, blue marks one account and purple another. Add more accounts an
 
 ## Bulk actions
 
-Tick one or more checkboxes and a bulk toolbar appears: mark read/unread, move, label, snooze or delete many messages at once.
+Tick a checkbox to reveal the bulk toolbar. The rows stay in place while you select messages. Use the toolbar to mark messages read or unread, move them, add labels, snooze or delete them.
 
 ### Select everything that matches
 
 1. Tick the **box at the top-left of the list** (it is always visible). This selects only the rows on the current page.
-2. A banner appears: *All 120 conversations on this page are selected. **Select all 3,000 conversations in this view**.* Click the link.
-3. The banner now says all 3,000 are selected. Choose any bulk action (mark read, delete, label, move…). It applies to every match, not only the rows you can see.
+2. The selection bar shows how many messages are selected. Choose **Select all** to include every match.
+3. Check the selected count and mailbox in the selection bar before choosing a bulk action.
 4. Click **Clear selection** to cancel.
 
 **Limit:** one bulk action handles up to **20,000** messages. If a view has more, the banner says so — select the first 20,000, do the action, then repeat.
@@ -72,7 +72,7 @@ The toolbar groups filing actions, read status, star, labels, move, and snooze. 
 
 Use the panel icon in the toolbar to hide or open **Message details**. The panel sits beside the conversation when there is room and below it on narrow screens. The reader remembers its visibility and width. Details follow the expanded message as you scroll. Use the sender and date menu to inspect another message.
 
-The sidebar shows participants and, when available, sender contact activity, attachments, and up to three related conversations. Open the contact details beside a participant or choose **Mail with** the sender to find their messages. **Message Open Info** appears on tracked mail and groups repeated proxy hits from the same network and minute. Select **View full activity report** for the complete report. Expand **Message Activity** or **Headers & Technical Details** for history, message addresses, delivery details, or original headers. The message’s More menu can take you directly to those sections.
+The sidebar shows participants and, when available, sender contact activity, attachments, and up to three related conversations. Open the contact details beside a participant or choose **Mail with** the sender to find their messages. **Message Open Info** appears on tracked mail and groups repeated proxy hits from the same network and minute. Select **View full activity report** for the complete report. Attachments appear expanded whenever the message has files. Expand **Message Activity** for history. For original headers, choose **More → View original**.
 
 ## Outlook attachments and PDF invoices
 
@@ -140,7 +140,7 @@ Press **?** for the full list. Turn shortcuts on or off there or in **Settings >
 
 | Action | What Seamless does |
 | --- | --- |
-| Click **Inbox**, another folder, a label, or a pinned view in the sidebar | Returns to that list, closes the open message, and clears bulk selection. Clicking the active folder works too. |
+| Click **Inbox**, another folder or a label in the sidebar | Returns to that list, closes the open message, and clears bulk selection. Clicking the active folder works too. |
 | Press **g**, then **i**, **s**, **b**, **t**, or **d** | Opens Inbox, Starred, Snoozed, Sent, or Drafts in the current mailbox scope. |
 | Press **j** or **k** in a list, then **Enter** or **o** | Highlights the older or newer row. Open it when you are ready to read. |
 | Press **j** or **k** while reading | Opens the adjacent loaded message in the current list. |
